@@ -67,12 +67,14 @@ namespace DevinHarness.EditorTools
                     Arguments = arguments,
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
+                    RedirectStandardInput = true,
                     UseShellExecute = false,
                     CreateNoWindow = true
                 };
                 using (var p = Process.Start(psi))
                 {
                     if (p == null) return false;
+                    p.StandardInput.Close(); // EOF: команды вида `devin update` ждут TTY-ввод
                     output = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
                     if (!p.WaitForExit(timeoutMs))
                     {
@@ -94,10 +96,18 @@ namespace DevinHarness.EditorTools
             return HasDevin && TryRun(DevinPath, "version", 10000, out outp) ? outp.Trim() : null;
         }
 
+        /// <summary>unity version печатает таблицу; берём только поле version.</summary>
         public static string UnityVersion()
         {
+            if (!HasUnity) return null;
             string outp;
-            return HasUnity && TryRun(UnityPath, "version", 10000, out outp) ? outp.Trim() : null;
+            if (!TryRun(UnityPath, "version", 10000, out outp)) return null;
+            foreach (var line in outp.Split('\n'))
+            {
+                var parts = line.Trim().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length == 2 && parts[0] == "version") return parts[1];
+            }
+            return outp.Split('\n')[0].Trim();
         }
 
         /// <summary>null = unknown, true = logged in, false = not logged in.</summary>

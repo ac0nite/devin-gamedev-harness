@@ -127,11 +127,11 @@ namespace DevinHarness.EditorTools
                 string outp;
                 if (DevinCli.TryRun(DevinCli.DevinPath, "update", 120000, out outp))
                 {
-                    lines.Add("devin update: " + outp.Trim());
+                    lines.Add("devin update: " + Tail(outp));
                 }
                 else
                 {
-                    lines.Add("devin update: пропущено/не удалось");
+                    lines.Add("devin update: не удалось — " + Tail(outp));
                 }
             }
             else lines.Add("devin CLI: не найден");
@@ -143,7 +143,12 @@ namespace DevinHarness.EditorTools
                 string outp;
                 if (DevinCli.TryRun(DevinCli.UnityPath, "self-update", 120000, out outp))
                 {
-                    lines.Add("unity self-update: " + outp.Trim());
+                    var tail = Tail(outp);
+                    lines.Add("unity self-update: " + (tail.Length > 0 ? tail : "уже последняя версия"));
+                }
+                else
+                {
+                    lines.Add("unity self-update: не удалось — " + Tail(outp));
                 }
             }
             else lines.Add("unity CLI: не найден");
@@ -151,6 +156,16 @@ namespace DevinHarness.EditorTools
             lines.Add("UPM-пакет: обновление через Unity Package Manager (re-resolve).");
             EditorUtility.DisplayDialog("Devin Harness — Обновление",
                 string.Join("\n", lines), "OK");
+        }
+
+        /// <summary>Последние ~300 символов вывода без ANSI-escape — для диалогов.</summary>
+        private static string Tail(string outp)
+        {
+            var t = System.Text.RegularExpressions.Regex.Replace(
+                outp ?? string.Empty, "\\x1B\\[[0-9;?]*[a-zA-Z]", string.Empty).Trim();
+            const int max = 300;
+            if (t.Length > max) t = "…" + t.Substring(t.Length - max);
+            return t.Length > 0 ? t : "OK";
         }
 
         private static void EnsureDevinCli(List<string> log)
