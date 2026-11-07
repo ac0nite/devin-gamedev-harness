@@ -147,6 +147,10 @@ namespace DevinHarness.EditorTools
             if (servers != null && servers.Type == JsonValue.Kind.Object)
             {
                 servers.Remove(ManagedMcpServerId);
+                if (servers.ObjectItems.Count == 0)
+                {
+                    root.Remove("mcpServers");
+                }
             }
             if (root.Type == JsonValue.Kind.Object && root.ObjectItems.Count == 0)
             {

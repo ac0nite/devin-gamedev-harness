@@ -90,6 +90,34 @@ namespace DevinHarness.EditorTools.Tests
         }
 
         [Test]
+        public void RemoveUnityMcpServer_Deletes_File_When_Only_Server()
+        {
+            DevinConfigIO.WriteUnityMcpServer(_root);
+            Assert.True(File.Exists(DevinConfigIO.McpLocalPath));
+            DevinConfigIO.RemoveUnityMcpServer();
+            Assert.False(File.Exists(DevinConfigIO.McpLocalPath));
+        }
+
+        [Test]
+        public void RemoveUnityMcpServer_Keeps_Foreign_Servers()
+        {
+            var root = JsonValue.NewObject();
+            var servers = JsonValue.NewObject();
+            var foreign = JsonValue.NewObject();
+            foreign.Set("command", JsonValue.FromString("other"));
+            servers.Set("other-server", foreign);
+            root.Set("mcpServers", servers);
+            DevinConfigIO.WriteFile(DevinConfigIO.McpLocalPath, root);
+            DevinConfigIO.WriteUnityMcpServer(_root);
+
+            DevinConfigIO.RemoveUnityMcpServer();
+
+            var result = JsonParser.Parse(File.ReadAllText(DevinConfigIO.McpLocalPath));
+            Assert.NotNull(result["mcpServers"]["other-server"]);
+            Assert.Null(result["mcpServers"]["unity"]);
+        }
+
+        [Test]
         public void AgentsBlock_Insert_And_Remove()
         {
             File.WriteAllText(Path.Combine(_root, "AGENTS.md"), "# Mine\n");
