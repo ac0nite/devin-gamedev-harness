@@ -1,0 +1,7 @@
+{
+  "name": "ui-ux",
+  "version": "0.1.0",
+  "description": "Unity UI/UX checklists for building and reviewing uGUI screens",
+  "license": "MIT",
+  "keywords": ["unity", "ui", "ux"]
+}

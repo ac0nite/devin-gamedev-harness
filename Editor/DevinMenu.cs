@@ -1,0 +1,267 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+using DevinHarness.EditorTools.Json;
+
+namespace DevinHarness.EditorTools
+{
+    /// <summary>Unity Editor menu «Devin →» — entry points for harness operations.</summary>
+    public static class DevinMenu
+    {
+        private const string Root = "Devin/";
+
+        [MenuItem(Root + "Инициализация")]
+        public static void Initialize()
+        {
+            DevinCli.Refresh();
+            var log = new List<string>();
+
+            EnsureDevinCli(log);
+            WarnIfNotAuthed(log);
+            EnsureUnityCli(log);
+            EnsurePipelinePackage(log);
+            EnsureDevinDir(log);
+            ApplyBaseline(log);
+            ApplyUnityMcp(log);
+
+            EditorUtility.DisplayDialog("Devin Harness — Инициализация",
+                string.Join("\n", log) + "\n\nПлагины подхватятся со следующей сессии Devin.",
+                "OK");
+        }
+
+        [MenuItem(Root + "Конфигурирование")]
+        public static void Configure()
+        {
+            DevinConfigWindow.ShowWindow();
+        }
+
+        [MenuItem(Root + "Открыть Devin Desktop")]
+        public static void OpenDesktop()
+        {
+            DevinCli.Refresh();
+            if (!DevinCli.HasDevin)
+            {
+                if (!EditorUtility.DisplayDialog("Devin Harness",
+                    "devin CLI не найден. Запустить «Инициализация»?", "Инициализация", "Отмена"))
+                {
+                    return;
+                }
+                Initialize();
+                DevinCli.Refresh();
+            }
+            if (!DevinCli.OpenDesktop(DevinConfigIO.ProjectRoot))
+            {
+                EditorUtility.DisplayDialog("Devin Harness", "Не удалось запустить devin.", "OK");
+            }
+        }
+
+        [MenuItem(Root + "Открыть Devin Terminal")]
+        public static void OpenTerminal()
+        {
+            DevinCli.Refresh();
+            if (!DevinCli.HasDevin)
+            {
+                EditorUtility.DisplayDialog("Devin Harness",
+                    "devin CLI не найден. Сначала выполните «Инициализация».", "OK");
+                return;
+            }
+            var auth = DevinCli.DevinAuthStatus();
+            if (auth == false)
+            {
+                if (!EditorUtility.DisplayDialog("Devin Harness",
+                    "Требуется `devin auth login`. Открыть терминал для входа?", "Открыть", "Отмена"))
+                {
+                    return;
+                }
+                DevinCli.OpenTerminal(DevinConfigIO.ProjectRoot);
+                return;
+            }
+            DevinCli.OpenTerminal(DevinConfigIO.ProjectRoot);
+        }
+
+        [MenuItem(Root + "Очистить настройки")]
+        public static void Clean()
+        {
+            var items = new List<string>();
+            if (File.Exists(DevinConfigIO.ConfigPath)) items.Add(".devin/config.json (requiredPlugins)");
+            if (File.Exists(DevinConfigIO.McpLocalPath)) items.Add(".devin/mcp_config.local.json (unity)");
+            var agents = Path.Combine(DevinConfigIO.ProjectRoot, "AGENTS.md");
+            if (File.Exists(agents) && File.ReadAllText(agents).Contains(DevinConfigIO.AgentsBlockBegin))
+            {
+                items.Add("AGENTS.md (блок devin-harness)");
+            }
+            if (items.Count == 0)
+            {
+                EditorUtility.DisplayDialog("Devin Harness", "Нечего очищать.", "OK");
+                return;
+            }
+            if (!EditorUtility.DisplayDialog("Devin Harness — Очистить настройки",
+                "Будет удалено:\n- " + string.Join("\n- ", items) +
+                "\n\nUPM-пакет не затрагивается. Продолжить?", "Очистить", "Отмена"))
+            {
+                return;
+            }
+            DevinConfigIO.CleanConfig();
+            DevinConfigIO.RemoveUnityMcpServer();
+            DevinConfigIO.RemoveAgentsBlock();
+            TryDeleteDirIfEmpty(DevinConfigIO.DevinDir);
+            AssetDatabase.Refresh();
+        }
+
+        [MenuItem(Root + "Обновление")]
+        public static void Update()
+        {
+            DevinCli.Refresh();
+            var lines = new List<string>();
+
+            if (DevinCli.HasDevin)
+            {
+                var v = DevinCli.DevinVersion();
+                lines.Add("devin CLI: " + (v ?? "не найден"));
+                string outp;
+                if (DevinCli.TryRun(DevinCli.DevinPath, "update", 120000, out outp))
+                {
+                    lines.Add("devin update: " + outp.Trim());
+                }
+                else
+                {
+                    lines.Add("devin update: пропущено/не удалось");
+                }
+            }
+            else lines.Add("devin CLI: не найден");
+
+            if (DevinCli.HasUnity)
+            {
+                var v = DevinCli.UnityVersion();
+                lines.Add("unity CLI: " + (v ?? "?"));
+                string outp;
+                if (DevinCli.TryRun(DevinCli.UnityPath, "self-update", 120000, out outp))
+                {
+                    lines.Add("unity self-update: " + outp.Trim());
+                }
+            }
+            else lines.Add("unity CLI: не найден");
+
+            lines.Add("UPM-пакет: обновление через Unity Package Manager (re-resolve).");
+            EditorUtility.DisplayDialog("Devin Harness — Обновление",
+                string.Join("\n", lines), "OK");
+        }
+
+        private static void EnsureDevinCli(List<string> log)
+        {
+            DevinCli.Refresh();
+            if (DevinCli.HasDevin)
+            {
+                log.Add("devin CLI: " + (DevinCli.DevinVersion() ?? DevinCli.DevinPath));
+                return;
+            }
+            log.Add("devin CLI: не найден — будет установлен через install-скрипт");
+            if (Application.platform == RuntimePlatform.OSXEditor ||
+                Application.platform == RuntimePlatform.LinuxEditor)
+            {
+                string outp;
+                if (DevinCli.TryRun("/bin/bash", "-lc \"curl -fsSL https://cli.devin.ai/install.sh | bash\"", 300000, out outp))
+                {
+                    DevinCli.Refresh();
+                    log.Add("devin CLI: установлен");
+                }
+                else
+                {
+                    log.Add("devin CLI: установка не удалась — " + outp.Trim());
+                }
+            }
+            else
+            {
+                log.Add("devin CLI: установите вручную (см. docs.devin.ai)");
+            }
+        }
+
+        private static void WarnIfNotAuthed(List<string> log)
+        {
+            var auth = DevinCli.DevinAuthStatus();
+            if (auth == false)
+            {
+                log.Add("auth: devin CLI не авторизован — Terminal-запуск и CLI-команды недоступны (нужен `devin auth login`)");
+            }
+            else if (auth == true)
+            {
+                log.Add("auth: devin CLI авторизован");
+            }
+        }
+
+        private static void EnsureUnityCli(List<string> log)
+        {
+            if (DevinCli.HasUnity)
+            {
+                log.Add("unity CLI: " + (DevinCli.UnityVersion() ?? DevinCli.UnityPath));
+            }
+            else
+            {
+                log.Add("unity CLI: не найден — см. skill unity-cli для установки");
+            }
+        }
+
+        private static void EnsurePipelinePackage(List<string> log)
+        {
+            var manifest = Path.Combine(DevinConfigIO.ProjectRoot, "Packages", "manifest.json");
+            if (File.Exists(manifest) && File.ReadAllText(manifest).Contains("com.unity.pipeline"))
+            {
+                log.Add("com.unity.pipeline: присутствует");
+            }
+            else
+            {
+                log.Add("com.unity.pipeline: отсутствует — добавьте вручную или `unity pipeline install`");
+            }
+        }
+
+        private static void EnsureDevinDir(List<string> log)
+        {
+            Directory.CreateDirectory(DevinConfigIO.DevinDir);
+            log.Add(".devin/: создан");
+        }
+
+        private static void ApplyBaseline(List<string> log)
+        {
+            var catalog = DevinConfigWindow.LoadCatalog();
+            if (catalog == null) { log.Add("catalog.json: не найден"); return; }
+            var profile = catalog.FindProfile("profile-unity-full");
+            if (profile == null) { log.Add("profile-unity-full: не найден в catalog"); return; }
+            DevinConfigIO.WritePlugins(profile.PluginPaths, catalog.RepoUrl);
+            log.Add("requiredPlugins: " + profile.PluginPaths.Count + " записей (" + profile.Label + ")");
+
+            var agentsPath = Path.Combine(DevinConfigIO.ProjectRoot, "AGENTS.md");
+            if (!File.Exists(agentsPath))
+            {
+                DevinConfigIO.UpsertAgentsBlock(
+                    "Devin harness активирован. Проектные правила — в разделах ниже.");
+                log.Add("AGENTS.md: создан с managed-блоком");
+            }
+        }
+
+        private static void ApplyUnityMcp(List<string> log)
+        {
+            var unityDir = DevinConfigIO.FindUnityProjectDir();
+            if (unityDir == null)
+            {
+                log.Add("unity MCP: Unity-проект не найден — сервер не зарегистрирован");
+                return;
+            }
+            DevinConfigIO.WriteUnityMcpServer(unityDir);
+            log.Add("unity MCP: записан в .devin/mcp_config.local.json → " + unityDir);
+        }
+
+        private static void TryDeleteDirIfEmpty(string dir)
+        {
+            try
+            {
+                if (Directory.Exists(dir) && Directory.GetFileSystemEntries(dir).Length == 0)
+                {
+                    Directory.Delete(dir);
+                }
+            }
+            catch { }
+        }
+    }
+}

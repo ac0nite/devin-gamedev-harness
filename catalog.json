@@ -1,0 +1,47 @@
+{
+  "repoUrl": "https://github.com/ac0nite/devin-gamedev-harness.git",
+  "profiles": [
+    {
+      "id": "profile-unity-full",
+      "label": "Unity Full",
+      "description": "unity-baseline + unity-mcp + ui-ux",
+      "pluginPaths": ["plugins/unity-baseline", "plugins/unity-mcp", "plugins/ui-ux"]
+    },
+    {
+      "id": "profile-unity-lite",
+      "label": "Unity Lite",
+      "description": "unity-baseline + unity-mcp",
+      "pluginPaths": ["plugins/unity-baseline", "plugins/unity-mcp"]
+    }
+  ],
+  "plugins": [
+    {
+      "id": "unity-baseline",
+      "label": "Unity Baseline",
+      "description": "C# conventions, Unity CLI workflow, project hygiene",
+      "pluginPath": "plugins/unity-baseline"
+    },
+    {
+      "id": "unity-mcp",
+      "label": "Unity MCP",
+      "description": "Unity MCP workflow skills and docs (server registered by the menu)",
+      "pluginPath": "plugins/unity-mcp"
+    },
+    {
+      "id": "ui-ux",
+      "label": "UI/UX",
+      "description": "Unity uGUI checklists",
+      "pluginPath": "plugins/ui-ux"
+    }
+  ],
+  "mcpServers": [
+    {
+      "id": "unity",
+      "label": "Unity (Editor bridge)",
+      "description": "unity mcp stdio server targeting this project's Editor",
+      "command": "unity",
+      "args": ["mcp"],
+      "envKey": "UNITY_PROJECT_PATH"
+    }
+  ]
+}

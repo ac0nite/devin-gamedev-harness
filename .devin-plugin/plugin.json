@@ -1,0 +1,31 @@
+{
+  "name": "devin-gamedev-harness",
+  "version": "0.1.0",
+  "description": "Meta-plugin: baseline Devin configuration for Unity gamedev projects",
+  "author": {
+    "name": "ac0nite"
+  },
+  "license": "MIT",
+  "keywords": ["devin", "plugin", "meta", "unity", "gamedev"],
+
+  "requiredPlugins": [
+    {
+      "source": "git-subdir",
+      "url": "https://github.com/ac0nite/devin-gamedev-harness.git",
+      "path": "plugins/unity-baseline"
+    }
+  ],
+
+  "optionalPlugins": [
+    {
+      "source": "git-subdir",
+      "url": "https://github.com/ac0nite/devin-gamedev-harness.git",
+      "path": "plugins/unity-mcp"
+    },
+    {
+      "source": "git-subdir",
+      "url": "https://github.com/ac0nite/devin-gamedev-harness.git",
+      "path": "plugins/ui-ux"
+    }
+  ]
+}

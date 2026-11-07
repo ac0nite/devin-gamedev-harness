@@ -1,0 +1,10 @@
+{
+  "name": "com.ac0nite.devin-harness",
+  "version": "0.1.0",
+  "displayName": "Devin Gamedev Harness",
+  "description": "Devin CLI configuration harness for Unity gamedev projects: skills, rules, MCP wiring and a Unity Editor menu for per-project configuration.",
+  "unity": "6000.0",
+  "author": {
+    "name": "ac0nite"
+  }
+}

@@ -1,0 +1,26 @@
+# Unity
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+[Mm]emoryCaptures/
+
+# IDE
+.idea/
+.vs/
+.vscode/
+*.csproj
+*.sln
+*.user
+*.suo
+
+# OS
+.DS_Store
+
+# Devin local overrides (never commit secrets)
+.devin/*.local.json
+.devin/config.local.json
+.devin/mcp_config.local.json

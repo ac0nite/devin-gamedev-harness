@@ -1,0 +1,20 @@
+{
+  "name": "profile-unity-lite",
+  "version": "0.1.0",
+  "description": "Preset: unity-baseline + unity-mcp",
+  "license": "MIT",
+  "keywords": ["preset", "profile"],
+
+  "requiredPlugins": [
+    {
+      "source": "git-subdir",
+      "url": "https://github.com/ac0nite/devin-gamedev-harness.git",
+      "path": "plugins/unity-baseline"
+    },
+    {
+      "source": "git-subdir",
+      "url": "https://github.com/ac0nite/devin-gamedev-harness.git",
+      "path": "plugins/unity-mcp"
+    }
+  ]
+}
