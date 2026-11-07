@@ -1,5 +1,5 @@
 {
-  "repoUrl": "https://github.com/ac0nite/devin-gamedev-harness.git",
+  "repoUrl": "git@github.com:ac0nite/devin-gamedev-harness.git",
   "profiles": [
     {
       "id": "profile-unity-full",
