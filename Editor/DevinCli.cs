@@ -127,18 +127,19 @@ namespace DevinHarness.EditorTools
             catch { return false; }
         }
 
-        /// <summary>Launch interactive `devin` TUI in projectRoot via system terminal.</summary>
-        public static bool OpenTerminal(string projectRoot)
+        /// <summary>Launch interactive `devin` (or devinArgs like "auth login") in projectRoot via system terminal.</summary>
+        public static bool OpenTerminal(string projectRoot, string devinArgs = null)
         {
             string devin = HasDevin ? DevinPath : "devin";
-            string inner = "cd \"" + projectRoot + "\" && \"" + devin + "\"";
+            string inner = "cd \"" + projectRoot + "\" && \"" + devin + "\"" +
+                           (string.IsNullOrEmpty(devinArgs) ? string.Empty : " " + devinArgs);
             try
             {
                 if (Application.platform == RuntimePlatform.OSXEditor)
                 {
-                    Process.Start("osascript", "-e \"tell application \"Terminal\" to do script \"" +
-                        inner.Replace("\"", "\\\"") + "\"\"");
-                    return true;
+                    // .command-файл первым: команды внутри скрипта не подвержены
+                    // history expansion (`!` в путях ломает интерактивный zsh).
+                    return OpenCommandFile(inner) || OpenMacTerminal(inner);
                 }
                 if (Application.platform == RuntimePlatform.WindowsEditor)
                 {
@@ -146,6 +147,43 @@ namespace DevinHarness.EditorTools
                     return true;
                 }
                 Process.Start("x-terminal-emulator", "-e bash -lc \"" + inner + "\"");
+                return true;
+            }
+            catch { return false; }
+        }
+
+        private static bool OpenMacTerminal(string inner)
+        {
+            try
+            {
+                var script = "tell application \"Terminal\" to do script \"" +
+                             EscapeAppleScript(inner) + "\"";
+                var psi = new ProcessStartInfo { FileName = "osascript", UseShellExecute = false, CreateNoWindow = true };
+                psi.ArgumentList.Add("-e");
+                psi.ArgumentList.Add(script);
+                var p = Process.Start(psi);
+                if (p == null) return false;
+                p.WaitForExit(10000);
+                return p.ExitCode == 0;
+            }
+            catch { return false; }
+        }
+
+        private static string EscapeAppleScript(string s)
+        {
+            return s.Replace("\\", "\\\\").Replace("\"", "\\\"");
+        }
+
+        /// <summary>Write a temp .command file and open it (Terminal handles .command). Path-safe against `!`.</summary>
+        private static bool OpenCommandFile(string inner)
+        {
+            try
+            {
+                var path = Path.Combine(Path.GetTempPath(), "devin-launch-" +
+                    Path.GetFileName(inner.GetHashCode().ToString("x8")) + ".command");
+                File.WriteAllText(path, "#!/bin/bash\n" + inner + "\nexec $SHELL\n");
+                Process.Start("/bin/chmod", "+x \"" + path + "\"").WaitForExit(5000);
+                Process.Start("/usr/bin/open", "\"" + path + "\"");
                 return true;
             }
             catch { return false; }

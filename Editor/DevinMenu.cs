@@ -68,6 +68,7 @@ namespace DevinHarness.EditorTools
                 return;
             }
             var auth = DevinCli.DevinAuthStatus();
+            string devinArgs = null;
             if (auth == false)
             {
                 if (!EditorUtility.DisplayDialog("Devin Harness",
@@ -75,10 +76,13 @@ namespace DevinHarness.EditorTools
                 {
                     return;
                 }
-                DevinCli.OpenTerminal(DevinConfigIO.ProjectRoot);
-                return;
+                devinArgs = "auth login";
             }
-            DevinCli.OpenTerminal(DevinConfigIO.ProjectRoot);
+            if (!DevinCli.OpenTerminal(DevinConfigIO.ProjectRoot, devinArgs))
+            {
+                EditorUtility.DisplayDialog("Devin Harness",
+                    "Не удалось открыть терминал. Запустите `devin` вручную в папке проекта.", "OK");
+            }
         }
 
         [MenuItem(Root + "Очистить настройки")]
