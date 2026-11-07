@@ -245,8 +245,8 @@ namespace DevinHarness.EditorTools
         {
             var catalog = DevinConfigWindow.LoadCatalog();
             if (catalog == null) { log.Add("catalog.json: не найден"); return; }
-            var profile = catalog.FindProfile("profile-unity-full");
-            if (profile == null) { log.Add("profile-unity-full: не найден в catalog"); return; }
+            var profile = catalog.FindProfile("default");
+            if (profile == null) { log.Add("профиль default: не найден в catalog"); return; }
             DevinConfigIO.WritePlugins(profile.PluginPaths, catalog.RepoUrl);
             log.Add("requiredPlugins: " + profile.PluginPaths.Count + " записей (" + profile.Label + ")");
 

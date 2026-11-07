@@ -260,9 +260,23 @@ namespace DevinHarness.EditorTools
 
             EditorGUILayout.BeginHorizontal();
             if (GUILayout.Button("Применить к проекту")) Apply();
-            if (GUILayout.Button("Сбросить")) Reload();
+            if (GUILayout.Button("Сбросить на Default")) ResetToDefault();
             EditorGUILayout.EndHorizontal();
             EditorGUILayout.LabelField("Изменения подхватываются со следующей сессии Devin.", EditorStyles.miniLabel);
+        }
+
+        private void ResetToDefault()
+        {
+            var profile = _catalog.FindProfile("default");
+            foreach (var p in _catalog.Plugins)
+            {
+                _checked[p.PluginPath] = profile != null && profile.PluginPaths.Contains(p.PluginPath);
+            }
+            foreach (var m in _catalog.McpServers)
+            {
+                _mcpChecked[m.Id] = true;
+            }
+            _status = "Сброшено на профиль Default. Нажмите «Применить к проекту».";
         }
 
         private void Apply()

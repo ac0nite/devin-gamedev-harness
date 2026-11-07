@@ -2,14 +2,8 @@
   "repoUrl": "git@github.com:ac0nite/devin-gamedev-harness.git",
   "profiles": [
     {
-      "id": "profile-unity-full",
-      "label": "Unity Full",
-      "description": "unity-baseline + unity-mcp + ui-ux",
-      "pluginPaths": ["plugins/unity-baseline", "plugins/unity-mcp", "plugins/ui-ux"]
-    },
-    {
-      "id": "profile-unity-lite",
-      "label": "Unity Lite",
+      "id": "default",
+      "label": "Default",
       "description": "unity-baseline + unity-mcp",
       "pluginPaths": ["plugins/unity-baseline", "plugins/unity-mcp"]
     }
@@ -17,7 +11,7 @@
   "plugins": [
     {
       "id": "unity-baseline",
-      "label": "Unity Baseline",
+      "label": "Unity Base",
       "description": "C# conventions, Unity CLI workflow, project hygiene",
       "pluginPath": "plugins/unity-baseline"
     },
