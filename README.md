@@ -8,7 +8,8 @@ One repository, three consumers:
   for per-project configuration.
 - **Devin meta-plugin** (`.devin-plugin/plugin.json`) — baseline skills,
   rules and MCP wiring via `plugins/*` subfolders (`git-subdir`).
-- **Catalog** (`catalog.json`) — source of truth for the Configure window.
+- **Catalog** (`catalog.json`) — source of truth for the Configure window:
+  plugins, profiles, MCP servers and git permission toggles.
 
 ## Layout
 
@@ -23,6 +24,8 @@ One repository, three consumers:
 │   ├── ui-ux/                 # uGUI checklists
 │   ├── game-patterns/         # problem → pattern map
 │   ├── netcode-patterns/      # multiplayer architecture catalog
+│   ├── process-story/         # story lifecycle, design-lite, workflow log
+│   ├── process-verify/        # independent review, mutation checks, evidence
 │   └── profile-unity-{full,lite}/  # preset manifests
 └── scripts/validate.mjs       # structural validation (CI + local)
 ```

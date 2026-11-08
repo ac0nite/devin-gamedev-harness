@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
 using DevinHarness.EditorTools.Json;
@@ -115,6 +116,69 @@ namespace DevinHarness.EditorTools.Tests
             var result = JsonParser.Parse(File.ReadAllText(DevinConfigIO.McpLocalPath));
             Assert.NotNull(result["mcpServers"]["other-server"]);
             Assert.Null(result["mcpServers"]["unity"]);
+        }
+
+        [Test]
+        public void WritePermissions_Removes_Managed_Keeps_Foreign()
+        {
+            var cfg = JsonValue.NewObject();
+            var perms = JsonValue.NewObject();
+            var allow = JsonValue.NewArray();
+            allow.ArrayItems.Add(JsonValue.FromString("Exec(custom)"));
+            allow.ArrayItems.Add(JsonValue.FromString("Exec(git push)"));
+            perms.Set("allow", allow);
+            cfg.Set("permissions", perms);
+            DevinConfigIO.WriteFile(DevinConfigIO.ConfigPath, cfg);
+
+            var managed = new HashSet<string>
+            {
+                "Exec(git push)", "Exec(git commit)", "Exec(git push --force)"
+            };
+            DevinConfigIO.WritePermissions(
+                new[] { "Exec(git status)", "Exec(git commit)" },
+                new string[0],
+                new[] { "Exec(git push --force)" },
+                managed);
+
+            var result = DevinConfigIO.ReadConfig();
+            var allowStrs = new List<string>();
+            foreach (var item in result["permissions"]["allow"].ArrayItems)
+            {
+                allowStrs.Add(item.StringValue);
+            }
+            // foreign rule preserved, deselected managed rule dropped, new rules appended
+            Assert.AreEqual("Exec(custom)", allowStrs[0]);
+            Assert.Contains("Exec(git status)", allowStrs);
+            Assert.Contains("Exec(git commit)", allowStrs);
+            Assert.False(allowStrs.Contains("Exec(git push)"));
+
+            var denyStrs = new List<string>();
+            foreach (var item in result["permissions"]["deny"].ArrayItems)
+            {
+                denyStrs.Add(item.StringValue);
+            }
+            Assert.Contains("Exec(git push --force)", denyStrs);
+        }
+
+        [Test]
+        public void WritePermissions_Empty_Result_Removes_Key()
+        {
+            var cfg = JsonValue.NewObject();
+            var perms = JsonValue.NewObject();
+            var allow = JsonValue.NewArray();
+            allow.ArrayItems.Add(JsonValue.FromString("Exec(git push)"));
+            perms.Set("allow", allow);
+            cfg.Set("permissions", perms);
+            cfg.Set("requiredPlugins", JsonValue.NewArray());
+            DevinConfigIO.WriteFile(DevinConfigIO.ConfigPath, cfg);
+
+            var managed = new HashSet<string> { "Exec(git push)" };
+            DevinConfigIO.WritePermissions(
+                new string[0], new string[0], new string[0], managed);
+
+            var result = DevinConfigIO.ReadConfig();
+            Assert.Null(result["permissions"]);
+            Assert.NotNull(result["requiredPlugins"]);
         }
 
         [Test]

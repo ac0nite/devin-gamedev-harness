@@ -15,6 +15,8 @@ namespace DevinHarness.EditorTools
         public readonly List<PluginEntry> Libraries = new List<PluginEntry>();
         public readonly List<ProfileEntry> Profiles = new List<ProfileEntry>();
         public readonly List<McpEntry> McpServers = new List<McpEntry>();
+        public readonly List<PermissionEntry> Permissions = new List<PermissionEntry>();
+        public PermissionBaseline PermissionsBaseline;
 
         public sealed class PluginEntry
         {
@@ -40,6 +42,27 @@ namespace DevinHarness.EditorTools
             public string Command;
             public readonly List<string> Args = new List<string>();
             public string EnvKey;
+        }
+
+        /// <summary>Permission-rule lists of one toggleable catalog entry (allow/ask/deny).</summary>
+        public sealed class PermissionEntry
+        {
+            public string Id;
+            public string Label;
+            public string Description;
+            public readonly List<string> Allow = new List<string>();
+            public readonly List<string> Ask = new List<string>();
+            public readonly List<string> Deny = new List<string>();
+            /// <summary>Правила в deny, когда переключатель ВЫКЛЮЧЕН (denyWhenOff в catalog.json).</summary>
+            public readonly List<string> DenyOff = new List<string>();
+        }
+
+        /// <summary>Always-applied permission floor: read-only allows, destructive denies.</summary>
+        public sealed class PermissionBaseline
+        {
+            public readonly List<string> Allow = new List<string>();
+            public readonly List<string> Ask = new List<string>();
+            public readonly List<string> Deny = new List<string>();
         }
 
         public ProfileEntry FindProfile(string id)
@@ -139,7 +162,45 @@ namespace DevinHarness.EditorTools
                     catalog.McpServers.Add(entry);
                 }
             }
+
+            var baseline = root["permissionsBaseline"];
+            if (baseline != null && baseline.Type == JsonValue.Kind.Object)
+            {
+                var b = new PermissionBaseline();
+                FillRules(baseline["allow"], b.Allow);
+                FillRules(baseline["ask"], b.Ask);
+                FillRules(baseline["deny"], b.Deny);
+                catalog.PermissionsBaseline = b;
+            }
+
+            var perms = root["permissions"];
+            if (perms != null && perms.Type == JsonValue.Kind.Array)
+            {
+                foreach (var p in perms.ArrayItems)
+                {
+                    var entry = new PermissionEntry
+                    {
+                        Id = Str(p, "id"),
+                        Label = Str(p, "label") ?? Str(p, "id"),
+                        Description = Str(p, "description")
+                    };
+                    FillRules(p["allow"], entry.Allow);
+                    FillRules(p["ask"], entry.Ask);
+                    FillRules(p["deny"], entry.Deny);
+                    FillRules(p["denyWhenOff"], entry.DenyOff);
+                    catalog.Permissions.Add(entry);
+                }
+            }
             return catalog;
+        }
+
+        private static void FillRules(JsonValue arr, List<string> target)
+        {
+            if (arr == null || arr.Type != JsonValue.Kind.Array) return;
+            foreach (var item in arr.ArrayItems)
+            {
+                if (item != null && item.Type == JsonValue.Kind.String) target.Add(item.StringValue);
+            }
         }
 
         private static string Str(JsonValue obj, string key)
@@ -155,6 +216,7 @@ namespace DevinHarness.EditorTools
         private HarnessCatalog _catalog;
         private readonly Dictionary<string, bool> _checked = new Dictionary<string, bool>();
         private readonly Dictionary<string, bool> _mcpChecked = new Dictionary<string, bool>();
+        private readonly Dictionary<string, bool> _permChecked = new Dictionary<string, bool>();
         private string _status = string.Empty;
         private Vector2 _scroll;
 
@@ -198,6 +260,17 @@ namespace DevinHarness.EditorTools
             {
                 _mcpChecked[m.Id] = unityDir != null && File.Exists(DevinConfigIO.McpLocalPath) &&
                     File.ReadAllText(DevinConfigIO.McpLocalPath).Contains("\"" + m.Id + "\"");
+            }
+            _permChecked.Clear();
+            var allowSet = DevinConfigIO.GetPermissionRules(config, "allow");
+            var askSet = DevinConfigIO.GetPermissionRules(config, "ask");
+            var denySet = DevinConfigIO.GetPermissionRules(config, "deny");
+            foreach (var p in _catalog.Permissions)
+            {
+                _permChecked[p.Id] =
+                    p.Allow.TrueForAll(allowSet.Contains) &&
+                    p.Ask.TrueForAll(askSet.Contains) &&
+                    p.Deny.TrueForAll(denySet.Contains);
             }
         }
 
@@ -303,6 +376,22 @@ namespace DevinHarness.EditorTools
                 EditorGUILayout.EndHorizontal();
             }
 
+            if (_catalog.Permissions.Count > 0)
+            {
+                EditorGUILayout.Space();
+                EditorGUILayout.LabelField("Git — разрешения", EditorStyles.boldLabel);
+                foreach (var p in _catalog.Permissions)
+                {
+                    bool value;
+                    _permChecked.TryGetValue(p.Id, out value);
+                    EditorGUILayout.BeginHorizontal();
+                    var now = EditorGUILayout.ToggleLeft(p.Label, value, GUILayout.Width(200));
+                    _permChecked[p.Id] = now;
+                    EditorGUILayout.LabelField(p.Description ?? string.Empty, EditorStyles.miniLabel);
+                    EditorGUILayout.EndHorizontal();
+                }
+            }
+
             EditorGUILayout.EndScrollView();
             EditorGUILayout.Space();
 
@@ -384,6 +473,42 @@ namespace DevinHarness.EditorTools
                     DevinConfigIO.RemoveUnityMcpServer();
                 }
             }
+
+            var managed = new HashSet<string>();
+            var allow = new List<string>();
+            var ask = new List<string>();
+            var deny = new List<string>();
+            var baseline = _catalog.PermissionsBaseline;
+            if (baseline != null)
+            {
+                allow.AddRange(baseline.Allow);
+                ask.AddRange(baseline.Ask);
+                deny.AddRange(baseline.Deny);
+            }
+            foreach (var p in _catalog.Permissions)
+            {
+                foreach (var s in p.Allow) managed.Add(s);
+                foreach (var s in p.Ask) managed.Add(s);
+                foreach (var s in p.Deny) managed.Add(s);
+                foreach (var s in p.DenyOff) managed.Add(s);
+                bool on;
+                if (!_permChecked.TryGetValue(p.Id, out on)) on = false;
+                if (on)
+                {
+                    allow.AddRange(p.Allow);
+                    ask.AddRange(p.Ask);
+                    deny.AddRange(p.Deny);
+                }
+                else
+                {
+                    deny.AddRange(p.DenyOff);
+                }
+            }
+            foreach (var s in allow) managed.Add(s);
+            foreach (var s in ask) managed.Add(s);
+            foreach (var s in deny) managed.Add(s);
+            DevinConfigIO.WritePermissions(allow, ask, deny, managed);
+
             _status = "Применено: " + selected.Count + " плагинов.";
         }
     }

@@ -91,6 +91,77 @@ namespace DevinHarness.EditorTools
             WriteFile(ConfigPath, config);
         }
 
+        public const string PermissionsKey = "permissions";
+        public static readonly string[] PermissionLists = { "allow", "ask", "deny" };
+
+        /// <summary>Rules currently present in config.permissions.&lt;list&gt;.</summary>
+        public static HashSet<string> GetPermissionRules(JsonValue config, string list)
+        {
+            var result = new HashSet<string>();
+            var perms = config != null ? config[PermissionsKey] : null;
+            var arr = perms != null ? perms[list] : null;
+            if (arr != null && arr.Type == JsonValue.Kind.Array)
+            {
+                foreach (var item in arr.ArrayItems)
+                {
+                    if (item != null && item.Type == JsonValue.Kind.String) result.Add(item.StringValue);
+                }
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// Rewrite managed permission rules: every string from managedUniverse is
+        /// removed from allow/ask/deny, then the selected rules are appended.
+        /// Rules not declared by the catalog (user-added) are preserved.
+        /// </summary>
+        public static void WritePermissions(
+            IEnumerable<string> allow,
+            IEnumerable<string> ask,
+            IEnumerable<string> deny,
+            ISet<string> managedUniverse)
+        {
+            var config = ReadConfig();
+            var perms = config[PermissionsKey];
+            if (perms == null || perms.Type != JsonValue.Kind.Object)
+            {
+                perms = JsonValue.NewObject();
+                config.Set(PermissionsKey, perms);
+            }
+            SetPermissionList(perms, "allow", allow, managedUniverse);
+            SetPermissionList(perms, "ask", ask, managedUniverse);
+            SetPermissionList(perms, "deny", deny, managedUniverse);
+            if (perms.ObjectItems.Count == 0)
+            {
+                config.Remove(PermissionsKey);
+            }
+            WriteFile(ConfigPath, config);
+        }
+
+        private static void SetPermissionList(
+            JsonValue perms, string key, IEnumerable<string> rules, ISet<string> managedUniverse)
+        {
+            var existing = perms[key];
+            var arr = JsonValue.NewArray();
+            var seen = new HashSet<string>();
+            if (existing != null && existing.Type == JsonValue.Kind.Array)
+            {
+                foreach (var item in existing.ArrayItems)
+                {
+                    if (item == null || item.Type != JsonValue.Kind.String) continue;
+                    var s = item.StringValue;
+                    if (managedUniverse.Contains(s) || !seen.Add(s)) continue;
+                    arr.ArrayItems.Add(JsonValue.FromString(s));
+                }
+            }
+            foreach (var s in rules)
+            {
+                if (seen.Add(s)) arr.ArrayItems.Add(JsonValue.FromString(s));
+            }
+            if (arr.ArrayItems.Count == 0) perms.Remove(key);
+            else perms.Set(key, arr);
+        }
+
         /// <summary>Remove menu-managed keys; delete file when it becomes empty.</summary>
         public static void CleanConfig()
         {
