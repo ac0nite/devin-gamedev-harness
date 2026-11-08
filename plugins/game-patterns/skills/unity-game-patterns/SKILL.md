@@ -45,6 +45,11 @@ description: >
 | Тысячи объектов в горячем цикле | **Data Locality** | SoA-массивы, `NativeArray`, `TransformAccessArray`, Burst |
 | Длинные операции в Editor/рантайме без блокировки | **Coroutine / async-await** | Для логики кадров — `IEnumerator`; для IO/API — `async`/`Task` с `await` (проверять `await` на main thread через `Awaitable`/`UnitySynchronizationContext`) |
 
+Библиотеки и фреймворки — каталог «встроенное → зрелая замена» в
+`references/libraries.md`: UniTask, DOTween/PrimeTween, VContainer,
+R3, MemoryPack, Netcode/Mirror, Addressables, Cinemachine, Animancer,
+NaughtyAttributes, ZLogger и пр. — с пометками, когда built-in достаточно.
+
 Анти-паттерны — полный разбор в `references/anti-patterns.md`:
 архитектурные, Unity API, производительность C#, сериализация, стиль,
 тестирование. Сводная таблица «анти-паттерн → признак → лекарство».
