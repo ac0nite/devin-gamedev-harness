@@ -1,0 +1,19 @@
+---
+name: memorypack
+description: >
+  Source-gen бинарная сериализация вместо BinaryWriter/JsonUtility
+---
+
+# MemoryPack
+
+MemoryPack (Cysharp/MemoryPack) — zero-copy сериализация, source-gen, быстрее JsonUtility.
+
+```csharp
+[MemoryPackable]
+public partial class SaveData { public int Score; public string Name; }
+
+var bytes = MemoryPackSerializer.Serialize(data);
+var back = MemoryPackSerializer.Deserialize<SaveData>(bytes);
+```
+
+Для сейвов, реплеев, сети. MessagePack-CSharp — mature альтернатива с шире платформенной поддержкой.

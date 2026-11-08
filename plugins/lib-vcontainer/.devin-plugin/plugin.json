@@ -1,0 +1,11 @@
+{
+  "name": "lib-vcontainer",
+  "version": "0.1.0",
+  "description": "DI-\u043a\u043e\u043d\u0442\u0435\u0439\u043d\u0435\u0440 \u0441\u043e scoping \u0432\u043c\u0435\u0441\u0442\u043e .Instance/statics",
+  "license": "MIT",
+  "keywords": [
+    "unity",
+    "library",
+    "vcontainer"
+  ]
+}

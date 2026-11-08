@@ -34,6 +34,26 @@
       "pluginPath": "plugins/game-patterns"
     }
   ],
+  "libraries": [
+    { "id": "lib-unitask", "label": "UniTask", "description": "GC-free async вместо Task/корутин", "pluginPath": "plugins/lib-unitask" },
+    { "id": "lib-prime-tween", "label": "PrimeTween", "description": "Zero-alloc твины вместо корутин/lerp", "pluginPath": "plugins/lib-prime-tween" },
+    { "id": "lib-dotween", "label": "DOTween", "description": "Классический твин-движок", "pluginPath": "plugins/lib-dotween" },
+    { "id": "lib-vcontainer", "label": "VContainer", "description": "DI-контейнер со scoping", "pluginPath": "plugins/lib-vcontainer" },
+    { "id": "lib-r3", "label": "R3", "description": "Reactive streams (наследник UniRx)", "pluginPath": "plugins/lib-r3" },
+    { "id": "lib-memorypack", "label": "MemoryPack", "description": "Source-gen бинарная сериализация", "pluginPath": "plugins/lib-memorypack" },
+    { "id": "lib-messagepack", "label": "MessagePack", "description": "Бинарная сериализация, mature", "pluginPath": "plugins/lib-messagepack" },
+    { "id": "lib-netcode", "label": "Netcode (NGO)", "description": "Официальный сетевой стек Unity", "pluginPath": "plugins/lib-netcode" },
+    { "id": "lib-mirror", "label": "Mirror", "description": "Community netcode, больше фич", "pluginPath": "plugins/lib-mirror" },
+    { "id": "lib-litenetlib", "label": "LiteNetLib", "description": "Низкоуровневый RUDP-транспорт", "pluginPath": "plugins/lib-litenetlib" },
+    { "id": "lib-input-system", "label": "Input System", "description": "Пакет ввода, ремаппинг, геймпады", "pluginPath": "plugins/lib-input-system" },
+    { "id": "lib-cinemachine", "label": "Cinemachine", "description": "Процедурные камеры", "pluginPath": "plugins/lib-cinemachine" },
+    { "id": "lib-animancer", "label": "Animancer", "description": "Код-дривен анимация без .controller", "pluginPath": "plugins/lib-animancer" },
+    { "id": "lib-addressables", "label": "Addressables", "description": "Async-загрузка ассетов, DLC", "pluginPath": "plugins/lib-addressables" },
+    { "id": "lib-naughty-attributes", "label": "NaughtyAttributes", "description": "Атрибуты инспектора без CustomEditor", "pluginPath": "plugins/lib-naughty-attributes" },
+    { "id": "lib-zlogger", "label": "ZLogger", "description": "Zero-alloc логирование", "pluginPath": "plugins/lib-zlogger" },
+    { "id": "lib-nsubstitute", "label": "NSubstitute", "description": "Моки для EditMode-тестов", "pluginPath": "plugins/lib-nsubstitute" },
+    { "id": "lib-unity-localization", "label": "Unity Localization", "description": "Локализация, таблицы строк", "pluginPath": "plugins/lib-unity-localization" }
+  ],
   "mcpServers": [
     {
       "id": "unity",

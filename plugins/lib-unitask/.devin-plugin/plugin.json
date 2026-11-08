@@ -1,0 +1,11 @@
+{
+  "name": "lib-unitask",
+  "version": "0.1.0",
+  "description": "GC-free async \u0434\u043b\u044f Unity \u0432\u043c\u0435\u0441\u0442\u043e Task/\u043a\u043e\u0440\u0443\u0442\u0438\u043d",
+  "license": "MIT",
+  "keywords": [
+    "unity",
+    "library",
+    "unitask"
+  ]
+}

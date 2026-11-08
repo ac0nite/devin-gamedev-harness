@@ -1,0 +1,16 @@
+---
+name: naughty-attributes
+description: >
+  Декларативные атрибуты инспектора без CustomEditor
+---
+
+# NaughtyAttributes
+
+NaughtyAttributes — `ShowIf`, `Button`, `MinMaxSlider`, `Required` вместо ручного CustomEditor.
+
+```csharp
+[ShowIf(nameof(_useCustom))] [SerializeField] private int _customValue;
+[Button("Respawn")] private void Respawn() { }
+```
+
+Odin Inspector — платная альтернатива с большим набором.

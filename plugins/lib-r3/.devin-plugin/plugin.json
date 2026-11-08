@@ -1,0 +1,11 @@
+{
+  "name": "lib-r3",
+  "version": "0.1.0",
+  "description": "Reactive streams \u0434\u043b\u044f Unity \u2014 \u043d\u0430\u0441\u043b\u0435\u0434\u043d\u0438\u043a UniRx",
+  "license": "MIT",
+  "keywords": [
+    "unity",
+    "library",
+    "r3"
+  ]
+}

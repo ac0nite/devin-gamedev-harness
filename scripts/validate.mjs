@@ -47,7 +47,7 @@ for (const dir of pluginDirs) {
 const catalog = readJson('catalog.json');
 ok(catalog.repoUrl, 'catalog.json: missing repoUrl');
 const catalogPaths = new Set();
-for (const p of [...(catalog.plugins || []), ...(catalog.profiles || [])]) {
+for (const p of [...(catalog.plugins || []), ...(catalog.libraries || []), ...(catalog.profiles || [])]) {
   const paths = p.pluginPaths || (p.pluginPath ? [p.pluginPath] : []);
   for (const pp of paths) catalogPaths.add(pp);
 }

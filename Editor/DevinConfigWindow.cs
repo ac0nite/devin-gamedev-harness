@@ -12,6 +12,7 @@ namespace DevinHarness.EditorTools
     {
         public string RepoUrl;
         public readonly List<PluginEntry> Plugins = new List<PluginEntry>();
+        public readonly List<PluginEntry> Libraries = new List<PluginEntry>();
         public readonly List<ProfileEntry> Profiles = new List<ProfileEntry>();
         public readonly List<McpEntry> McpServers = new List<McpEntry>();
 
@@ -67,6 +68,21 @@ namespace DevinHarness.EditorTools
                 foreach (var p in plugins.ArrayItems)
                 {
                     catalog.Plugins.Add(new PluginEntry
+                    {
+                        Id = Str(p, "id"),
+                        Label = Str(p, "label") ?? Str(p, "id"),
+                        Description = Str(p, "description"),
+                        PluginPath = Str(p, "pluginPath")
+                    });
+                }
+            }
+
+            var libraries = root["libraries"];
+            if (libraries != null && libraries.Type == JsonValue.Kind.Array)
+            {
+                foreach (var p in libraries.ArrayItems)
+                {
+                    catalog.Libraries.Add(new PluginEntry
                     {
                         Id = Str(p, "id"),
                         Label = Str(p, "label") ?? Str(p, "id"),
@@ -173,6 +189,10 @@ namespace DevinHarness.EditorTools
             {
                 _checked[p.PluginPath] = active.Contains(p.PluginPath);
             }
+            foreach (var p in _catalog.Libraries)
+            {
+                _checked[p.PluginPath] = active.Contains(p.PluginPath);
+            }
             var unityDir = DevinConfigIO.FindUnityProjectDir();
             foreach (var m in _catalog.McpServers)
             {
@@ -247,6 +267,26 @@ namespace DevinHarness.EditorTools
                 EditorGUILayout.EndHorizontal();
             }
 
+            if (_catalog.Libraries.Count > 0)
+            {
+                EditorGUILayout.Space();
+                EditorGUILayout.LabelField("Библиотеки", EditorStyles.boldLabel);
+                foreach (var p in _catalog.Libraries)
+                {
+                    bool value;
+                    _checked.TryGetValue(p.PluginPath, out value);
+                    EditorGUILayout.BeginHorizontal();
+                    var now = EditorGUILayout.ToggleLeft(p.Label, value, GUILayout.Width(200));
+                    _checked[p.PluginPath] = now;
+                    EditorGUILayout.LabelField(p.Description ?? string.Empty, EditorStyles.miniLabel);
+                    if (GUILayout.Button("Открыть", GUILayout.Width(70)))
+                    {
+                        RevealPlugin(p.PluginPath);
+                    }
+                    EditorGUILayout.EndHorizontal();
+                }
+            }
+
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("MCP-серверы", EditorStyles.boldLabel);
             var unityDir = DevinConfigIO.FindUnityProjectDir();
@@ -304,6 +344,10 @@ namespace DevinHarness.EditorTools
             {
                 _checked[p.PluginPath] = profile != null && profile.PluginPaths.Contains(p.PluginPath);
             }
+            foreach (var p in _catalog.Libraries)
+            {
+                _checked[p.PluginPath] = profile != null && profile.PluginPaths.Contains(p.PluginPath);
+            }
             foreach (var m in _catalog.McpServers)
             {
                 _mcpChecked[m.Id] = true;
@@ -315,6 +359,11 @@ namespace DevinHarness.EditorTools
         {
             var selected = new List<string>();
             foreach (var p in _catalog.Plugins)
+            {
+                bool on;
+                if (_checked.TryGetValue(p.PluginPath, out on) && on) selected.Add(p.PluginPath);
+            }
+            foreach (var p in _catalog.Libraries)
             {
                 bool on;
                 if (_checked.TryGetValue(p.PluginPath, out on) && on) selected.Add(p.PluginPath);

@@ -1,0 +1,11 @@
+{
+  "name": "lib-input-system",
+  "version": "0.1.0",
+  "description": "\u041f\u0430\u043a\u0435\u0442 \u0432\u0432\u043e\u0434\u0430 \u0432\u043c\u0435\u0441\u0442\u043e Input.GetKey",
+  "license": "MIT",
+  "keywords": [
+    "unity",
+    "library",
+    "input-system"
+  ]
+}
