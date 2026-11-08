@@ -45,9 +45,3 @@ description: >
 - Небольшой проект: компоненты + SO-конфиги + события — без фреймворков.
 - Средний: добавить Composition Root/DI, MVP для UI, Strategy для вариативного поведения.
 - Большой/командный: DI-контейнер (VContainer/Reflex/Zenject), asmdef-слои, возможно DOD/ECS — отдельный разговор (см. `unity-dod-architecture` при явном запросе).
-
-## Источники
-
-- Unity Technologies, *Level up your code with game programming patterns* (ebook) и демо `Unity-Technologies/game-programming-patterns-demo` — Observer, State, Pooling, MVC/MVP, Factory, Command, SOLID.
-- `Habrador/Unity-Programming-Patterns` — полный набор паттернов Nystrom с Unity-примерами и анти-паттернами.
-- Robert Nystrom, *Game Programming Patterns* — канонические формулировки game-паттернов.
