@@ -13,6 +13,43 @@ One repository, three consumers:
 - **Catalog** (`catalog.json`) — source of truth for the Configure window:
   plugins, profiles, MCP servers and git permission toggles.
 
+## What's inside
+
+| Plugin | Contents |
+|---|---|
+| unity-baseline | Always-on rules + skills: C# conventions, unity-cli workflow, project hygiene |
+| unity-mcp | Unity MCP workflow skills and docs (Editor bridge server via the menu) |
+| ui-ux | uGUI layout/checklist rules |
+| game-patterns | Problem → pattern map: spawn, events, state, UI, DI, anti-patterns |
+| netcode-patterns | Multiplayer approaches: topologies, authority, sync, prediction/interpolation, transport |
+| process-story | Task lifecycle (story-loop), lightweight design docs (design-lite), workflow log |
+| process-verify | Independent review agent, mutation checks, visual evidence gates + advisory hooks |
+
+| Library | Replaces / covers |
+|---|---|
+| lib-unitask | Task/coroutines → GC-free async |
+| lib-prime-tween, lib-dotween | coroutines/lerp → tween engines |
+| lib-vcontainer | ad-hoc wiring → DI container with scoping |
+| lib-r3 | UniRx → reactive streams |
+| lib-memorypack, lib-messagepack | Binary serialization |
+| lib-netcode, lib-mirror, lib-litenetlib | Networking stacks (NGO, Mirror, RUDP) |
+| lib-input-system | Input: remapping, gamepads |
+| lib-cinemachine | Procedural cameras |
+| lib-animancer | Animator .controller → code-driven animation |
+| lib-addressables | Async asset loading, DLC |
+| lib-naughty-attributes | Inspector attributes without CustomEditor |
+| lib-zlogger | Zero-alloc logging |
+| lib-nsubstitute | EditMode test mocks |
+| lib-unity-localization | Localization, string tables |
+
+| Repo tooling | Purpose |
+|---|---|
+| Configure window (`Devin →`) | catalog.json → `.devin/config.json` in the consumer project |
+| Git permission toggles | allow/deny/ask lists, `denyWhenOff` hard-blocks |
+| harness-check | Repo audit: `validate`, `meta_audit`, `freshness`, `collect_claims` (MCP + CLI + `/harness-check`) |
+| scripts/audit.py | CLI mirror of the validator (Python 3, no Node) |
+| scripts/validate.mjs | Same structural checks for CI (Node 20) |
+
 ## Layout
 
 ```

@@ -13,6 +13,43 @@
 - **Каталог** (`catalog.json`) — источник истины для окна конфигурирования:
   плагины, профили, MCP-серверы, git-пермиссии.
 
+## Содержимое
+
+| Плагин | Что внутри |
+|---|---|
+| unity-baseline | Всегда-активные правила + скиллы: стиль C#, workflow unity-cli, гигиена проекта |
+| unity-mcp | Скиллы и доки Unity MCP (сервер-мост к Editor подключается через меню) |
+| ui-ux | Чеклисты и правила раскладки uGUI |
+| game-patterns | Карта «проблема → паттерн»: спавн, события, состояния, UI, DI, анти-паттерны |
+| netcode-patterns | Подходы к мультиплееру: топологии, авторитет, синхронизация, prediction/interpolation, транспорт |
+| process-story | Жизненный цикл задачи (story-loop), лёгкие дизайн-доки (design-lite), workflow-log |
+| process-verify | Независимый reviewer-агент, мутационные проверки, evidence-гейты + advisory-хуки |
+
+| Библиотека | Заменяет / покрывает |
+|---|---|
+| lib-unitask | Task/корутины → GC-free async |
+| lib-prime-tween, lib-dotween | корутины/lerp → твин-движки |
+| lib-vcontainer | ручное связывание → DI-контейнер со scoping |
+| lib-r3 | UniRx → reactive streams |
+| lib-memorypack, lib-messagepack | Бинарная сериализация |
+| lib-netcode, lib-mirror, lib-litenetlib | Сетевые стеки (NGO, Mirror, RUDP) |
+| lib-input-system | Ввод: ремаппинг, геймпады |
+| lib-cinemachine | Процедурные камеры |
+| lib-animancer | Animator .controller → код-дривен анимация |
+| lib-addressables | Async-загрузка ассетов, DLC |
+| lib-naughty-attributes | Атрибуты инспектора без CustomEditor |
+| lib-zlogger | Zero-alloc логирование |
+| lib-nsubstitute | Моки для EditMode-тестов |
+| lib-unity-localization | Локализация, таблицы строк |
+
+| Инструментарий репо | Назначение |
+|---|---|
+| Окно `Devin →` | catalog.json → `.devin/config.json` в потребляющем проекте |
+| Тоглы git-пермиссий | списки allow/deny/ask, `denyWhenOff` — жёсткий блок |
+| harness-check | Аудит репо: `validate`, `meta_audit`, `freshness`, `collect_claims` (MCP + CLI + `/harness-check`) |
+| scripts/audit.py | CLI-зеркало валидатора (Python 3, без Node) |
+| scripts/validate.mjs | Те же структурные проверки для CI (Node 20) |
+
 ## Структура
 
 ```
