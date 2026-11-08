@@ -16,7 +16,10 @@ One repository, three consumers:
 ```
 ├── package.json               # UPM package manifest (com.ac0nite.devin-harness)
 ├── .devin-plugin/plugin.json  # Devin meta-plugin
-├── catalog.json               # plugins/profiles/MCP catalog for the Editor window
+├── catalog.json               # plugins/profiles/MCP/permissions for the Editor window
+├── .devin/
+│   ├── mcp_config.json        # harness-check MCP server (repo-local, committed)
+│   └── skills/harness-check/  # /harness-check slash command
 ├── Editor/                    # Unity editor code (DevinHarness.*)
 ├── plugins/
 │   ├── unity-baseline/        # rules + skills (C# style, unity-cli, …)
@@ -26,8 +29,12 @@ One repository, three consumers:
 │   ├── netcode-patterns/      # multiplayer architecture catalog
 │   ├── process-story/         # story lifecycle, design-lite, workflow log
 │   ├── process-verify/        # independent review, mutation checks, evidence
+│   ├── lib-*/                 # library references (UniTask, VContainer, …)
 │   └── profile-unity-{full,lite}/  # preset manifests
-└── scripts/validate.mjs       # structural validation (CI + local)
+└── scripts/
+    ├── validate.mjs           # structural validation (CI, Node 20)
+    ├── audit.py               # same checks as CLI (local, no Node needed)
+    └── harness_check_mcp.py   # MCP stdio wrapper over audit.py
 ```
 
 ## Install in a Unity project
@@ -41,4 +48,96 @@ Add to `Packages/manifest.json`:
 Then use the `Devin` editor menu: **Инициализация** → **Конфигурирование**.
 
 Requires: Devin CLI/Desktop, `unity` CLI, `com.unity.pipeline` in the project
-(Unity 6+). See the plan for details.
+(Unity 6+).
+
+## The Configure window
+
+`Devin → Конфигурирование` reads `catalog.json` and writes
+`<project>/.devin/config.json`:
+
+- **Plugins** — checkboxes per catalog entry; applied as `requiredPlugins`
+  (`git-subdir` sources against `repoUrl`).
+- **Profiles** — preset plugin sets (e.g. `default` = unity-baseline + unity-mcp).
+- **MCP servers** — entries are written to `.devin/mcp_config.local.json`
+  (gitignored; secrets stay local).
+- **Git permissions** — see below.
+
+Everything the window writes is marked managed; rules you added by hand are
+preserved on the next Apply.
+
+## Git permissions
+
+Devin's permission model has three states: `allow` runs silently, an unlisted
+command prompts, `deny` blocks. The window writes all three lists.
+
+`permissionsBaseline` always applies: read-only commands
+(`git status`, `diff`, `log`, `show`, `blame`, `ls-files`, `rev-parse`,
+`describe`) are allowed; destructive operations (`push --force`,
+`reset --hard`, `clean`, `reflog expire`, `filter-branch`, `git config`)
+are denied.
+
+Three toggles gate mutating work. A toggle's `denyWhenOff` rules are written
+to `deny` when it is unchecked — so "off" is a hard block, not a prompt:
+
+| Toggle | ON allows | OFF denies |
+|---|---|---|
+| git-repo | `init`, `clone`, `remote add` | same |
+| git-commit | `add`, `commit`, `stash`, `restore --staged` | `add`, `commit`, `stash` |
+| git-push | `push`, `pull`, `fetch` | same |
+
+### Known limit
+
+Permission rules match command prefixes. They do not see inside compound
+commands (`git remote -v && git push --force`), subshells or pipes. The
+`exec-guard` hook in `process-verify` closes that gap for the obvious
+long-form destructive operations; short flags like `push -f` are covered by
+the baseline deny entries, not by full shell parsing. This is intentional —
+treat it as guardrails, not a sandbox.
+
+## Process plugins
+
+Two optional plugins add a workflow layer on top of the library skills.
+
+**process-story** — `story-loop` (readiness → implement → verify → done),
+`design-lite` (GDD-lite, ADR, acceptance-criteria templates). Always-on rules:
+plans and design docs are the source of truth; verified workflows go into
+`.devin/workflow-log.md`; unrun checks are reported as `pending`, never
+"done".
+
+**process-verify** — `review-gate` (independent read-only reviewer agent,
+fallback `subagent_explore`), `mutation-check` (one behavioral change at a
+time in a detached worktree), `evidence-check` (visual changes need a real
+screenshot, not green tests). Advisory hooks: `read-guard` warns on large
+markdown reads, `commit-guard` warns on staged `.env`/TODO/broken JSON,
+`exec-guard` warns on destructive git hidden in compound commands.
+
+For the enforcing variant, wire the same scripts into the consuming
+project's `.devin/hooks.v1.json` in block mode — plugin hooks are advisory
+(fail-open) by design.
+
+## harness-check (repo audit)
+
+Repo-local tooling that checks the harness itself. It lives in this
+repository only — consuming projects don't get it.
+
+- MCP: `.devin/mcp_config.json` registers `harness-check`
+  (`validate`, `meta_audit`, `freshness`, `collect_claims`) in any Devin
+  session opened here.
+- CLI: `python3 scripts/audit.py [validate|meta|freshness|claims]` —
+  same checks without a session. `freshness` compares `lib-*` plugins
+  against upstream GitHub tags (needs network; honest SKIP for repos
+  without semver tags). `claims` extracts imperative rules from all `.md`
+  files for a contradiction pass — the tool collects, the agent judges.
+- Slash command: `/harness-check [validate|meta|freshness|claims|all]`
+  prefers MCP, falls back to the CLI.
+
+## Validation
+
+- `python3 scripts/audit.py validate` — manifests, catalog↔filesystem,
+  skill/agent frontmatter, hooks.json (events, regex, script paths),
+  `.meta` coverage, duplicate GUIDs, orphan references. Runs anywhere
+  Python 3 exists.
+- `node scripts/validate.mjs` — the same structural layer for CI
+  (`.github/workflows/validate.yml`, Node 20).
+
+Both must report `0 errors, 0 warnings` before a commit.
