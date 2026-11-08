@@ -56,6 +56,32 @@ for (const pp of catalogPaths) {
   ok(existsSync(join(root, pp)), `catalog.json: path does not exist "${pp}"`);
 }
 
+// catalog permissions: rules must look like permission scopes
+const ruleRe = /^(Exec|Read|Write|Fetch|Mcp)\(.+\)$/;
+const checkRules = (obj, where) => {
+  for (const key of ['allow', 'ask', 'deny']) {
+    const list = obj[key];
+    if (list == null) continue;
+    ok(Array.isArray(list), `${where}: ${key} must be array`);
+    if (!Array.isArray(list)) continue;
+    for (const r of list) {
+      ok(typeof r === 'string' && ruleRe.test(r), `${where}: bad rule ${JSON.stringify(r)}`);
+    }
+  }
+};
+if (catalog.permissionsBaseline) checkRules(catalog.permissionsBaseline, 'permissionsBaseline');
+for (const p of catalog.permissions || []) {
+  ok(p.id && p.label, `catalog.json: permissions entry missing id/label: ${JSON.stringify(p.id)}`);
+  checkRules(p, `permissions[${p.id}]`);
+}
+
+// library upstream fields: "owner/repo" when present
+for (const l of catalog.libraries || []) {
+  if (l.upstream != null) {
+    ok(/^[\w.-]+\/[\w.-]+$/.test(l.upstream), `catalog.json: bad upstream "${l.upstream}" in ${l.id}`);
+  }
+}
+
 // 6. No forbidden patterns in shipped content
 const forbidden = [/Lifetime\.Singleton/, /StartHost\s*\(/, /FindObjectOfType/, /NetworkClient\./, /NetworkServer\./];
 function walk(dir) {
@@ -74,6 +100,72 @@ walk(join(root, 'plugins'));
 walk(join(root, 'Editor'));
 
 // 7. Editor code must not reference UnityEngine.SceneManagement in runtime paths — n/a for editor tools.
+
+// 8. .meta coverage: every non-hidden file/dir under plugins/* needs a sibling .meta
+function metaWalk(dir) {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    if (e.name.startsWith('.') || e.name.endsWith('.meta')) continue;
+    const p = join(dir, e.name);
+    ok(existsSync(p + '.meta'), `missing .meta for ${p.slice(root.length + 1)}`);
+    if (e.isDirectory()) metaWalk(p);
+  }
+}
+for (const dir of pluginDirs) {
+  ok(existsSync(join(pluginsDir, dir + '.meta')), `missing .meta for plugins/${dir}`);
+  metaWalk(join(pluginsDir, dir));
+}
+
+// 9. Content rubric: hooks.json commands -> existing scripts; agents/skills frontmatter; orphan references
+const frontmatter = (p) => {
+  const m = /^---\n([\s\S]*?)\n---/.exec(readFileSync(p, 'utf8'));
+  return m ? m[1] : '';
+};
+
+for (const dir of pluginDirs) {
+  const pdir = join(pluginsDir, dir);
+  const rel = (p) => p.slice(root.length + 1);
+
+  const hooksFile = join(pdir, 'hooks.json');
+  if (existsSync(hooksFile)) {
+    try {
+      const hooks = JSON.parse(readFileSync(hooksFile, 'utf8'));
+      const cmds = JSON.stringify(hooks).match(/hooks\/[\w.-]+\.sh/g) || [];
+      for (const c of new Set(cmds)) {
+        ok(existsSync(join(pdir, c)), `${rel(hooksFile)}: missing script ${c}`);
+      }
+    } catch { errors.push(`${rel(hooksFile)}: invalid JSON`); }
+  }
+
+  const agentsDir = join(pdir, 'agents');
+  if (existsSync(agentsDir)) {
+    for (const f of readdirSync(agentsDir).filter(f => f.endsWith('.md'))) {
+      const fm = frontmatter(join(agentsDir, f));
+      ok(/^description:/m.test(fm), `${rel(join(agentsDir, f))}: missing description in frontmatter`);
+    }
+  }
+
+  const skillsDir = join(pdir, 'skills');
+  if (!existsSync(skillsDir)) continue;
+  for (const s of readdirSync(skillsDir, { withFileTypes: true }).filter(d => d.isDirectory())) {
+    const sdir = join(skillsDir, s.name);
+    // stray dirs holding only hidden files (e.g. local .idea junk) are not skills
+    if (readdirSync(sdir).every(f => f.startsWith('.'))) continue;
+    const skillFile = join(sdir, 'SKILL.md');
+    ok(existsSync(skillFile), `${rel(sdir)}: missing SKILL.md`);
+    if (!existsSync(skillFile)) continue;
+    const fm = frontmatter(skillFile);
+    const body = readFileSync(skillFile, 'utf8');
+    const name = (/^name:\s*(\S+)/m.exec(fm) || [])[1];
+    ok(name === s.name, `${rel(skillFile)}: frontmatter name "${name}" != dir "${s.name}"`);
+    ok(/^description:/m.test(fm), `${rel(skillFile)}: missing description`);
+    const refsDir = join(sdir, 'references');
+    if (existsSync(refsDir)) {
+      for (const r of readdirSync(refsDir).filter(f => f.endsWith('.md'))) {
+        ok(body.includes(r), `${rel(skillFile)}: orphan reference ${r} (not linked in SKILL.md)`);
+      }
+    }
+  }
+}
 
 if (errors.length) {
   console.error('validate: FAILED');

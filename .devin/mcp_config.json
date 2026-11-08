@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "harness-check": {
+      "command": "bash",
+      "args": ["-c", "cd \"${DEVIN_PROJECT_DIR:-$PWD}\" && exec python3 scripts/harness_check_mcp.py"]
+    }
+  }
+}

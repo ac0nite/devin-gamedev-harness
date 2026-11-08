@@ -1,3 +1,12 @@
+---
+name: unity-mcp
+description: >
+  Use when working with the Unity MCP server: checking Editor connection
+  status, calling MCP-exposed Editor commands, or deciding between MCP tools
+  and the unity CLI. Trigger on MCP setup, connection issues, or requests
+  to drive the live Editor through MCP.
+---
+
 # unity-mcp — workflow Unity MCP
 
 Сервер `unity` (stdio, `unity mcp`) выставляет команды подключённого

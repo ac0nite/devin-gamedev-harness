@@ -1,0 +1,304 @@
+#!/usr/bin/env python3
+"""Audit checks for the devin-gamedev-harness repo.
+
+Used both as a CLI (`python3 scripts/audit.py [all|validate|meta|freshness|claims]`)
+and by scripts/harness_check_mcp.py, which exposes the same checks as MCP tools.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PLUGINS = os.path.join(ROOT, 'plugins')
+
+VALID_HOOK_EVENTS = {
+    'PreToolUse', 'PostToolUse', 'PermissionRequest', 'UserPromptSubmit',
+    'Stop', 'PostCompaction', 'SessionStart', 'SessionEnd',
+}
+RULE_RE = re.compile(r'^(Exec|Read|Write|Fetch|Mcp)\(.+\)$')
+
+
+def plugin_dirs():
+    return [d for d in sorted(os.listdir(PLUGINS))
+            if os.path.isdir(os.path.join(PLUGINS, d))]
+
+
+def rel(p):
+    return os.path.relpath(p, ROOT)
+
+
+def check_meta():
+    """Missing metas, orphan metas, duplicate GUIDs."""
+    errors, warnings = [], []
+    guids = {}
+    for d in plugin_dirs():
+        top = os.path.join(PLUGINS, d)
+        if not os.path.exists(top + '.meta'):
+            errors.append(f'missing .meta for plugins/{d}')
+        for dirpath, dirnames, filenames in os.walk(top):
+            dirnames[:] = [x for x in dirnames if not x.startswith('.')]
+            for name in dirnames + filenames:
+                if name.startswith('.'):
+                    continue
+                p = os.path.join(dirpath, name)
+                if name.endswith('.meta'):
+                    target = p[:-5]
+                    if not os.path.exists(target):
+                        warnings.append(f'orphan .meta {rel(p)}')
+                    m = re.search(r'^guid:\s*([0-9a-f]{32})', open(p, encoding='utf8').read(), re.M)
+                    if m:
+                        guids.setdefault(m.group(1), []).append(rel(p))
+                else:
+                    if not os.path.exists(p + '.meta'):
+                        errors.append(f'missing .meta for {rel(p)}')
+    for g, files in guids.items():
+        if len(files) > 1:
+            errors.append(f'duplicate GUID {g}: {", ".join(files)}')
+    return errors, warnings
+
+
+def frontmatter_of(path):
+    m = re.match(r'---\n(.*?)\n---', open(path, encoding='utf8').read(), re.S)
+    return m.group(1) if m else ''
+
+
+def check_structure():
+    """Manifests, catalog consistency, skill frontmatter, hooks.json sanity."""
+    errors = []
+    for d in plugin_dirs():
+        pdir = os.path.join(PLUGINS, d)
+        manifest = os.path.join(pdir, '.devin-plugin', 'plugin.json')
+        if not os.path.exists(manifest):
+            errors.append(f'plugins/{d}: missing .devin-plugin/plugin.json')
+            continue
+        try:
+            m = json.load(open(manifest))
+        except Exception as e:
+            errors.append(f'{rel(manifest)}: invalid JSON ({e})')
+            continue
+        if not re.match(r'^[a-z0-9.-]+$', m.get('name', '')):
+            errors.append(f'{rel(manifest)}: bad name {m.get("name")!r}')
+
+        hooks_file = os.path.join(pdir, 'hooks.json')
+        if os.path.exists(hooks_file):
+            try:
+                hooks = json.load(open(hooks_file))
+                for ev, groups in hooks.items():
+                    if ev not in VALID_HOOK_EVENTS:
+                        errors.append(f'{rel(hooks_file)}: unknown event {ev!r}')
+                        continue
+                    for g in groups or []:
+                        matcher = g.get('matcher', '') or ''
+                        try:
+                            re.compile(matcher)
+                        except re.error as e:
+                            errors.append(f'{rel(hooks_file)}: bad matcher {matcher!r} ({e})')
+                        for h in g.get('hooks', []):
+                            cmd = h.get('command', '')
+                            for script in re.findall(r'hooks/[\w.-]+\.sh', cmd):
+                                if not os.path.exists(os.path.join(pdir, script)):
+                                    errors.append(f'{rel(hooks_file)}: missing script {script}')
+            except Exception as e:
+                errors.append(f'{rel(hooks_file)}: invalid JSON ({e})')
+
+        adir = os.path.join(pdir, 'agents')
+        if os.path.isdir(adir):
+            for f in os.listdir(adir):
+                if f.endswith('.md') and not re.search(r'^description:', frontmatter_of(os.path.join(adir, f)), re.M):
+                    errors.append(f'{rel(os.path.join(adir, f))}: missing description')
+
+        sdir = os.path.join(pdir, 'skills')
+        if not os.path.isdir(sdir):
+            continue
+        seen_names = {}
+        for s in sorted(os.listdir(sdir)):
+            sd = os.path.join(sdir, s)
+            if not os.path.isdir(sd) or all(f.startswith('.') for f in os.listdir(sd)):
+                continue
+            sf = os.path.join(sd, 'SKILL.md')
+            if not os.path.exists(sf):
+                errors.append(f'{rel(sd)}: missing SKILL.md')
+                continue
+            fm, body = frontmatter_of(sf), open(sf, encoding='utf8').read()
+            name = (re.search(r'^name:\s*(\S+)', fm, re.M) or [None, None])[1]
+            if name != s:
+                errors.append(f'{rel(sf)}: name {name!r} != dir {s!r}')
+            if name:
+                if name in seen_names:
+                    errors.append(f'{rel(sf)}: skill name {name!r} also in {seen_names[name]}')
+                seen_names[name] = sf
+            if not re.search(r'^description:', fm, re.M):
+                errors.append(f'{rel(sf)}: missing description')
+            rdir = os.path.join(sd, 'references')
+            if os.path.isdir(rdir):
+                for r in sorted(os.listdir(rdir)):
+                    if r.endswith('.md') and r not in body:
+                        errors.append(f'{rel(sf)}: orphan reference {r}')
+
+    cat_path = os.path.join(ROOT, 'catalog.json')
+    try:
+        cat = json.load(open(cat_path))
+    except Exception as e:
+        return errors + [f'catalog.json: invalid JSON ({e})']
+    ids = set()
+    for p in cat.get('plugins', []) + cat.get('libraries', []):
+        ids.add(p.get('id'))
+        pp = p.get('pluginPath', '')
+        if not os.path.isdir(os.path.join(ROOT, pp)):
+            errors.append(f'catalog.json: path does not exist {pp!r}')
+    if len(ids) != len(cat.get('plugins', []) + cat.get('libraries', [])):
+        errors.append('catalog.json: duplicate ids')
+
+    def check_rules(obj, where):
+        for k in ('allow', 'ask', 'deny'):
+            lst = obj.get(k)
+            if lst is None:
+                continue
+            if not isinstance(lst, list):
+                errors.append(f'{where}: {k} must be array')
+                continue
+            for r in lst:
+                if not isinstance(r, str) or not RULE_RE.match(r):
+                    errors.append(f'{where}: bad rule {r!r}')
+    if 'permissionsBaseline' in cat:
+        check_rules(cat['permissionsBaseline'], 'permissionsBaseline')
+    for p in cat.get('permissions', []):
+        if not (p.get('id') and p.get('label')):
+            errors.append(f'catalog.json: permissions entry missing id/label: {p.get("id")}')
+        check_rules(p, f'permissions[{p.get("id")}]')
+    return errors
+
+
+SEMVER_RE = re.compile(r'^refs/tags/v?(\d+)\.(\d+)(?:\.(\d+))?')
+
+
+def _latest_tag(repo_url):
+    try:
+        out = subprocess.run(
+            ['git', 'ls-remote', '--tags', repo_url],
+            capture_output=True, text=True, timeout=15).stdout
+    except Exception:
+        return None, 'ls-remote failed'
+    best = None
+    for line in out.splitlines():
+        m = SEMVER_RE.search(line.split('\t')[-1].strip())
+        if m:
+            v = (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0))
+            if best is None or v > best:
+                best = v
+    return best, None
+
+
+def _documented_version(skill_text):
+    versions = [(int(a), int(b), int(c or 0)) for a, b, c in
+                re.findall(r'(?<![\w.])(\d+)\.(\d+)(?:\.(\d+))?(?![\w.])', skill_text)]
+    versions = [v for v in versions if v[0] < 100]  # drop Unity/.NET versions like 6000.x / 8.0
+    return max(versions) if versions else None
+
+
+def check_freshness():
+    """Upstream tags for catalog libraries vs versions pinned in SKILL.md.
+
+    catalog.json libraries carry an `upstream` ("owner/repo") field. Entries
+    without it (Unity-internal packages) are counted as unchecked.
+    """
+    cat = json.load(open(os.path.join(ROOT, 'catalog.json')))
+    rows = []
+    for lib in cat.get('libraries', []):
+        lib_id = lib.get('id', '?')
+        repo = lib.get('upstream')
+        if not repo:
+            rows.append((lib_id, 'NONE', None, None, None))
+            continue
+        latest, err = _latest_tag('https://github.com/' + repo)
+        if err or latest is None:
+            rows.append((lib_id, 'SKIP', f'{repo}: {err or "no semver tags"}', None, None))
+            continue
+        sdir = os.path.join(ROOT, lib.get('pluginPath', ''), 'skills')
+        documented = None
+        for dirpath, _, files in os.walk(sdir) if os.path.isdir(sdir) else []:
+            for f in files:
+                if f == 'SKILL.md':
+                    documented = _documented_version(open(os.path.join(dirpath, f), encoding='utf8').read())
+        if documented is None:
+            rows.append((lib_id, 'INFO', 'no version pinned', latest, None))
+        elif documented >= latest:
+            rows.append((lib_id, 'OK', None, latest, documented))
+        else:
+            delta = next(i for i in range(3) if latest[i] != documented[i])
+            rows.append((lib_id, 'OUTDATED', f'severity:{("major", "minor", "patch")[delta]}', latest, documented))
+    return rows
+
+
+CLAIM_RE = re.compile(
+    r'запрещ|нельзя|не использ|всегда|никогда|обязан|не заявля|не допуска|'
+    r'только |must not|never |always |forbidden|do not|don\'t|anti-?pattern',
+    re.I)
+
+
+def collect_claims():
+    """Extract imperative rules from all shipped docs for semantic contradiction review."""
+    claims = []
+    for dirpath, dirnames, files in os.walk(PLUGINS):
+        dirnames[:] = [x for x in dirnames if not x.startswith('.')]
+        for f in files:
+            if not f.endswith('.md'):
+                continue
+            path = os.path.join(dirpath, f)
+            for i, line in enumerate(open(path, encoding='utf8'), 1):
+                text = line.strip().lstrip('-*#> ')
+                if text and CLAIM_RE.search(text) and len(text) < 400:
+                    claims.append({'file': rel(path), 'line': i, 'text': text})
+    return claims
+
+
+def fmt_version(v):
+    return '.'.join(map(str, v)) if v else '?'
+
+
+def run_validate():
+    e1, w1 = check_meta()
+    return {'errors': e1 + check_structure(), 'warnings': w1}
+
+
+def run_freshness():
+    rows = check_freshness()
+    outdated = [r for r in rows if r[1] == 'OUTDATED']
+    info = [r for r in rows if r[1] in ('INFO', 'SKIP')]
+    lines = [f'{d}: documented {fmt_version(doc)} -> latest {fmt_version(lat)} ({note})'
+             for d, _, note, lat, doc in outdated]
+    for d, st, note, lat, doc in info:
+        lines.append(f'{d}: {note}')
+    ok = len([r for r in rows if r[1] == 'OK'])
+    unchecked = len([r for r in rows if r[1] == 'NONE'])
+    lines.append(f'-- {ok} libs up to date, {len(outdated)} outdated, {unchecked} unchecked (no upstream)')
+    return '\n'.join(lines)
+
+
+def main(argv):
+    what = argv[1] if len(argv) > 1 else 'all'
+    if what in ('all', 'validate'):
+        rep = run_validate()
+        for e in rep['errors']:
+            print('ERROR ' + e)
+        for w in rep['warnings']:
+            print('WARN  ' + w)
+        print(f'validate: {len(rep["errors"])} errors, {len(rep["warnings"])} warnings')
+    if what in ('all', 'meta'):
+        e, w = check_meta()
+        for x in e:
+            print('ERROR ' + x)
+        for x in w:
+            print('WARN  ' + x)
+    if what in ('all', 'freshness'):
+        print(run_freshness())
+    if what in ('all', 'claims'):
+        for c in collect_claims():
+            print(f'{c["file"]}:{c["line"]}: {c["text"]}')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))
