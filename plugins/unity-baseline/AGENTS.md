@@ -6,7 +6,7 @@
 ## Unity CLI
 
 - Всегда сначала `unity status`: при `ready` изменения сцен/объектов — через
-  `unity command`/`unity command eval` против запущенного Editor, а не правкой
+  `unity command`/`unity command script eval` против запущенного Editor, а не правкой
   YAML сцен. Editor не запущен — batch-режим (`unity run`/`unity build`),
   затем проверка в живом Editor.
 - Целевая папка Unity-проекта определяется автоматически (каталог с

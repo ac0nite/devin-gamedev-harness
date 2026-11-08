@@ -28,7 +28,7 @@ description: >
 - `unity command` capture screenshot рендерит только камеру —
   ScreenSpaceOverlay uGUI в кадр не попадает. Для HUD/UI:
   `UnityEngine.ScreenCapture.CaptureScreenshot("Logs/<name>.png")` через
-  `unity command eval`, дождаться кадра, прочитать PNG.
+  `unity command script eval`, дождаться кадра, прочитать PNG.
 - Объекты, созданные через eval, не помечают сцену dirty — сохранять через
   `EditorSceneManager.MarkSceneDirty` + `SaveScene`; иначе save_all такую
   сцену молча пропустит.

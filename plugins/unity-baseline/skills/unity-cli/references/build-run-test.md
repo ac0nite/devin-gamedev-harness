@@ -190,7 +190,7 @@ unity test /path/to/MyProject --mode EditMode --rerun-failed --output /path/to/r
 unity test /path/to/MyProject --mode EditMode --rerun-failed --output /path/to/reports/full.affected.xml          # an --affected run's failures
 ```
 
-`unity test` starts its own batch Editor, so it refuses a project that is already open in an Editor (exit `6`, "already open in a running Editor"). The message says to close that Editor. Don't, when it is the user's: it may be in Play Mode, and closing it ends their session. Run the tests in that Editor through the Pipeline's `run_tests` command instead, and only after `editor_status` shows that it is not playing (its `playMode` reads `stopped`). If it shows anything else, ask the user.
+`unity test` starts its own batch Editor, so it refuses a project that is already open in an Editor (exit `6`, "already open in a running Editor"). The message says to close that Editor. Don't, when it is the user's: it may be in Play Mode, and closing it ends their session. Run the tests in that Editor through the Pipeline's `test run` command instead, and only after `editor status` shows that it is not playing (its `playMode` reads `stopped`). If it shows anything else, ask the user.
 
 #### Report formats (CI-native JUnit)
 

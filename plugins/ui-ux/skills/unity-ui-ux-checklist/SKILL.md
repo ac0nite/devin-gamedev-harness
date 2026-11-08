@@ -63,14 +63,14 @@ A checklist of common UI/UX issues to verify when building or modifying Unity UI
 - **`childForceExpandWidth = true`** stretches ALL children to fill the container. Any fixed-size element (icon, badge, square button) must have `flexibleWidth = 0` on its LayoutElement to resist this.
 - **`childControlWidth = false`** means flexible width on LayoutElements is ignored — children use their own sizeDelta. Switch to `true` if you need flexible/expanding children.
 - **`ContentSizeFitter` with show/hide children**: The fitter calculates preferred size based on active children. When you show or hide children at runtime, call `LayoutRebuilder.ForceRebuildLayoutImmediate(rectTransform)` after activation so the size recalculates.
-- **`GetComponentInChildren<T>()`** returns the first match in depth-first order — fragile for GUIRef wiring. Always capture the explicit reference from `createText()`/`createImageSlot()` and pass it directly to `guiRef.EditorAdd*()`.
-- **Reference resolution**: Always use `1080×1920` for all canvases in this project.
+- **`GetComponentInChildren<T>()`** returns the first match in depth-first order — fragile for GUIRef wiring. Always capture the explicit reference your factory/helper methods return and pass it to the wiring API directly.
+- **Reference resolution**: Fix one reference resolution for all canvases in the project (e.g. `1080×1920` portrait) — it is a per-project constant, not a universal default.
 
 ## 4. Safe Area
 
 Mobile devices have notches, Dynamic Islands, rounded corners, and navigation bars that obscure UI content. Every screen must handle this.
 
-**Pattern**: Add a `SafeArea` child GameObject as the first content parent under the Canvas root. Attach `SafeAreaHandler` to it. All interactive content (buttons, text, inputs) must be children of this SafeArea — never direct children of the Canvas root.
+**Pattern**: Add a `SafeArea` child GameObject as the first content parent under the Canvas root. Attach the project's safe-area component (a script applying `Screen.safeArea` insets) to it. All interactive content (buttons, text, inputs) must be children of this SafeArea — never direct children of the Canvas root.
 
 **What goes INSIDE SafeArea** (affected by insets):
 - All interactive elements (buttons, text fields)
@@ -95,7 +95,7 @@ rt.anchorMin = Vector2.zero;
 rt.anchorMax = Vector2.one;
 rt.offsetMin = Vector2.zero;
 rt.offsetMax = Vector2.zero;
-safeArea.AddComponent<SafeAreaHandler>();
+safeArea.AddComponent<SafeArea>(); // проектный компонент, применяющий safe-area insets
 
 // 3. All content parents under safeArea
 GameObject topBar = createTopBar(safeArea, ...);
@@ -108,9 +108,9 @@ GameObject content = createContent(safeArea, ...);
 
 After every UI change:
 
-1. **Rebuild prefabs**: `MainMenuScreenBuilder.BuildAll()`
-2. **Reassign sprites**: `DODSetup.AssignPrefabsMenu()`
-3. **Take screenshots**: `PlayModeScreenshot.CaptureAllScreens()`
+1. **Rebuild UI** through the project's screen-builder/editor script (one entry point that regenerates all screens)
+2. **Reassign sprites** if the project keeps a sprite-binding setup step
+3. **Take screenshots** of every screen (see `unity-mcp` / `evidence-check` for capture paths)
 4. **Check every screenshot** for:
    - White squares (missing sprites)
    - Stretched/distorted elements

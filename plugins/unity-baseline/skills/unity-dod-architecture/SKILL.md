@@ -228,6 +228,7 @@ public class Game : Singleton<Game>
 
 **Game rules:**
 - Game is a Singleton that holds Balance, GameData, MetaData
+- Скоупинг: `Singleton` здесь — намеренная часть книжной архитектуры, а не нарушение правила game-patterns «Singleton — анти-паттерн». Скилл opt-in (`triggers: [user]`); применять только при явном выборе этой архитектуры.
 - Game drives the Board via `Update()` — Board does not have its own `Update()`
 - Game owns menu state transitions
 - `SetMenuState()` shows/hides Board and menu visuals
