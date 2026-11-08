@@ -183,14 +183,23 @@ namespace DevinHarness.EditorTools
 
         public static HarnessCatalog LoadCatalog()
         {
+            string root, name;
+            return TryGetPackage(out root, out name) ? HarnessCatalog.Load(root) : null;
+        }
+
+        /// <summary>FS-путь к пакету и его UPM-имя (для asset path Packages/...).</summary>
+        public static bool TryGetPackage(out string root, out string name)
+        {
             var pkg = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(DevinConfigWindow).Assembly);
-            var root = pkg != null ? pkg.resolvedPath : null;
-            if (root == null)
+            if (pkg != null)
             {
-                root = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Packages",
-                    "com.ac0nite.devin-harness"));
+                root = pkg.resolvedPath;
+                name = pkg.name;
+                return true;
             }
-            return HarnessCatalog.Load(root);
+            name = "com.ac0nite.devin-harness";
+            root = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Packages", name));
+            return Directory.Exists(root);
         }
 
         private void OnGUI()
@@ -231,6 +240,10 @@ namespace DevinHarness.EditorTools
                 var now = EditorGUILayout.ToggleLeft(p.Label, value, GUILayout.Width(200));
                 _checked[p.PluginPath] = now;
                 EditorGUILayout.LabelField(p.Description ?? string.Empty, EditorStyles.miniLabel);
+                if (GUILayout.Button("Открыть", GUILayout.Width(70)))
+                {
+                    RevealPlugin(p.PluginPath);
+                }
                 EditorGUILayout.EndHorizontal();
             }
 
@@ -263,6 +276,25 @@ namespace DevinHarness.EditorTools
             if (GUILayout.Button("Сбросить на Default")) ResetToDefault();
             EditorGUILayout.EndHorizontal();
             EditorGUILayout.LabelField("Изменения подхватываются со следующей сессии Devin.", EditorStyles.miniLabel);
+        }
+
+        /// <summary>Пингует папку плагина в окне Project; fallback — RevealInFinder.</summary>
+        private void RevealPlugin(string pluginPath)
+        {
+            string root, name;
+            if (!TryGetPackage(out root, out name)) return;
+            var assetPath = "Packages/" + name + "/" + pluginPath;
+            var asset = AssetDatabase.LoadMainAssetAtPath(assetPath);
+            if (asset != null)
+            {
+                Selection.activeObject = asset;
+                EditorGUIUtility.PingObject(asset);
+                _status = "Плагин открыт в Project: " + assetPath;
+            }
+            else
+            {
+                EditorUtility.RevealInFinder(Path.Combine(root, pluginPath));
+            }
         }
 
         private void ResetToDefault()
