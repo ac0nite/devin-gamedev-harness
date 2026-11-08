@@ -45,6 +45,10 @@ description: >
 | Тысячи объектов в горячем цикле | **Data Locality** | SoA-массивы, `NativeArray`, `TransformAccessArray`, Burst |
 | Длинные операции в Editor/рантайме без блокировки | **Coroutine / async-await** | Для логики кадров — `IEnumerator`; для IO/API — `async`/`Task` с `await` (проверять `await` на main thread через `Awaitable`/`UnitySynchronizationContext`) |
 
+Анти-паттерны — полный разбор в `references/anti-patterns.md`:
+архитектурные, Unity API, производительность C#, сериализация, стиль,
+тестирование. Сводная таблица «анти-паттерн → признак → лекарство».
+
 Реализации (все в `references/`):
 `factory-pool.md`, `observer.md`, `state.md`, `strategy-so.md`, `mvp.md`,
 `type-object-so.md`, `command.md`, `flyweight.md`, `prototype.md`,
