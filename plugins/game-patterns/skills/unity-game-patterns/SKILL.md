@@ -30,10 +30,28 @@ description: >
 | Зависимости между системами | **Composition Root / DI** | Явный composition root (контейнер или конструкторная инъекция); `FindObjectOfType` и ad-hoc `.Instance` — анти-паттерны. Service Locator — по необходимости, не по умолчанию |
 | Отложенные/сложные операции (undo, input queue, способности) | **Command** | `ICommand.Execute()/Undo()` — для истории, очередей, повторов |
 | Дорогие объекты, разделяемые данные | **Flyweight** | Разделяемые immutable-данные вынести в SO/структуры; per-instance — только вариативное |
+| Повторяющиеся почти одинаковые объекты | **Prototype** | `Instantiate(prefab)` — встроен; для SO-конфигов — `ScriptableObject.Instantiate` для runtime-копий |
+| Engine-facing сервис (audio, save, scene loader) | **Singleton** | Только для точки входа в engine; бизнес-логика — через инъекцию. См. `references/singleton.md` |
+| Организация GameObject без god-компонента | **Component** | Маленькие одноответственные компоненты + `RequireComponent`/`GetComponent` в `Awake` |
+| События с контролируемым порядком/без реентрантности | **Event Queue** | Очередь вместо мгновенного вызова — детерминизм, replay |
+| Глобальный поиск сервисов без DI-фреймворка | **Service Locator** | Типизированный реестр вместо `.Instance`; осознанный компромисс |
+| Пересчёт только при изменении | **Dirty Flag** | Флаг на записи → пересчёт по требованию, не каждый кадр |
+| Симуляция, где новое состояние зависит от старого | **Double Buffer** | Читаем current, пишем next, swap; GPU/многопоточность |
+| Понимание Update/FixedUpdate/LateUpdate | **Game Loop** | Фазы цикла; детерминированная симуляция в FixedUpdate/accumulator |
+| Опрос состояния раз в кадр | **Update Method** | Только для реально пер-кадрового; редкое — события/очередь |
+| Поведение как данные (скриптинг, редакторы) | **Bytecode** | `Instruction[]` + интерпретатор; моды, replay, ноды |
+| Общий каркас + точки расширения | **Subclass Sandbox** | abstract/virtual-методы в базе; в Unity — `SO + abstract` |
+| Поиск ближайших/пересечений | **Spatial Partition** | Uniform grid / quadtree / BVH; в Unity — Physics/NavMesh |
+| Тысячи объектов в горячем цикле | **Data Locality** | SoA-массивы, `NativeArray`, `TransformAccessArray`, Burst |
 | Длинные операции в Editor/рантайме без блокировки | **Coroutine / async-await** | Для логики кадров — `IEnumerator`; для IO/API — `async`/`Task` с `await` (проверять `await` на main thread через `Awaitable`/`UnitySynchronizationContext`) |
 
-Реализации: `references/factory-pool.md`, `observer.md`, `state.md`,
-`strategy-so.md`, `mvp.md`, `type-object-so.md`.
+Реализации (все в `references/`):
+`factory-pool.md`, `observer.md`, `state.md`, `strategy-so.md`, `mvp.md`,
+`type-object-so.md`, `command.md`, `flyweight.md`, `prototype.md`,
+`singleton.md`, `component.md`, `event-queue.md`, `service-locator.md`,
+`dirty-flag.md`, `double-buffer.md`, `game-loop.md`, `update-method.md`,
+`bytecode.md`, `subclass-sandbox.md`, `spatial-partition.md`,
+`data-locality.md`.
 
 ## Анти-паттерны (проверять при ревью)
 
