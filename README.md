@@ -21,6 +21,8 @@ One repository, three consumers:
 │   ├── unity-baseline/        # rules + skills (C# style, unity-cli, …)
 │   ├── unity-mcp/             # Unity MCP workflow docs (server via menu)
 │   ├── ui-ux/                 # uGUI checklists
+│   ├── game-patterns/         # problem → pattern map
+│   ├── netcode-patterns/      # multiplayer architecture catalog
 │   └── profile-unity-{full,lite}/  # preset manifests
 └── scripts/validate.mjs       # structural validation (CI + local)
 ```

@@ -32,6 +32,12 @@
       "label": "Game Patterns",
       "description": "Карта «проблема → паттерн» для Unity (спавн, события, состояния, UI, DI)",
       "pluginPath": "plugins/game-patterns"
+    },
+    {
+      "id": "netcode-patterns",
+      "label": "Netcode Patterns",
+      "description": "Каталог подходов к мультиплееру: топологии, авторитет, синхронизация, prediction/interpolation, транспорт, антипаттерны",
+      "pluginPath": "plugins/netcode-patterns"
     }
   ],
   "libraries": [
