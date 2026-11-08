@@ -27,7 +27,7 @@ description: >
 | Ветвящееся поведение (ИИ, состояния игры/окон) | **State** | Класс на состояние или state-machine SO. Для 2–3 состояний достаточно `if` — State вводить по сложности переходов, не по числу состояний |
 | Сменные алгоритмы (движение, генерация, скоринг) | **Strategy** | `IBehavior`-интерфейс или `Profile : ScriptableObject` с `Create(context)` → plain C# стратегия на активацию. Неизменяемые данные в SO, runtime-состояние в стратегии |
 | UI с логикой | **MVP** | Пассивная View (MonoBehaviour) + plain C# Presenter (тестируем в EditMode). Бизнес-логика в UI-классах — анти-паттерн |
-| Зависимости между системами | **Composition Root / DI** | Явный composition root (контейнер или конструкторная инъекция); `FindObjectOfType` и ad-hoc `.Instance` — анти-паттерны. Service Locator — по необходимости, не по умолчанию |
+| Зависимости между системами | **Composition Root / DI** | Явный composition root (контейнер или конструкторная инъекция); `FindObjectsByType` и ad-hoc `.Instance` — анти-паттерны. Service Locator — по необходимости, не по умолчанию |
 | Отложенные/сложные операции (undo, input queue, способности) | **Command** | `ICommand.Execute()/Undo()` — для истории, очередей, повторов |
 | Дорогие объекты, разделяемые данные | **Flyweight** | Разделяемые immutable-данные вынести в SO/структуры; per-instance — только вариативное |
 | Повторяющиеся почти одинаковые объекты | **Prototype** | `Instantiate(prefab)` — встроен; для SO-конфигов — `ScriptableObject.Instantiate` для runtime-копий |
@@ -66,7 +66,7 @@ NaughtyAttributes, ZLogger и пр. — с пометками, когда built-
 
 - **God object** — `GameManager`, через который ходит всё. Делите по подсистемам.
 - **`.Instance` singleton'ы везде** — скрывают зависимости, ломают тесты и порядок инициализации. Допустимы точечно для engine-facing сервисов.
-- **`FindObjectOfType`/`FindAnyObjectByType` в рантайм-логике** — зависимости через инъекцию или ссылки в инспекторе.
+- **`FindObjectsByType`/`FindFirstObjectByType` в рантайм-логике** — зависимости через инъекцию или ссылки в инспекторе.
 - **Магические числа** — параметры в `*Config`/SO, не в коде.
 - **`[FormerlySerializedAs]`** — при переименовании сериализованных полей переносите данные через Editor API.
 - **Логика в Update, которая нужна редко** — события и dirty-флаги вместо пер-кадровых проверок.

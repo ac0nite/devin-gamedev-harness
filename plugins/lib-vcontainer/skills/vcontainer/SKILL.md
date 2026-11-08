@@ -13,7 +13,7 @@ public sealed class GameLifetimeScope : LifetimeScope
 {
     protected override void Configure(IContainerBuilder builder)
     {
-        builder.Register<ScoreSystem>(Lifetime.Singleton);
+        builder.Register<ScoreSystem>(Lifetime.Scoped);
         builder.RegisterEntryPoint<GamePresenter>();
     }
 }

@@ -80,7 +80,7 @@ public sealed class HealthBar : MonoBehaviour
 ### Find-поиск в рантайме
 ```csharp
 // Плохо
-var player = FindObjectOfType<Player>(); // скрытая зависимость, медленно
+var player = Object.FindFirstObjectByType<Player>(); // скрытая зависимость, медленно
 
 // Хорошо: ссылка в инспекторе или инъекция
 [SerializeField] private Player _player;
@@ -344,7 +344,7 @@ public interface IRandom { int Range(int min, int max); }
 |---|---|---|
 | God object | много публичных полей-менеджеров | подсистемы + composition root |
 | `.Instance` в бизнес-логике | скрытые зависимости | конструктор-инъекция |
-| `FindObjectOfType` в Update | скрытые зависимости, медленно | инспектор/инъекция |
+| `FindFirstObjectByType` в Update | скрытые зависимости, медленно | инспектор/инъекция |
 | `GetComponent` в Update | вызов каждый кадр | кэш в `Awake` |
 | `Instantiate`/`Destroy` в горячем пути | GC + аллокации | `ObjectPool` |
 | `new WaitForSeconds` в цикле | аллокация | кэш `YieldInstruction` |
