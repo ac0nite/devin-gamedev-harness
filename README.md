@@ -1,5 +1,7 @@
 # devin-gamedev-harness
 
+English | [Русский](README.ru.md)
+
 Devin CLI configuration harness for Unity gamedev projects.
 
 One repository, three consumers:
