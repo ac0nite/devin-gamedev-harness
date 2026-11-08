@@ -1,0 +1,7 @@
+{
+  "name": "game-patterns",
+  "version": "0.1.0",
+  "description": "Generic Unity design-patterns map (problem -> pattern), optional",
+  "license": "MIT",
+  "keywords": ["unity", "design-patterns", "architecture"]
+}

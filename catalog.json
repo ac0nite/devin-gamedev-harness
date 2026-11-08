@@ -26,6 +26,12 @@
       "label": "UI/UX",
       "description": "Unity uGUI checklists",
       "pluginPath": "plugins/ui-ux"
+    },
+    {
+      "id": "game-patterns",
+      "label": "Game Patterns",
+      "description": "Карта «проблема → паттерн» для Unity (спавн, события, состояния, UI, DI)",
+      "pluginPath": "plugins/game-patterns"
     }
   ],
   "mcpServers": [
