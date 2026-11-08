@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# process-story: session context. Advisory only — never blocks.
+root="${DEVIN_PROJECT_DIR:-$(pwd)}"
+cd "$root" 2>/dev/null || exit 0
+
+lines=""
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null)"
+  recent="$(git log --oneline -5 2>/dev/null)"
+  lines="Git: ${branch}"$'\n'"${recent}"
+fi
+
+if [ -f .devin/workflow-log.md ]; then
+  lines="${lines}"$'\n'"workflow-log: .devin/workflow-log.md — прочитать перед продолжением работы."
+else
+  lines="${lines}"$'\n'"workflow-log: отсутствует — создаётся скиллом story-loop при первой записи."
+fi
+
+code_count="$(find Assets src -name '*.cs' -not -path '*/obj/*' 2>/dev/null | head -50 | wc -l | tr -d ' ')"
+doc_count="$(find . -maxdepth 2 \( -name '*.md' -path '*design*' -o -name 'GDD*' -o -name 'ARCHITECTURE*' -o -name '*plan*' \) 2>/dev/null | wc -l | tr -d ' ')"
+if [ "${code_count:-0}" -gt 10 ] && [ "${doc_count:-0}" -eq 0 ]; then
+  lines="${lines}"$'\n'"gap: код есть, design-доков не видно — при потребности /process-story:design-lite."
+fi
+
+ctx="$(printf '%s' "$lines" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | awk '{printf "%s\\n", $0}')"
+printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s"}}\n' "$ctx"
+exit 0

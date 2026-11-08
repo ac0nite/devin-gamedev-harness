@@ -1,0 +1,29 @@
+{
+  "PreToolUse": [
+    {
+      "matcher": "read",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "bash \"$CLAUDE_PLUGIN_ROOT/hooks/read-guard.sh\" --warn || bash \"$PLUGIN_ROOT/hooks/read-guard.sh\" --warn || bash ./hooks/read-guard.sh --warn || true",
+          "timeout": 10
+        }
+      ]
+    },
+    {
+      "matcher": "exec",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "bash \"$CLAUDE_PLUGIN_ROOT/hooks/exec-guard.sh\" --warn || bash \"$PLUGIN_ROOT/hooks/exec-guard.sh\" --warn || bash ./hooks/exec-guard.sh --warn || true",
+          "timeout": 10
+        },
+        {
+          "type": "command",
+          "command": "bash \"$CLAUDE_PLUGIN_ROOT/hooks/commit-guard.sh\" --warn || bash \"$PLUGIN_ROOT/hooks/commit-guard.sh\" --warn || bash ./hooks/commit-guard.sh --warn || true",
+          "timeout": 15
+        }
+      ]
+    }
+  ]
+}
