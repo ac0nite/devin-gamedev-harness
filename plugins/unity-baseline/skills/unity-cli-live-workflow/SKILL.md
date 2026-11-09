@@ -1,0 +1,123 @@
+---
+name: unity-cli-live-workflow
+description: >
+  Use when working against a live Unity Editor through the `unity` CLI —
+  status, recompile, test run, script eval, screenshots — and when
+  diagnosing Pipeline listener glitches. Live Editor first: edit scenes
+  via `unity command`, not by patching scene YAML; batch mode only when
+  the Editor can't stay open. Trigger on any `unity command` usage,
+  live test runs, or Pipeline diagnostics.
+---
+
+# Unity CLI против живого Editor
+
+Правило: если Editor жив (`unity status` → `ready`), изменения
+сцен/объектов — через `unity command` / `unity command script eval`,
+а не правкой YAML-файлов сцен. Batch (`unity run` / `unity test` /
+`unity build`) — только когда Editor нельзя оставить открытым.
+
+## Команды
+
+```bash
+unity open <project-path>
+unity status --until-ready --project-path <project-path>
+unity command script eval '<C#>'
+unity recompile --project-path <project-path>
+unity command test run --mode editor --format json
+unity command test run --mode playmode --async_tests true --format json
+unity command test status --format json
+unity test <project-path> --mode EditMode|PlayMode   # batch-режим
+unity build <project-path> --target <target>
+```
+
+Полный справочник команд и флагов — скилл `unity-cli`.
+
+## Глитчи listener'а и порядок действий
+
+- После `unity recompile` всегда жди `unity status --until-ready` перед
+  следующей командой: success recompile иногда предшествует перезапуску
+  Pipeline listener'а.
+- `test run` вернул `result: null` / «socket hang up» / 0 тестов —
+  listener отвалился: подожди 3–5 сек и повтори `test run`, затем
+  опрашивай `test status --format json` (асинхронный прогон — summary
+  приходит через status, не через run).
+- Live test runner может вернуть 0 тестов — перезапуск Editor лечит.
+- Явно пинь `--project-path`, особенно при batch-тестах в
+  worktree/изолированных копиях проекта.
+- Проверяй `summary`/`results` в ответе, а не только `success` внешней
+  обёртки.
+- Пустой вывод `script eval` — нормально; ошибки компиляции приходят
+  в `diagnostics`.
+- Логи прогонов сохранять в `<project>/Logs/` (gitignored).
+
+## `script eval` и Editor-API
+
+- Стейтменты требуют завершающей `;`. На часть версий возвращаемое
+  значение не доходит наружу (`result: null`) — не полагаться на него,
+  проверять эффект по сцене/логам.
+- Editor завис в Play Mode после флейкнувшего async test run:
+  `unity command script eval 'UnityEditor.EditorApplication.isPlaying = false;'`.
+- Test cancel через Pipeline недоступен: тест, повесивший main thread,
+  останавливается только kill'ом pid Editor. Циклы сбора
+  `while (count < N)` в тестах — ограничивать числом итераций и ставить
+  cap системы выше цели цикла, иначе guard может завесить Editor.
+- Editor-API в eval: `NamedBuildTarget` требует `UnityEditor.Build`;
+  правки `PlayerSettings` сбрасываются на диск только через
+  `AssetDatabase.SaveAssets()`; `Object` квалифицировать как
+  `UnityEngine.Object`; `DestroyImmediate` внутри обхода — сначала
+  собрать объекты в список, затем удалять.
+
+## Ловушки тестов
+
+- EditMode — чистая логика/presenters; PlayMode — реальная интеграция
+  (физика, пул, DI) с включённым поведением.
+- NUnit-категории не могут содержать дефис: AC-11 записывается `AC11`.
+- Фильтр по категории может дать 0 тестов в batch-прогоне — фильтровать
+  по имени класса.
+- Локальный PhysicsScene в teardown требует `[UnityTearDown]` с
+  `yield return UnloadSceneAsync`, иначе следующий синхронный тест
+  получит same-scene-name setup error.
+- MonoBehaviour-fixture'ы нельзя размещать в Editor-only сборке:
+  `AddComponent` вернёт null. Тестовые префабы — вне `Resources`,
+  грузятся через `AssetDatabase`. Editor-API в общей тестовой сборке —
+  под `#if UNITY_EDITOR`, иначе `AddComponent` отвергает её типы
+  как «editor script».
+- `Assert.Throws` не ловит исключение, брошенное из `Awake` при
+  `SetActive` — Unity пишет его как unhandled log; ожидание проверять
+  через `LogAssert.Expect`.
+- Live PlayMode-флейк: единичный прогон может дать NRE внутри
+  `UnityEditor.EditorStyles` сразу у пачки тестов — повторный прогон
+  чистый; это инфраструктурный GUI-сбой, не поведенческий.
+- `unity test` (batch) отказывается работать с проектом, открытым в
+  Editor — не закрывать пользовательский Editor. Прогонять тесты в нём
+  через `unity command test run`, и только когда `unity command
+  editor status` показывает `playMode: stopped`; иначе — спросить
+  пользователя.
+
+## Скриншоты
+
+- `capture screenshot` рендерит только камеру и не включает
+  ScreenSpaceOverlay uGUI. Для HUD в Play Mode:
+  `UnityEngine.ScreenCapture.CaptureScreenshot("Logs/<name>.png")`
+  через `script eval` → дождаться кадра → прочитать PNG.
+
+## Билд из живого Editor
+
+- Dev-билд через Pipeline: `unity command build run --options
+  '["Development","DetailedBuildReport"]' --confirm true` —
+  подтверждение обязательно, прогон асинхронный, статус через
+  `unity command build status`.
+- Сборка ре-сериализует URP/`ProjectSettings` (prefilter,
+  GraphicsStateCollection, preloadedAssets) — проверять `git diff`
+  и откатывать такие изменения перед коммитом.
+
+## Physics / misc
+
+- Первый `MoveNext` корутины выполняется синхронно в `StartCoroutine`:
+  до первого визуального эффекта ставить `yield`, иначе смещение
+  применится уже в кадре вызова.
+- `Physics.ContactEventDelegate` имеет сигнатуру
+  `(PhysicsScene, NativeArray<ContactPairHeader>.ReadOnly)`; обработчик
+  идёт на physics-потоке — только Interlocked-математика. При
+  `providesContacts = 0` ContactEvent даёт только enter/exit-эпизоды
+  (stay не виден) и включает пары со статической геометрией.
