@@ -19,10 +19,12 @@
 |---|---|
 | unity-baseline | Всегда-активные правила + скиллы: стиль C#, workflow unity-cli, гигиена проекта |
 | unity-mcp | Скиллы и доки Unity MCP (сервер-мост к Editor подключается через меню) |
+| unity-knowledge | Глубокие знания Unity 6 API: scripting, physics, UI, animation, input, testing, performance (26 скиллов) |
+| unity-workflow | Codegen-workflows: scaffold фичи, NUnit-тесты, UI Toolkit binding, FSM, SO-архитектура, game feel, debugging, editor tooling |
 | ui-ux | Чеклисты и правила раскладки uGUI |
 | game-patterns | Карта «проблема → паттерн»: спавн, события, состояния, UI, DI, анти-паттерны |
 | netcode-patterns | Подходы к мультиплееру: топологии, авторитет, синхронизация, prediction/interpolation, транспорт |
-| process-story | Жизненный цикл задачи (story-loop), лёгкие дизайн-доки (design-lite), workflow-log |
+| process-story | Жизненный цикл задачи (story-loop), дизайн-доки (design-lite + полные шаблоны design-docs), workflow-log |
 | process-verify | Независимый reviewer-агент, мутационные проверки, evidence-гейты + advisory-хуки |
 
 | Библиотека | Заменяет / покрывает |
@@ -63,6 +65,8 @@
 ├── plugins/
 │   ├── unity-baseline/        # правила + скиллы (C#-стиль, unity-cli, …)
 │   ├── unity-mcp/             # доки Unity MCP (сервер подключается через меню)
+│   ├── unity-knowledge/       # глубокие знания Unity 6 API (vendored)
+│   ├── unity-workflow/        # codegen-workflows (scaffold, тесты, FSM, SO)
 │   ├── ui-ux/                 # чеклисты uGUI
 │   ├── game-patterns/         # карта «проблема → паттерн»
 │   ├── netcode-patterns/      # каталог подходов к мультиплееру

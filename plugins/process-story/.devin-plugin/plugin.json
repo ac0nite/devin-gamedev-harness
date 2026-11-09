@@ -1,7 +1,7 @@
 {
   "name": "process-story",
   "version": "0.1.0",
-  "description": "Lightweight process layer for Unity gamedev: story lifecycle, design-lite templates, workflow log",
+  "description": "Lightweight process layer for Unity gamedev: story lifecycle, design-lite + full design-docs templates, workflow log",
   "license": "MIT",
   "keywords": ["unity", "gamedev", "process", "workflow", "story"]
 }

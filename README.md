@@ -19,10 +19,12 @@ One repository, three consumers:
 |---|---|
 | unity-baseline | Always-on rules + skills: C# conventions, unity-cli workflow, project hygiene |
 | unity-mcp | Unity MCP workflow skills and docs (Editor bridge server via the menu) |
+| unity-knowledge | Deep Unity 6 API knowledge: scripting, physics, UI, animation, input, testing, performance (26 skills, vendored) |
+| unity-workflow | Codegen workflows: feature scaffold, NUnit tests, UI Toolkit binding, FSM, SO architecture, game feel, debugging, editor tooling |
 | ui-ux | uGUI layout/checklist rules |
 | game-patterns | Problem → pattern map: spawn, events, state, UI, DI, anti-patterns |
 | netcode-patterns | Multiplayer approaches: topologies, authority, sync, prediction/interpolation, transport |
-| process-story | Task lifecycle (story-loop), lightweight design docs (design-lite), workflow log |
+| process-story | Task lifecycle (story-loop), design docs (design-lite + full design-docs templates), workflow log |
 | process-verify | Independent review agent, mutation checks, visual evidence gates + advisory hooks |
 
 | Library | Replaces / covers |
@@ -63,6 +65,8 @@ One repository, three consumers:
 ├── plugins/
 │   ├── unity-baseline/        # rules + skills (C# style, unity-cli, …)
 │   ├── unity-mcp/             # Unity MCP workflow docs (server via menu)
+│   ├── unity-knowledge/       # deep Unity 6 API knowledge (vendored)
+│   ├── unity-workflow/        # codegen workflows (scaffold, tests, FSM, SO)
 │   ├── ui-ux/                 # uGUI checklists
 │   ├── game-patterns/         # problem → pattern map
 │   ├── netcode-patterns/      # multiplayer architecture catalog

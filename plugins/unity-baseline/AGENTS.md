@@ -3,6 +3,14 @@
 Общие правила для Unity-проектов. Проектные правила (`AGENTS.md` проекта)
 дополняют, а не заменяют этот файл.
 
+## Контекст сессии
+
+- В начале работы читать проектную конфигурацию, если есть:
+  `docs/ProjectConfig.yaml` (версия движка, pipeline, UI-система,
+  architecture_pattern, dev mode), `AGENTS.md` и design-доки проекта.
+  Отсутствие файла — норма: спросить пользователя или принять дефолты
+  из skills, не блокироваться.
+
 ## Unity CLI
 
 - Всегда сначала `unity status`: при `ready` изменения сцен/объектов — через
@@ -33,6 +41,27 @@
 - Namespace не называть как типы `UnityEngine.*` (`X.Physics`, `X.Debug`):
   коллизия заставляет писать полный квалификатор повсюду.
 
+## Unity — обязательные правила
+
+Типичные ошибки агента в Unity; нарушение — баг, а не стиль:
+
+- Поля для Inspector — только `[SerializeField] private` (+ public
+  read-only property при необходимости); публичные поля не выставлять.
+- Ссылки на компоненты кэшировать в `Awake`/`Start`; `GetComponent`,
+  `FindObjectOfType`, `GameObject.Find` внутри `Update`/`FixedUpdate`/
+  `LateUpdate` запрещены.
+- Только New Input System (`InputAction`, `PlayerInput`); legacy
+  `Input.GetKey*`/`Input.GetAxis*` не использовать.
+- Фиче-код живёт внутри `.asmdef` (см. skill `unity-feature-scaffold`);
+  на ScriptableObject — `[CreateAssetMenu]`.
+- `.meta`-файлы не создавать, не править и не удалять — генерирует Unity.
+- Unity API — только из main thread; обращения из фоновых потоков
+  запрещены.
+- Async: Unity 6 `Awaitable` по умолчанию; при подключённом
+  `lib-unitask` — `UniTask`.
+- Visual Scripting для логики не использовать; Shader Graph и
+  VFX Graph — допустимы.
+
 ## Конфигурация
 
 - Настраиваемые константы поведения (пороги, тайминги, коэффициенты) не
@@ -57,3 +86,7 @@
   чистая логика.
 - `Debug.isDebugBuild` истинно и в Editor — для player-only диагностики
   добавлять `&& !Application.isEditor`.
+- Рекомендуя внешний инструмент, пакет, репозиторий или факт, помечать
+  источник: `[VERIFIED: источник]` — проверено в этой сессии;
+  `[UNVERIFIED: training data]` — из памяти модели, требует проверки.
+  Непроверенное не выдавать за факт.

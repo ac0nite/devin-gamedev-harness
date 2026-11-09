@@ -26,6 +26,16 @@
       "source": "git-subdir",
       "url": "https://github.com/ac0nite/devin-gamedev-harness.git",
       "path": "plugins/ui-ux"
+    },
+    {
+      "source": "git-subdir",
+      "url": "https://github.com/ac0nite/devin-gamedev-harness.git",
+      "path": "plugins/unity-knowledge"
+    },
+    {
+      "source": "git-subdir",
+      "url": "https://github.com/ac0nite/devin-gamedev-harness.git",
+      "path": "plugins/unity-workflow"
     }
   ]
 }

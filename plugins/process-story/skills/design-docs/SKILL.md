@@ -1,0 +1,40 @@
+---
+name: design-docs
+description: >
+  Use when a feature or phase needs documentation heavier than design-lite:
+  полный GDD системы, технический дизайн-документ, UX-спецификация,
+  тест-план, спринт-план, ретроспектива. Trigger on requests for a full
+  design document, TDD, test plan, sprint plan, or post-mortem.
+---
+
+# Design Docs — полные шаблоны
+
+Когда `design-lite` недостаточно (большая система, фаза, релиз) — шаблоны
+из `references/`. Это отправные точки: выкидывать неприменимые секции,
+не раздувать документ ради шаблона.
+
+## Когда что
+
+| Шаблон | Когда |
+|---|---|
+| `game-design-document.md` | Полный GDD системы: pillars, fantasy, формулы, edge cases, tuning knobs, AC |
+| `technical-design-document.md` | Архитектура/техдизайн: модули, данные, решения, риски |
+| `game-concept.md` | Концепт игры: pillars, core loop, fantasy, аудитория |
+| `systems-index.md` | Реестр систем: зависимости, статус, владельцы |
+| `ux-spec.md` / `hud-design.md` | UX-спецификация экрана/флоу, раскладка HUD |
+| `test-plan.md` / `test-evidence.md` | План тестирования и фиксация доказательств прогонов |
+| `sprint-plan.md` / `milestone-definition.md` | План итерации, критерии майлстоуна |
+| `release-checklist-template.md` | Чеклист готовности к релизу |
+| `post-mortem.md` / `incident-response.md` | Разбор после майлстоуна, реагирование на инцидент |
+| `player-journey.md` | Путь игрока: первые минуты, удержание, моменты |
+| `difficulty-curve.md` / `economy-model.md` | Кривая сложности, модель экономики |
+
+## Правила
+
+- Документ пишется до реализации; статус в шапке (Draft → Approved →
+  Implemented) обновляется по ходу, а не задним числом.
+- Полный GDD — для систем с формулами/балансом/edge cases. Одноэкранная
+  фича — `design-lite`, не натягивать полный шаблон.
+- AC-секции GDD и сценарии test-plan — источник expected для тестов;
+  формулируются до кода.
+- Файлы — в `design/`, `docs/` или `production/` по конвенции проекта.

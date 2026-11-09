@@ -25,6 +25,18 @@
       "pluginPath": "plugins/unity-mcp"
     },
     {
+      "id": "unity-knowledge",
+      "label": "Unity Knowledge",
+      "description": "Глубокие знания Unity 6 API: scripting, physics, UI, animation, input, testing, performance (26 skills)",
+      "pluginPath": "plugins/unity-knowledge"
+    },
+    {
+      "id": "unity-workflow",
+      "label": "Unity Workflow",
+      "description": "Codegen-workflows: feature scaffold, NUnit-тесты, UI Toolkit binding, FSM, SO-архитектура, game feel, debugging, editor tooling",
+      "pluginPath": "plugins/unity-workflow"
+    },
+    {
       "id": "ui-ux",
       "label": "UI/UX",
       "description": "Unity uGUI checklists",
