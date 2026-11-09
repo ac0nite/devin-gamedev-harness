@@ -41,6 +41,18 @@
       "label": "Netcode Patterns",
       "description": "Каталог подходов к мультиплееру: топологии, авторитет, синхронизация, prediction/interpolation, транспорт, антипаттерны",
       "pluginPath": "plugins/netcode-patterns"
+    },
+    {
+      "id": "process-story",
+      "label": "Process: Story",
+      "description": "Жизненный цикл этапа: readiness → реализация → DoD, workflow-log, журнал этапов, design-lite шаблоны",
+      "pluginPath": "plugins/process-story"
+    },
+    {
+      "id": "process-verify",
+      "label": "Process: Verify",
+      "description": "Независимая проверка: reviewer-gate, мутационное тестирование, visual evidence, аудит достижимости guard'ов",
+      "pluginPath": "plugins/process-verify"
     }
   ],
   "libraries": [

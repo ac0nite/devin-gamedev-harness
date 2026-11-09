@@ -20,3 +20,8 @@ public sealed class GameLifetimeScope : LifetimeScope
 ```
 
 Install: `jp.hadashikick.vcontainer` (OpenUPM/git). Scoping: Singleton/Scoped/Transient, не «всё singleton» (см. запреты). Альтернатива: Reflex (ещё легче), Zenject/Extenject (тяжелее).
+
+Ловушка пула: `IObjectResolver.Instantiate(prefab)` восстанавливает
+`activeSelf` клона из префаба — активный префаб включит объект сразу,
+ранний `OnEnable` сработает до готовности. Спавнить под неактивным
+pool-root, инициализировать и только потом `SetActive(true)`.
