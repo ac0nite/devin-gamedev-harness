@@ -4,14 +4,15 @@ English | [Русский](README.ru.md)
 
 Devin CLI configuration harness for Unity gamedev projects.
 
-One repository, three consumers:
+One repository, three parts:
 
 - **UPM package** (`package.json`, root) — Unity Editor menu `Devin →`
-  for per-project configuration.
-- **Devin meta-plugin** (`.devin-plugin/plugin.json`) — baseline skills,
-  rules and MCP wiring via `plugins/*` subfolders (`git-subdir`).
+  for per-project configuration. The single entry point.
+- **Devin plugin manifest** (`.devin-plugin/plugin.json`) — repo identity
+  only; declares no plugin dependencies — installation goes through the
+  Unity menu, not through plugin resolution.
 - **Catalog** (`catalog.json`) — source of truth for the Configure window:
-  plugins, profiles, MCP servers and git permission toggles.
+  plugins, profiles, exclusive choices, MCP servers and git permission toggles.
 
 ## What's inside
 
@@ -72,8 +73,7 @@ One repository, three consumers:
 │   ├── netcode-patterns/      # multiplayer architecture catalog
 │   ├── process-story/         # story lifecycle, design-lite, workflow log
 │   ├── process-verify/        # independent review, mutation checks, evidence
-│   ├── lib-*/                 # library references (UniTask, VContainer, …)
-│   └── profile-unity-{full,lite}/  # preset manifests
+│   └── lib-*/                 # library references (UniTask, VContainer, …)
 └── scripts/
     ├── validate.mjs           # structural validation (CI, Node 20)
     ├── audit.py               # same checks as CLI (local, no Node needed)
@@ -103,6 +103,11 @@ Requires: Devin CLI/Desktop, `unity` CLI, `com.unity.pipeline` in the project
 - **Profiles** — preset plugin sets (e.g. `default` = unity-baseline + unity-mcp).
 - **MCP servers** — entries are written to `.devin/mcp_config.local.json`
   (gitignored; secrets stay local).
+- **Exclusive choices** (`exclusiveGroups`) — radio-style picks where one
+  option cancels the others. `logging`: `game-debug` (the generated wrapper
+  from `unity-debugging`) or `zlogger`. Written to
+  `harness.choices.<group>`; an option's `pluginPath` is force-synced with
+  the plugin checkboxes on Apply.
 - **Git permissions** — see below.
 
 Everything the window writes is marked managed; rules you added by hand are
@@ -168,8 +173,9 @@ repository only — consuming projects don't get it.
   session opened here.
 - CLI: `python3 scripts/audit.py [validate|meta|freshness|claims]` —
   same checks without a session. `freshness` compares `lib-*` plugins
-  against upstream GitHub tags (needs network; honest SKIP for repos
-  without semver tags). `claims` extracts imperative rules from all `.md`
+  against upstream GitHub tags (needs network; each skill pins its version
+  via `upstream-version:` in SKILL.md; honest SKIP for repos without
+  semver tags). `claims` extracts imperative rules from all `.md`
   files for a contradiction pass — the tool collects, the agent judges.
 - Slash command: `/harness-check [validate|meta|freshness|claims|all]`
   prefers MCP, falls back to the CLI.

@@ -247,8 +247,30 @@ namespace DevinHarness.EditorTools
             if (catalog == null) { log.Add("catalog.json: не найден"); return; }
             var profile = catalog.FindProfile("default");
             if (profile == null) { log.Add("профиль default: не найден в catalog"); return; }
-            DevinConfigIO.WritePlugins(profile.PluginPaths, catalog.RepoUrl);
-            log.Add("requiredPlugins: " + profile.PluginPaths.Count + " записей (" + profile.Label + ")");
+            // Exclusive choices win over profile plugin lists: an option's
+            // pluginPath is present exactly when that option is selected.
+            var paths = new List<string>(profile.PluginPaths);
+            foreach (var g in catalog.ExclusiveGroups)
+            {
+                var saved = DevinConfigIO.GetChoice(DevinConfigIO.ReadConfig(), g.Id);
+                var sel = DevinConfigWindow.IsValidOption(g, saved)
+                    ? saved : DevinConfigWindow.DefaultOption(g);
+                if (sel == null) continue;
+                foreach (var o in g.Options)
+                {
+                    if (string.IsNullOrEmpty(o.PluginPath)) continue;
+                    if (o.Id == sel && !paths.Contains(o.PluginPath)) paths.Add(o.PluginPath);
+                    if (o.Id != sel) paths.Remove(o.PluginPath);
+                }
+                if (saved == null)
+                {
+                    DevinConfigIO.WriteChoice(g.Id, sel);
+                    log.Add("harness.choices." + g.Id + ": " + sel + " (default)");
+                }
+            }
+
+            DevinConfigIO.WritePlugins(paths, catalog.RepoUrl);
+            log.Add("requiredPlugins: " + paths.Count + " записей (" + profile.Label + ")");
 
             var agentsPath = Path.Combine(DevinConfigIO.ProjectRoot, "AGENTS.md");
             if (!File.Exists(agentsPath))

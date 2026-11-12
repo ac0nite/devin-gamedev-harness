@@ -5,10 +5,6 @@ description: >
   View/ViewModel separation, HUD architecture, feedback & juice systems,
   dynamic list/grid views, transition & animation contracts. UI Toolkit only.
   DESIGN INTENT format: INTENT/WRONG/RIGHT/SCAFFOLD/DESIGN HOOK. Based on Unity 6.3 LTS.
-globs:
-  - "**/*.cs"
-  - "**/*.uxml"
-  - "**/*.uss"
 ---
 
 # UI/UX Patterns -- Design Translation Patterns

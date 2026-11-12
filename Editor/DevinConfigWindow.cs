@@ -16,6 +16,7 @@ namespace DevinHarness.EditorTools
         public readonly List<ProfileEntry> Profiles = new List<ProfileEntry>();
         public readonly List<McpEntry> McpServers = new List<McpEntry>();
         public readonly List<PermissionEntry> Permissions = new List<PermissionEntry>();
+        public readonly List<ExclusiveGroup> ExclusiveGroups = new List<ExclusiveGroup>();
         public PermissionBaseline PermissionsBaseline;
 
         public sealed class PluginEntry
@@ -55,6 +56,26 @@ namespace DevinHarness.EditorTools
             public readonly List<string> Deny = new List<string>();
             /// <summary>Правила в deny, когда переключатель ВЫКЛЮЧЕН (denyWhenOff в catalog.json).</summary>
             public readonly List<string> DenyOff = new List<string>();
+        }
+
+        /// <summary>Mutually exclusive option set; selecting one option cancels the others.</summary>
+        public sealed class ExclusiveGroup
+        {
+            public string Id;
+            public string Label;
+            public string Description;
+            public string Default;
+            public readonly List<ChoiceOption> Options = new List<ChoiceOption>();
+        }
+
+        /// <summary>One option of an exclusive group; may toggle a catalog pluginPath.</summary>
+        public sealed class ChoiceOption
+        {
+            public string Id;
+            public string Label;
+            public string Description;
+            /// <summary>Optional plugins/* path force-checked when this option is selected.</summary>
+            public string PluginPath;
         }
 
         /// <summary>Always-applied permission floor: read-only allows, destructive denies.</summary>
@@ -191,6 +212,36 @@ namespace DevinHarness.EditorTools
                     catalog.Permissions.Add(entry);
                 }
             }
+
+            var groups = root["exclusiveGroups"];
+            if (groups != null && groups.Type == JsonValue.Kind.Array)
+            {
+                foreach (var g in groups.ArrayItems)
+                {
+                    var group = new ExclusiveGroup
+                    {
+                        Id = Str(g, "id"),
+                        Label = Str(g, "label") ?? Str(g, "id"),
+                        Description = Str(g, "description"),
+                        Default = Str(g, "default")
+                    };
+                    var options = g["options"];
+                    if (options != null && options.Type == JsonValue.Kind.Array)
+                    {
+                        foreach (var o in options.ArrayItems)
+                        {
+                            group.Options.Add(new ChoiceOption
+                            {
+                                Id = Str(o, "id"),
+                                Label = Str(o, "label") ?? Str(o, "id"),
+                                Description = Str(o, "description"),
+                                PluginPath = Str(o, "pluginPath")
+                            });
+                        }
+                    }
+                    catalog.ExclusiveGroups.Add(group);
+                }
+            }
             return catalog;
         }
 
@@ -217,6 +268,7 @@ namespace DevinHarness.EditorTools
         private readonly Dictionary<string, bool> _checked = new Dictionary<string, bool>();
         private readonly Dictionary<string, bool> _mcpChecked = new Dictionary<string, bool>();
         private readonly Dictionary<string, bool> _permChecked = new Dictionary<string, bool>();
+        private readonly Dictionary<string, string> _choiceSelected = new Dictionary<string, string>();
         private string _status = string.Empty;
         private Vector2 _scroll;
 
@@ -261,6 +313,12 @@ namespace DevinHarness.EditorTools
                 _mcpChecked[m.Id] = unityDir != null && File.Exists(DevinConfigIO.McpLocalPath) &&
                     File.ReadAllText(DevinConfigIO.McpLocalPath).Contains("\"" + m.Id + "\"");
             }
+            _choiceSelected.Clear();
+            foreach (var g in _catalog.ExclusiveGroups)
+            {
+                var saved = DevinConfigIO.GetChoice(config, g.Id);
+                _choiceSelected[g.Id] = IsValidOption(g, saved) ? saved : DefaultOption(g);
+            }
             _permChecked.Clear();
             var allowSet = DevinConfigIO.GetPermissionRules(config, "allow");
             var askSet = DevinConfigIO.GetPermissionRules(config, "ask");
@@ -272,6 +330,26 @@ namespace DevinHarness.EditorTools
                     p.Ask.TrueForAll(askSet.Contains) &&
                     p.Deny.TrueForAll(denySet.Contains);
             }
+        }
+
+        internal static bool IsValidOption(HarnessCatalog.ExclusiveGroup g, string id)
+        {
+            if (id == null) return false;
+            foreach (var o in g.Options)
+            {
+                if (o.Id == id) return true;
+            }
+            return false;
+        }
+
+        internal static string DefaultOption(HarnessCatalog.ExclusiveGroup g)
+        {
+            if (g.Options.Count == 0) return null;
+            foreach (var o in g.Options)
+            {
+                if (o.Id == g.Default) return o.Id;
+            }
+            return g.Options[0].Id;
         }
 
         public static HarnessCatalog LoadCatalog()
@@ -376,6 +454,31 @@ namespace DevinHarness.EditorTools
                 EditorGUILayout.EndHorizontal();
             }
 
+            if (_catalog.ExclusiveGroups.Count > 0)
+            {
+                EditorGUILayout.Space();
+                EditorGUILayout.LabelField("Варианты — один из", EditorStyles.boldLabel);
+                foreach (var g in _catalog.ExclusiveGroups)
+                {
+                    if (!string.IsNullOrEmpty(g.Description))
+                    {
+                        EditorGUILayout.LabelField(g.Label + ": " + g.Description, EditorStyles.miniLabel);
+                    }
+                    foreach (var o in g.Options)
+                    {
+                        string sel;
+                        _choiceSelected.TryGetValue(g.Id, out sel);
+                        EditorGUILayout.BeginHorizontal();
+                        if (EditorGUILayout.ToggleLeft(o.Label, sel == o.Id, GUILayout.Width(200)))
+                        {
+                            _choiceSelected[g.Id] = o.Id;
+                        }
+                        EditorGUILayout.LabelField(o.Description ?? string.Empty, EditorStyles.miniLabel);
+                        EditorGUILayout.EndHorizontal();
+                    }
+                }
+            }
+
             if (_catalog.Permissions.Count > 0)
             {
                 EditorGUILayout.Space();
@@ -441,11 +544,31 @@ namespace DevinHarness.EditorTools
             {
                 _mcpChecked[m.Id] = true;
             }
+            foreach (var g in _catalog.ExclusiveGroups)
+            {
+                _choiceSelected[g.Id] = DefaultOption(g);
+            }
             _status = "Сброшено на профиль Default. Нажмите «Применить к проекту».";
         }
 
         private void Apply()
         {
+            // Exclusive choices win over manual plugin checkboxes: an option's
+            // pluginPath is force-checked exactly when that option is selected.
+            foreach (var g in _catalog.ExclusiveGroups)
+            {
+                string sel;
+                if (!_choiceSelected.TryGetValue(g.Id, out sel)) continue;
+                foreach (var o in g.Options)
+                {
+                    if (!string.IsNullOrEmpty(o.PluginPath))
+                    {
+                        _checked[o.PluginPath] = o.Id == sel;
+                    }
+                }
+                DevinConfigIO.WriteChoice(g.Id, sel);
+            }
+
             var selected = new List<string>();
             foreach (var p in _catalog.Plugins)
             {

@@ -2,9 +2,8 @@
 name: new-unity-project
 description: Guides creating a new Unity project, gathering concept, platforms, and monetization before setting up the project, source control, and packages. Use when the user asks to start a new game or prototype.
 allowed-tools:
-  - Bash
-  - Write
-  - Edit
+  - exec
+  - edit
 ---
 
 # New Unity Project

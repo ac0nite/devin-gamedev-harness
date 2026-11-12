@@ -18,6 +18,9 @@ namespace DevinHarness.EditorTools
         public const string AgentsBlockEnd = "<!-- devin-harness:end -->";
         public const string ManagedPluginKey = "requiredPlugins";
         public const string ManagedMcpServerId = "unity";
+        /// <summary>Menu-owned namespace for exclusive group choices: harness.choices.&lt;group&gt; = &lt;option&gt;.</summary>
+        public const string HarnessKey = "harness";
+        public const string ChoicesKey = "choices";
 
         /// <summary>Test hook: overrides the resolved project root.</summary>
         public static string ProjectRootOverride { get; set; }
@@ -162,6 +165,44 @@ namespace DevinHarness.EditorTools
             else perms.Set(key, arr);
         }
 
+        /// <summary>Currently selected option of an exclusive group (harness.choices.&lt;group&gt;).</summary>
+        public static string GetChoice(JsonValue config, string groupId)
+        {
+            var harness = config != null ? config[HarnessKey] : null;
+            var choices = harness != null ? harness[ChoicesKey] : null;
+            var v = choices != null ? choices[groupId] : null;
+            return v != null && v.Type == JsonValue.Kind.String ? v.StringValue : null;
+        }
+
+        /// <summary>Record an exclusive group choice; null/empty option clears it.</summary>
+        public static void WriteChoice(string groupId, string optionId)
+        {
+            var config = ReadConfig();
+            var harness = config[HarnessKey];
+            if (harness == null || harness.Type != JsonValue.Kind.Object)
+            {
+                harness = JsonValue.NewObject();
+                config.Set(HarnessKey, harness);
+            }
+            var choices = harness[ChoicesKey];
+            if (choices == null || choices.Type != JsonValue.Kind.Object)
+            {
+                choices = JsonValue.NewObject();
+                harness.Set(ChoicesKey, choices);
+            }
+            if (string.IsNullOrEmpty(optionId))
+            {
+                choices.Remove(groupId);
+                if (choices.ObjectItems.Count == 0) harness.Remove(ChoicesKey);
+                if (harness.ObjectItems.Count == 0) config.Remove(HarnessKey);
+            }
+            else
+            {
+                choices.Set(groupId, JsonValue.FromString(optionId));
+            }
+            WriteFile(ConfigPath, config);
+        }
+
         /// <summary>Remove menu-managed keys; delete file when it becomes empty.</summary>
         public static void CleanConfig()
         {
@@ -170,6 +211,7 @@ namespace DevinHarness.EditorTools
             config.Remove(ManagedPluginKey);
             config.Remove("optionalPlugins");
             config.Remove("forbiddenPlugins");
+            config.Remove(HarnessKey);
             if (config.Type == JsonValue.Kind.Object && config.ObjectItems.Count == 0)
             {
                 File.Delete(ConfigPath);

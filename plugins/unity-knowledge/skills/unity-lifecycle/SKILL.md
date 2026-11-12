@@ -5,8 +5,6 @@ description: >
   initialization ordering, destruction timing, fake-null, disabled components, editor vs runtime
   init, DontDestroyOnLoad, and async destruction. PATTERN format: WHEN/WRONG/RIGHT/GOTCHA.
   Based on Unity 6.3 LTS documentation.
-globs:
-  - "**/*.cs"
 ---
 
 # Unity Lifecycle & Execution Order -- Correctness Patterns

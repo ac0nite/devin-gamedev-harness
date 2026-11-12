@@ -1,11 +1,12 @@
 ---
 name: guard-reachability
 description: >
-  Use when reviewing defensive code — null-checks, throws, fallbacks,
+  Use when auditing defensive code — null-checks, throws, fallbacks,
   warning+early-return. The criterion: name a concrete execution path that
   produces the guarded state; an unreachable guard is a lie that hides loud
-  failures. Trigger on diff review, cleanup of defensive code, feedback
-  like "много проверок/грязновато", or before adding new checks.
+  failures. Trigger on cleanup of defensive code, feedback like
+  "много проверок/грязновато", or before adding new checks — not on a
+  generic code review request (that is review-gate's job).
 ---
 
 # Аудит достижимости guard'ов

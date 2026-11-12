@@ -9,7 +9,7 @@ description: Systematic 4-phase debugging framework for Unity projects with Game
 
 ## Before You Start
 
-1. Check if `GameDebug.cs` already exists in the project (search for `class GameDebug`). If not, generate it using the template below during project setup.
+1. Determine the logging backend from `.devin/config.json → harness.choices.logging`: `zlogger` — log through ZLogger (`lib-zlogger`), GameDebug is NOT generated; `game-debug` or missing key — check if `GameDebug.cs` already exists in the project (search for `class GameDebug`) and generate it using the template below during project setup.
 2. If the Unity MCP server or `unity` CLI is connected to a live Editor, read the Editor console through it (eval `UnityEditor.ConsoleWindow` entries or Editor.log) instead of asking the user to paste errors.
 3. Read the project's rules (`AGENTS.md` and path-scoped rules) for async patterns — bugs in async code often involve missing `CancellationToken` or unhandled `OperationCanceledException`.
 
@@ -45,7 +45,7 @@ description: Systematic 4-phase debugging framework for Unity projects with Game
 
 ## GameDebug Wrapper
 
-Generate during project setup. Uses `[Conditional("ENABLE_LOGS")]` so all calls are stripped in release builds. Includes `[CallerFilePath]`, `[CallerMemberName]`, and `[CallerLineNumber]` for automatic context — no need to manually describe where a log came from.
+Generate during project setup — only when the logging choice is `game-debug`. Uses `[Conditional("ENABLE_LOGS")]` so all calls are stripped in release builds. Includes `[CallerFilePath]`, `[CallerMemberName]`, and `[CallerLineNumber]` for automatic context — no need to manually describe where a log came from.
 
 ```csharp
 using System.Diagnostics;
@@ -104,7 +104,7 @@ Add `ENABLE_LOGS` to Scripting Define Symbols for Development builds only. Custo
 ## Rules
 
 - Always follow the 4-phase framework — never jump to a fix before gathering evidence and forming a hypothesis.
-- Use `GameDebug` wrapper, never raw `Debug.Log` / `Debug.LogWarning` / `Debug.LogError`.
+- Logging backend comes from `.devin/config.json → harness.choices.logging`: `zlogger` → ZLogger API, otherwise → `GameDebug` wrapper. Raw `Debug.Log` / `Debug.LogWarning` / `Debug.LogError` — never, under either choice.
 - Clean up all temporary debug logs after the fix is verified.
 - Write a regression test for every bug fix.
 - If Unity MCP / `unity` CLI is connected, read the console and run `unity test` through it to verify fixes.

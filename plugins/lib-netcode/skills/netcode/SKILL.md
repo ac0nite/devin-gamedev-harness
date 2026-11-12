@@ -19,3 +19,5 @@ public sealed class Player : NetworkBehaviour
 ```
 
 Официальный путь: server-authoritative, ECS-совместимость. Mirror/Fish-Net — community-альтернативы с бОльшим набором фич.
+
+Upstream: Unity-Technologies/com.unity.netcode.gameobjects, upstream-version: 12.1.7

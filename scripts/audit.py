@@ -168,6 +168,26 @@ def check_structure():
         if not (p.get('id') and p.get('label')):
             errors.append(f'catalog.json: permissions entry missing id/label: {p.get("id")}')
         check_rules(p, f'permissions[{p.get("id")}]')
+
+    for g in cat.get('exclusiveGroups', []):
+        gid = g.get('id') or '?'
+        options = g.get('options') or []
+        if not (g.get('id') and g.get('label')):
+            errors.append(f'catalog.json: exclusiveGroups entry missing id/label: {gid}')
+        if len(options) < 2:
+            errors.append(f'catalog.json: exclusiveGroups[{gid}] needs >=2 options')
+        opt_ids = set()
+        for o in options:
+            oid = o.get('id') or '?'
+            if oid in opt_ids:
+                errors.append(f'catalog.json: exclusiveGroups[{gid}] duplicate option {oid!r}')
+            opt_ids.add(oid)
+            pp = o.get('pluginPath')
+            if pp and not os.path.isdir(os.path.join(ROOT, pp)):
+                errors.append(f'catalog.json: exclusiveGroups[{gid}].{oid} path does not exist {pp!r}')
+        default = g.get('default')
+        if default is not None and default not in opt_ids:
+            errors.append(f'catalog.json: exclusiveGroups[{gid}] unknown default {default!r}')
     return errors
 
 
@@ -191,7 +211,14 @@ def _latest_tag(repo_url):
     return best, None
 
 
+UPSTREAM_VERSION_RE = re.compile(r'upstream-version:\s*v?(\d+)\.(\d+)(?:\.(\d+))?', re.I)
+
+
 def _documented_version(skill_text):
+    """Pinned version: explicit `upstream-version:` marker wins over the number heuristic."""
+    m = UPSTREAM_VERSION_RE.search(skill_text)
+    if m:
+        return (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0))
     versions = [(int(a), int(b), int(c or 0)) for a, b, c in
                 re.findall(r'(?<![\w.])(\d+)\.(\d+)(?:\.(\d+))?(?![\w.])', skill_text)]
     versions = [v for v in versions if v[0] < 100]  # drop Unity/.NET versions like 6000.x / 8.0

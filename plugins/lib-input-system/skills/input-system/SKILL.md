@@ -15,3 +15,5 @@ Vector2 v = move.ReadValue<Vector2>();
 ```
 
 PlayerInput + Input Actions asset для ремаппинга в UI. Legacy `Input.GetKey` — только прототип.
+
+Upstream: Unity-Technologies/InputSystem, upstream-version: 1.20.1

@@ -16,3 +16,5 @@ var bytes = MessagePackSerializer.Serialize(data);
 ```
 
 MemoryPack быстрее (zero-copy, source-gen); MessagePack — когда нужна его экосистема.
+
+Upstream: MessagePack-CSharp/MessagePack-CSharp, upstream-version: 4.0.0

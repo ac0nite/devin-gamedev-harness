@@ -82,6 +82,26 @@ for (const l of catalog.libraries || []) {
   }
 }
 
+// exclusive groups: >=2 options, unique ids, default resolves, pluginPath exists
+for (const g of catalog.exclusiveGroups || []) {
+  const gid = g.id || '?';
+  ok(g.id && g.label, `catalog.json: exclusiveGroups entry missing id/label: ${gid}`);
+  const options = g.options || [];
+  ok(options.length >= 2, `catalog.json: exclusiveGroups[${gid}] needs >=2 options`);
+  const optIds = new Set();
+  for (const o of options) {
+    const oid = o.id || '?';
+    ok(!optIds.has(oid), `catalog.json: exclusiveGroups[${gid}] duplicate option "${oid}"`);
+    optIds.add(oid);
+    if (o.pluginPath) {
+      ok(existsSync(join(root, o.pluginPath)), `catalog.json: exclusiveGroups[${gid}].${oid} path does not exist "${o.pluginPath}"`);
+    }
+  }
+  if (g.default != null) {
+    ok(optIds.has(g.default), `catalog.json: exclusiveGroups[${gid}] unknown default "${g.default}"`);
+  }
+}
+
 // 6. No forbidden patterns in shipped content
 const forbidden = [/Lifetime\.Singleton/, /StartHost\s*\(/, /FindObjectOfType/, /NetworkClient\./, /NetworkServer\./];
 function walk(dir) {

@@ -14,3 +14,5 @@ NaughtyAttributes — `ShowIf`, `Button`, `MinMaxSlider`, `Required` вмест�
 ```
 
 Odin Inspector — платная альтернатива с большим набором.
+
+Upstream: dbrizov/NaughtyAttributes, upstream-version: 2.1.6

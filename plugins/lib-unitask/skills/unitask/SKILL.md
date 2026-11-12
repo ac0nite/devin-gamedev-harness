@@ -25,3 +25,5 @@ _ = WorkAsync(this.GetCancellationTokenOnDestroy());
 ```
 
 Правила: `UniTask` не `Task` для Unity-API; `PlayerLoopTiming.Update` по умолчанию; `UniTask.WhenAll` для параллелизма; отмена — `GetCancellationTokenOnDestroy`. Для простых await в Unity 6 — встроенный `Awaitable` как альтернатива без зависимости.
+
+Upstream: Cysharp/UniTask, upstream-version: 2.5.11

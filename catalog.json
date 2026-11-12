@@ -192,6 +192,27 @@
       "pluginPath": "plugins/lib-unity-localization"
     }
   ],
+  "exclusiveGroups": [
+    {
+      "id": "logging",
+      "label": "Логирование",
+      "description": "Одна система логирования на проект — выбор варианта отменяет остальные",
+      "default": "game-debug",
+      "options": [
+        {
+          "id": "game-debug",
+          "label": "GameDebug",
+          "description": "генерируемая обёртка из unity-debugging; lib-zlogger не подключается"
+        },
+        {
+          "id": "zlogger",
+          "label": "ZLogger",
+          "description": "zero-alloc логгер Cysharp; подключает plugins/lib-zlogger",
+          "pluginPath": "plugins/lib-zlogger"
+        }
+      ]
+    }
+  ],
   "permissionsBaseline": {
     "allow": [
       "Exec(git status)",

@@ -2,8 +2,6 @@
 name: unity-scripting
 description: >
   Unity 6 C# scripting guide. Use when writing MonoBehaviour scripts, handling lifecycle events (Awake, Start, Update, FixedUpdate), using coroutines or async/await (Awaitable), working with ScriptableObjects, events, delegates, or core APIs like Vector3, Quaternion, Time, Debug. Based on Unity 6.3 LTS documentation.
-globs:
-  - "**/*.cs"
 ---
 
 # Unity C# Scripting

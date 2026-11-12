@@ -196,5 +196,24 @@ namespace DevinHarness.EditorTools.Tests
             Assert.False(text.Contains("managed content"));
             StringAssert.Contains("# Mine", text);
         }
+
+        [Test]
+        public void WriteChoice_RoundTrips_Preserves_Foreign_And_Cleans_Empty()
+        {
+            var cfg = JsonValue.NewObject();
+            cfg.Set("user-key", JsonValue.FromString("keep"));
+            DevinConfigIO.WriteFile(DevinConfigIO.ConfigPath, cfg);
+
+            DevinConfigIO.WriteChoice("logging", "zlogger");
+            var result = DevinConfigIO.ReadConfig();
+            Assert.AreEqual("zlogger", DevinConfigIO.GetChoice(result, "logging"));
+            Assert.AreEqual("keep", result["user-key"].StringValue);
+
+            DevinConfigIO.WriteChoice("logging", null);
+            result = DevinConfigIO.ReadConfig();
+            Assert.Null(DevinConfigIO.GetChoice(result, "logging"));
+            Assert.Null(result["harness"]);
+            Assert.AreEqual("keep", result["user-key"].StringValue);
+        }
     }
 }

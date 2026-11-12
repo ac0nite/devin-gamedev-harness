@@ -19,3 +19,5 @@ public sealed class Player : NetworkBehaviour
 ```
 
 Больше транспортов и примеров, чем у NGO; Mirror — выбор большинства инди-проектов. Fish-Net — сильная альтернатива с похожим API.
+
+Upstream: MirrorNetworking/Mirror, upstream-version: 96.11.4
