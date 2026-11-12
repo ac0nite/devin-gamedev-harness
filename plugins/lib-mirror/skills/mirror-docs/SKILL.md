@@ -1,0 +1,49 @@
+---
+name: mirror-docs
+description: Look up Mirror Networking API and behavior in the official documentation
+argument-hint: "<topic or question>"
+triggers:
+  - user
+  - model
+allowed-tools:
+  - read
+  - grep
+  - glob
+  - mcp__deepwiki__ask_wiki_question
+---
+
+<!-- docs version: Mirror v96.11.4 (latest release) -->
+
+# Mirror Docs Lookup
+
+Answer the user's Mirror Networking question from official sources. Do not guess API signatures — verify.
+
+## Procedure
+
+1. Fetch the documentation index: `https://mirror-networking.gitbook.io/docs/llms.txt`
+   (skip if already fetched this session — reuse the cached list).
+2. Pick the page matching the topic. Page groups:
+   - `manual/general/*` — getting started, templates, deprecations, migration, prediction, lag comp, RTT, CCU
+   - `manual/components/*` — built-in components
+   - `manual/transports/*` — transports
+   - `manual/interest-management/*` — interest management
+   - `manual/guides/*` — attributes, authority, sync, serialization, comms, gameobjects
+   - `manual/examples/*` — full example projects
+   - `hosting/*`, `security/*` — deployment & anti-cheat
+3. Fetch the page as Markdown: append `.md` to the GitBook URL.
+   Example: `https://mirror-networking.gitbook.io/docs/manual/transports` → `https://mirror-networking.gitbook.io/docs/manual/transports.md`
+   Extras: `llms-full.txt` = full corpus (heavy); `sitemap.md` = page list;
+   `?ask=<question>&goal=<goal>` on a page URL = direct answer endpoint.
+4. Follow links to subpages when the answer needs more depth.
+5. If the docs don't cover it (weaver internals, source-level behavior), use the
+   DeepWiki MCP (`ask_wiki_question`, `read_wiki_structure`) on repo `MirrorNetworking/Mirror`.
+
+## Output
+
+- Answer the question concisely, then cite the source URL(s).
+- If the docs contradict what the user assumed, say so explicitly.
+- Flag deprecated APIs mentioned in the user's code and point to the replacement
+  (see `rules/mirror-deprecated-api.md`).
+- Docs describe master and may include unreleased changes — check version
+  annotations `(≥96.x)`/`unreleased` before presenting an API as available;
+  the user's installed version comes from the SessionStart context or manifest.

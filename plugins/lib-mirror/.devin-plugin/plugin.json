@@ -1,7 +1,7 @@
 {
   "name": "lib-mirror",
-  "version": "0.1.0",
-  "description": "Community-\u0437\u0430\u043c\u0435\u043d\u0430 Netcode \u2014 \u0431\u043e\u043b\u044c\u0448\u0435 \u0444\u0438\u0447, \u0437\u0440\u0435\u043b\u0435\u0435",
+  "version": "0.2.0",
+  "description": "Community-замена Netcode — полный пак: скиллы, rules (deprecated-API, security), hooks",
   "license": "MIT",
   "keywords": [
     "unity",

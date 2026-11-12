@@ -1,8 +1,18 @@
 ---
 name: mirror
 description: >
-  Community-замена Netcode — больше фич, зрелее
+  Community-замена Netcode — больше фич, зрелее. Хаб пакета lib-mirror.
+argument-hint: "[topic]"
+triggers:
+  - user
+  - model
+allowed-tools:
+  - read
+  - grep
+  - glob
 ---
+
+<!-- docs version: Mirror v96.11.4 (latest release) -->
 
 # Mirror
 
@@ -19,5 +29,22 @@ public sealed class Player : NetworkBehaviour
 ```
 
 Больше транспортов и примеров, чем у NGO; Mirror — выбор большинства инди-проектов. Fish-Net — сильная альтернатива с похожим API.
+
+## Скиллы пакета
+
+| Задача | Скилл |
+|---|---|
+| Вопрос по Mirror API (официальные доки + DeepWiki) | `/lib-mirror:mirror-docs` |
+| NetworkManager, player prefab, спавн, сцены | `/lib-mirror:mirror-scaffold` |
+| Выбор и настройка компонентов | `/lib-mirror:mirror-components` |
+| Выбор и настройка транспорта | `/lib-mirror:mirror-transports` |
+| Видимость / observers / масштабирование | `/lib-mirror:mirror-interest-mgmt` |
+| Латентность, prediction, bandwidth | `/lib-mirror:mirror-netcode-perf` |
+| Миграция deprecated Mirror/UNet API | `/lib-mirror:mirror-migrate` |
+| Dedicated server, хостинг, Docker | `/lib-mirror:mirror-deploy` |
+
+Правила (`rules/`): `mirror-conventions`, `mirror-deprecated-api` и `mirror-security`
+срабатывают на `*.cs`. Хуки (`hooks/`): PostToolUse предупреждает
+о deprecated API в отредактированных `.cs`, SessionStart детектит Mirror в проекте.
 
 Upstream: MirrorNetworking/Mirror, upstream-version: 96.11.4

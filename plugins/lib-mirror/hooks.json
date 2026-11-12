@@ -1,0 +1,25 @@
+{
+  "PostToolUse": [
+    {
+      "matcher": "^(edit|write)$",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "bash \"$CLAUDE_PLUGIN_ROOT/hooks/check-deprecated-mirror-api.sh\" || bash \"$PLUGIN_ROOT/hooks/check-deprecated-mirror-api.sh\" || bash ./hooks/check-deprecated-mirror-api.sh || true",
+          "timeout": 10
+        }
+      ]
+    }
+  ],
+  "SessionStart": [
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "bash \"$CLAUDE_PLUGIN_ROOT/hooks/mirror-session-context.sh\" || bash \"$PLUGIN_ROOT/hooks/mirror-session-context.sh\" || bash ./hooks/mirror-session-context.sh || true",
+          "timeout": 10
+        }
+      ]
+    }
+  ]
+}

@@ -102,13 +102,15 @@ for (const g of catalog.exclusiveGroups || []) {
   }
 }
 
-// 6. No forbidden patterns in shipped content
+// 6. No forbidden patterns in shipped C# code. Scoped to .cs only: docs (.md/.json)
+// legitimately name these APIs — references, deprecation tables, anti-pattern
+// examples — and a substring scan cannot tell "mentions" from "recommends".
 const forbidden = [/Lifetime\.Singleton/, /StartHost\s*\(/, /FindObjectOfType/, /NetworkClient\./, /NetworkServer\./];
 function walk(dir) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const p = join(dir, e.name);
     if (e.isDirectory()) walk(p);
-    else if (/\.(cs|md|json)$/.test(e.name) && !e.name.endsWith('.asmdef')) {
+    else if (/\.cs$/.test(e.name) && !e.name.endsWith('.asmdef')) {
       const text = readFileSync(p, 'utf8');
       for (const re of forbidden) {
         if (re.test(text)) errors.push(`${p.slice(root.length + 1)}: forbidden pattern ${re}`);
