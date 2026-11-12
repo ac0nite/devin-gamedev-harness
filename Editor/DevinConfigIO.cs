@@ -14,6 +14,7 @@ namespace DevinHarness.EditorTools
     {
         public const string ConfigFileName = "config.json";
         public const string McpLocalFileName = "mcp_config.local.json";
+        public const string HooksFileName = "hooks.v1.json";
         public const string AgentsBlockBegin = "<!-- devin-harness:begin -->";
         public const string AgentsBlockEnd = "<!-- devin-harness:end -->";
         public const string ManagedPluginKey = "requiredPlugins";
@@ -47,6 +48,11 @@ namespace DevinHarness.EditorTools
         public static string McpLocalPath
         {
             get { return Path.Combine(DevinDir, McpLocalFileName); }
+        }
+
+        public static string HooksPath
+        {
+            get { return Path.Combine(DevinDir, HooksFileName); }
         }
 
         public static bool ConfigExists
@@ -203,6 +209,31 @@ namespace DevinHarness.EditorTools
             WriteFile(ConfigPath, config);
         }
 
+        /// <summary>
+        /// Drop managed permission rules (baseline + catalog entries); rules the
+        /// catalog doesn't declare are preserved. No-op without a config file or
+        /// when no managed rule is present — never creates the file.
+        /// </summary>
+        public static void CleanManagedPermissions(ISet<string> managedUniverse)
+        {
+            if (!File.Exists(ConfigPath) || managedUniverse == null || managedUniverse.Count == 0)
+            {
+                return;
+            }
+            var config = ReadConfig();
+            var any = false;
+            foreach (var list in PermissionLists)
+            {
+                foreach (var rule in GetPermissionRules(config, list))
+                {
+                    if (managedUniverse.Contains(rule)) { any = true; break; }
+                }
+                if (any) break;
+            }
+            if (!any) return;
+            WritePermissions(new string[0], new string[0], new string[0], managedUniverse);
+        }
+
         /// <summary>Remove menu-managed keys; delete file when it becomes empty.</summary>
         public static void CleanConfig()
         {
@@ -310,6 +341,222 @@ namespace DevinHarness.EditorTools
             var updated = (text.Substring(0, begin) + text.Substring(end + AgentsBlockEnd.Length)).Trim();
             if (updated.Length == 0) File.Delete(path);
             else File.WriteAllText(path, updated + "\n");
+        }
+
+        /// <summary>
+        /// Find plugin artifacts materialized into .devin/ by the plugin loader:
+        /// skills/, agents/ and rules/ entries byte-identical to a file under a
+        /// known plugin dir, plus hooks.v1.json when it still references plugin
+        /// dirs. Returns absolute paths; entries a user edited differ in content
+        /// and are not reported.
+        /// </summary>
+        public static List<string> FindMaterializedArtifacts(IList<string> pluginDirs)
+        {
+            var found = new List<string>();
+            if (!Directory.Exists(DevinDir)) return found;
+            CollectIdentical(Path.Combine(DevinDir, "skills"), pluginDirs, "skills", "SKILL.md", found);
+            CollectIdentical(Path.Combine(DevinDir, "agents"), pluginDirs, "agents", "AGENT.md", found);
+            CollectIdenticalRules(Path.Combine(DevinDir, "rules"), pluginDirs, found);
+            if (HooksReferencePluginDirs(pluginDirs)) found.Add(HooksPath);
+            return found;
+        }
+
+        /// <summary>Delete paths reported by FindMaterializedArtifacts (files, dirs, or symlinks).</summary>
+        public static void RemoveMaterializedArtifacts(IEnumerable<string> paths)
+        {
+            foreach (var path in paths)
+            {
+                try
+                {
+                    if (path == HooksPath) continue; // handled by CleanPluginHooks
+                    var attr = File.GetAttributes(path);
+                    if ((attr & FileAttributes.Directory) != 0 &&
+                        (attr & FileAttributes.ReparsePoint) == 0)
+                    {
+                        Directory.Delete(path, true);
+                    }
+                    else
+                    {
+                        File.Delete(path); // files and symlinks (unlink, target untouched)
+                    }
+                }
+                catch { }
+            }
+        }
+
+        /// <summary>True when hooks.v1.json holds a command pointing into a plugin dir.</summary>
+        public static bool HooksReferencePluginDirs(IList<string> pluginDirs)
+        {
+            if (!File.Exists(HooksPath) || pluginDirs == null) return false;
+            JsonValue root;
+            try { root = JsonParser.Parse(File.ReadAllText(HooksPath)); }
+            catch { return false; }
+            var found = false;
+            CollectHookCommands(root, delegate (string command)
+            {
+                if (ReferencesPluginDir(command, pluginDirs)) found = true;
+            });
+            return found;
+        }
+
+        /// <summary>
+        /// Remove hooks.v1.json commands pointing into plugin dirs, drop emptied
+        /// groups/events, delete the file when nothing remains. Foreign hooks
+        /// are preserved. Returns true when the file changed.
+        /// </summary>
+        public static bool CleanPluginHooks(IList<string> pluginDirs)
+        {
+            if (!File.Exists(HooksPath) || pluginDirs == null || pluginDirs.Count == 0) return false;
+            JsonValue root;
+            try { root = JsonParser.Parse(File.ReadAllText(HooksPath)); }
+            catch { return false; }
+            if (root == null || root.Type != JsonValue.Kind.Object) return false;
+
+            var changed = false;
+            for (int e = root.ObjectItems.Count - 1; e >= 0; e--)
+            {
+                var groups = root.ObjectItems[e].Value;
+                if (groups == null || groups.Type != JsonValue.Kind.Array) continue;
+                for (int g = groups.ArrayItems.Count - 1; g >= 0; g--)
+                {
+                    var hooks = groups.ArrayItems[g] != null ? groups.ArrayItems[g]["hooks"] : null;
+                    if (hooks == null || hooks.Type != JsonValue.Kind.Array) continue;
+                    for (int h = hooks.ArrayItems.Count - 1; h >= 0; h--)
+                    {
+                        var cmd = hooks.ArrayItems[h] != null ? hooks.ArrayItems[h]["command"] : null;
+                        if (cmd != null && cmd.Type == JsonValue.Kind.String &&
+                            ReferencesPluginDir(cmd.StringValue, pluginDirs))
+                        {
+                            hooks.ArrayItems.RemoveAt(h);
+                            changed = true;
+                        }
+                    }
+                    if (hooks.ArrayItems.Count == 0) groups.ArrayItems.RemoveAt(g);
+                }
+                if (groups.ArrayItems.Count == 0) root.ObjectItems.RemoveAt(e);
+            }
+            if (!changed) return false;
+            if (root.ObjectItems.Count == 0) File.Delete(HooksPath);
+            else WriteFile(HooksPath, root);
+            return true;
+        }
+
+        /// <summary>
+        /// Delete .DS_Store files under .devin, drop dirs left empty, then .devin
+        /// itself when nothing remains.
+        /// </summary>
+        public static void PruneDevinDir()
+        {
+            if (!Directory.Exists(DevinDir)) return;
+            foreach (var f in Directory.GetFiles(DevinDir, ".DS_Store", SearchOption.AllDirectories))
+            {
+                try { File.Delete(f); } catch { }
+            }
+            var dirs = Directory.GetDirectories(DevinDir, "*", SearchOption.AllDirectories);
+            Array.Sort(dirs, delegate (string a, string b) { return b.Length - a.Length; });
+            foreach (var dir in dirs) TryDeleteIfEmpty(dir);
+            TryDeleteIfEmpty(DevinDir);
+        }
+
+        private static void CollectIdentical(
+            string devinSub, IList<string> pluginDirs, string pluginSub, string marker, List<string> found)
+        {
+            if (!Directory.Exists(devinSub)) return;
+            foreach (var entry in Directory.GetFileSystemEntries(devinSub))
+            {
+                var name = Path.GetFileName(entry);
+                if (name == ".DS_Store") continue;
+                var isDir = Directory.Exists(entry);
+                var candidate = isDir ? Path.Combine(entry, marker) : entry;
+                if (!File.Exists(candidate)) continue;
+                foreach (var pluginDir in pluginDirs)
+                {
+                    var source = isDir
+                        ? Path.Combine(pluginDir, pluginSub, name, marker)
+                        : Path.Combine(pluginDir, pluginSub, name);
+                    if (File.Exists(source) && SameBytes(candidate, source))
+                    {
+                        found.Add(entry);
+                        break;
+                    }
+                }
+            }
+        }
+
+        private static void CollectIdenticalRules(string rulesDir, IList<string> pluginDirs, List<string> found)
+        {
+            if (!Directory.Exists(rulesDir)) return;
+            foreach (var file in Directory.GetFiles(rulesDir))
+            {
+                var name = Path.GetFileName(file);
+                if (name == ".DS_Store") continue;
+                foreach (var pluginDir in pluginDirs)
+                {
+                    var agents = Path.Combine(pluginDir, "AGENTS.md");
+                    var ruled = Path.Combine(pluginDir, "rules", name);
+                    if ((File.Exists(agents) && SameBytes(file, agents)) ||
+                        (File.Exists(ruled) && SameBytes(file, ruled)))
+                    {
+                        found.Add(file);
+                        break;
+                    }
+                }
+            }
+        }
+
+        private static void CollectHookCommands(JsonValue node, Action<string> visit)
+        {
+            if (node == null) return;
+            if (node.Type == JsonValue.Kind.Object)
+            {
+                var cmd = node["command"];
+                if (cmd != null && cmd.Type == JsonValue.Kind.String) visit(cmd.StringValue);
+                foreach (var kv in node.ObjectItems) CollectHookCommands(kv.Value, visit);
+            }
+            else if (node.Type == JsonValue.Kind.Array)
+            {
+                foreach (var item in node.ArrayItems) CollectHookCommands(item, visit);
+            }
+        }
+
+        private static bool ReferencesPluginDir(string command, IList<string> pluginDirs)
+        {
+            if (string.IsNullOrEmpty(command)) return false;
+            foreach (var dir in pluginDirs)
+            {
+                if (!string.IsNullOrEmpty(dir) &&
+                    command.IndexOf(dir, StringComparison.Ordinal) >= 0)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static bool SameBytes(string a, string b)
+        {
+            var fa = new FileInfo(a);
+            var fb = new FileInfo(b);
+            if (fa.Length != fb.Length) return false;
+            var ba = File.ReadAllBytes(a);
+            var bb = File.ReadAllBytes(b);
+            for (int i = 0; i < ba.Length; i++)
+            {
+                if (ba[i] != bb[i]) return false;
+            }
+            return true;
+        }
+
+        private static void TryDeleteIfEmpty(string dir)
+        {
+            try
+            {
+                if (Directory.Exists(dir) && Directory.GetFileSystemEntries(dir).Length == 0)
+                {
+                    Directory.Delete(dir);
+                }
+            }
+            catch { }
         }
 
         public static void WriteFile(string path, JsonValue value)

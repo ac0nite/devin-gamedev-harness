@@ -358,6 +358,54 @@ namespace DevinHarness.EditorTools
             return TryGetPackage(out root, out name) ? HarnessCatalog.Load(root) : null;
         }
 
+        /// <summary>Absolute dirs of every catalog plugin under the package root.</summary>
+        internal static List<string> KnownPluginDirs()
+        {
+            var dirs = new List<string>();
+            var catalog = LoadCatalog();
+            string root, name;
+            if (catalog == null || !TryGetPackage(out root, out name)) return dirs;
+            var paths = new List<string>();
+            foreach (var p in catalog.Plugins) paths.Add(p.PluginPath);
+            foreach (var p in catalog.Libraries) paths.Add(p.PluginPath);
+            foreach (var g in catalog.ExclusiveGroups)
+            {
+                foreach (var o in g.Options)
+                {
+                    if (!string.IsNullOrEmpty(o.PluginPath)) paths.Add(o.PluginPath);
+                }
+            }
+            foreach (var p in paths)
+            {
+                var dir = Path.GetFullPath(Path.Combine(root, p));
+                if (Directory.Exists(dir) && !dirs.Contains(dir)) dirs.Add(dir);
+            }
+            return dirs;
+        }
+
+        /// <summary>Every permission rule the catalog can manage (baseline + every entry).</summary>
+        internal static HashSet<string> ManagedPermissionUniverse()
+        {
+            var managed = new HashSet<string>();
+            var catalog = LoadCatalog();
+            if (catalog == null) return managed;
+            var baseline = catalog.PermissionsBaseline;
+            if (baseline != null)
+            {
+                foreach (var s in baseline.Allow) managed.Add(s);
+                foreach (var s in baseline.Ask) managed.Add(s);
+                foreach (var s in baseline.Deny) managed.Add(s);
+            }
+            foreach (var p in catalog.Permissions)
+            {
+                foreach (var s in p.Allow) managed.Add(s);
+                foreach (var s in p.Ask) managed.Add(s);
+                foreach (var s in p.Deny) managed.Add(s);
+                foreach (var s in p.DenyOff) managed.Add(s);
+            }
+            return managed;
+        }
+
         /// <summary>FS-путь к пакету и его UPM-имя (для asset path Packages/...).</summary>
         public static bool TryGetPackage(out string root, out string name)
         {
@@ -597,7 +645,6 @@ namespace DevinHarness.EditorTools
                 }
             }
 
-            var managed = new HashSet<string>();
             var allow = new List<string>();
             var ask = new List<string>();
             var deny = new List<string>();
@@ -610,10 +657,6 @@ namespace DevinHarness.EditorTools
             }
             foreach (var p in _catalog.Permissions)
             {
-                foreach (var s in p.Allow) managed.Add(s);
-                foreach (var s in p.Ask) managed.Add(s);
-                foreach (var s in p.Deny) managed.Add(s);
-                foreach (var s in p.DenyOff) managed.Add(s);
                 bool on;
                 if (!_permChecked.TryGetValue(p.Id, out on)) on = false;
                 if (on)
@@ -627,10 +670,7 @@ namespace DevinHarness.EditorTools
                     deny.AddRange(p.DenyOff);
                 }
             }
-            foreach (var s in allow) managed.Add(s);
-            foreach (var s in ask) managed.Add(s);
-            foreach (var s in deny) managed.Add(s);
-            DevinConfigIO.WritePermissions(allow, ask, deny, managed);
+            DevinConfigIO.WritePermissions(allow, ask, deny, ManagedPermissionUniverse());
 
             _status = "Применено: " + selected.Count + " плагинов.";
         }
