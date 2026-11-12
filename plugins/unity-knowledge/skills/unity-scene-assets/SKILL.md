@@ -4,9 +4,6 @@ description: >
   Unity scene and asset architecture decisions. Additive scene composition, Addressables vs
   Resources, AssetReference workflow, asset lifecycle coordination, loading screens.
   DECISION format: WHEN/DECISION/SCAFFOLD/GOTCHA. Based on Unity 6.3 LTS.
-globs:
-  - "**/*.cs"
-  - "**/*.unity"
 ---
 
 # Scene & Asset Management -- Decision Patterns

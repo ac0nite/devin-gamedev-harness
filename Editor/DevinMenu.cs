@@ -88,14 +88,24 @@ namespace DevinHarness.EditorTools
         [MenuItem(Root + "Очистить настройки")]
         public static void Clean()
         {
+            var pluginDirs = DevinConfigWindow.KnownPluginDirs();
+            var artifacts = DevinConfigIO.FindMaterializedArtifacts(pluginDirs);
+            var managed = DevinConfigWindow.ManagedPermissionUniverse();
+
             var items = new List<string>();
-            if (File.Exists(DevinConfigIO.ConfigPath)) items.Add(".devin/config.json (requiredPlugins)");
+            if (File.Exists(DevinConfigIO.ConfigPath))
+            {
+                items.Add(HasManagedPermissions(managed)
+                    ? ".devin/config.json (requiredPlugins, permissions)"
+                    : ".devin/config.json (requiredPlugins)");
+            }
             if (File.Exists(DevinConfigIO.McpLocalPath)) items.Add(".devin/mcp_config.local.json (unity)");
             var agents = Path.Combine(DevinConfigIO.ProjectRoot, "AGENTS.md");
             if (File.Exists(agents) && File.ReadAllText(agents).Contains(DevinConfigIO.AgentsBlockBegin))
             {
                 items.Add("AGENTS.md (блок devin-harness)");
             }
+            items.AddRange(MaterializedLabels(artifacts));
             if (items.Count == 0)
             {
                 EditorUtility.DisplayDialog("Devin Harness", "Нечего очищать.", "OK");
@@ -107,11 +117,53 @@ namespace DevinHarness.EditorTools
             {
                 return;
             }
+            DevinConfigIO.CleanManagedPermissions(managed);
             DevinConfigIO.CleanConfig();
             DevinConfigIO.RemoveUnityMcpServer();
             DevinConfigIO.RemoveAgentsBlock();
-            TryDeleteDirIfEmpty(DevinConfigIO.DevinDir);
+            DevinConfigIO.RemoveMaterializedArtifacts(artifacts);
+            DevinConfigIO.CleanPluginHooks(pluginDirs);
+            DevinConfigIO.PruneDevinDir();
             AssetDatabase.Refresh();
+        }
+
+        /// <summary>True when config.json holds a permission rule the catalog manages.</summary>
+        private static bool HasManagedPermissions(ISet<string> managed)
+        {
+            var config = DevinConfigIO.ReadConfig();
+            foreach (var list in DevinConfigIO.PermissionLists)
+            {
+                foreach (var rule in DevinConfigIO.GetPermissionRules(config, list))
+                {
+                    if (managed.Contains(rule)) return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>Dialog labels for materialized paths, grouped per .devin subdirectory.</summary>
+        private static List<string> MaterializedLabels(List<string> artifacts)
+        {
+            var counts = new Dictionary<string, int>();
+            var order = new List<string>();
+            var prefix = DevinConfigIO.DevinDir + Path.DirectorySeparatorChar;
+            foreach (var path in artifacts)
+            {
+                var rel = path.StartsWith(prefix, StringComparison.Ordinal)
+                    ? path.Substring(prefix.Length)
+                    : path;
+                var sep = rel.IndexOf(Path.DirectorySeparatorChar);
+                var top = sep > 0 ? rel.Substring(0, sep) : rel;
+                if (!counts.ContainsKey(top)) order.Add(top);
+                counts[top] = counts.ContainsKey(top) ? counts[top] + 1 : 1;
+            }
+            var labels = new List<string>();
+            foreach (var top in order)
+            {
+                labels.Add(".devin/" + top +
+                    (counts[top] > 1 ? " (" + counts[top] + " шт., плагины)" : " (плагины)"));
+            }
+            return labels;
         }
 
         [MenuItem(Root + "Обновление")]
@@ -247,8 +299,30 @@ namespace DevinHarness.EditorTools
             if (catalog == null) { log.Add("catalog.json: не найден"); return; }
             var profile = catalog.FindProfile("default");
             if (profile == null) { log.Add("профиль default: не найден в catalog"); return; }
-            DevinConfigIO.WritePlugins(profile.PluginPaths, catalog.RepoUrl);
-            log.Add("requiredPlugins: " + profile.PluginPaths.Count + " записей (" + profile.Label + ")");
+            // Exclusive choices win over profile plugin lists: an option's
+            // pluginPath is present exactly when that option is selected.
+            var paths = new List<string>(profile.PluginPaths);
+            foreach (var g in catalog.ExclusiveGroups)
+            {
+                var saved = DevinConfigIO.GetChoice(DevinConfigIO.ReadConfig(), g.Id);
+                var sel = DevinConfigWindow.IsValidOption(g, saved)
+                    ? saved : DevinConfigWindow.DefaultOption(g);
+                if (sel == null) continue;
+                foreach (var o in g.Options)
+                {
+                    if (string.IsNullOrEmpty(o.PluginPath)) continue;
+                    if (o.Id == sel && !paths.Contains(o.PluginPath)) paths.Add(o.PluginPath);
+                    if (o.Id != sel) paths.Remove(o.PluginPath);
+                }
+                if (saved == null)
+                {
+                    DevinConfigIO.WriteChoice(g.Id, sel);
+                    log.Add("harness.choices." + g.Id + ": " + sel + " (default)");
+                }
+            }
+
+            DevinConfigIO.WritePlugins(paths, catalog.RepoUrl);
+            log.Add("requiredPlugins: " + paths.Count + " записей (" + profile.Label + ")");
 
             var agentsPath = Path.Combine(DevinConfigIO.ProjectRoot, "AGENTS.md");
             if (!File.Exists(agentsPath))
@@ -269,18 +343,6 @@ namespace DevinHarness.EditorTools
             }
             DevinConfigIO.WriteUnityMcpServer(unityDir);
             log.Add("unity MCP: записан в .devin/mcp_config.local.json → " + unityDir);
-        }
-
-        private static void TryDeleteDirIfEmpty(string dir)
-        {
-            try
-            {
-                if (Directory.Exists(dir) && Directory.GetFileSystemEntries(dir).Length == 0)
-                {
-                    Directory.Delete(dir);
-                }
-            }
-            catch { }
         }
     }
 }

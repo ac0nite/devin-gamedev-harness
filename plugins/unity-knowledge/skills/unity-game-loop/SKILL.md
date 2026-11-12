@@ -5,9 +5,6 @@ description: >
   session lifecycle, win/lose condition architecture, meta loop hooks, tunable difficulty,
   pacing & encounter timing. DESIGN INTENT format: INTENT/WRONG/RIGHT/SCAFFOLD/DESIGN HOOK.
   Based on Unity 6.3 LTS.
-globs:
-  - "**/*.cs"
-  - "**/*.asset"
 ---
 
 # Game Loop & Progression -- Design Translation Patterns

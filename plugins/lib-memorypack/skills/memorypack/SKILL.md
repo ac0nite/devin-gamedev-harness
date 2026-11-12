@@ -17,3 +17,5 @@ var back = MemoryPackSerializer.Deserialize<SaveData>(bytes);
 ```
 
 Для сейвов, реплеев, сети. MessagePack-CSharp — mature альтернатива с шире платформенной поддержкой.
+
+Upstream: Cysharp/MemoryPack, upstream-version: 1.22.0

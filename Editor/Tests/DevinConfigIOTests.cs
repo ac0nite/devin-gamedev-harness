@@ -196,5 +196,185 @@ namespace DevinHarness.EditorTools.Tests
             Assert.False(text.Contains("managed content"));
             StringAssert.Contains("# Mine", text);
         }
+
+        [Test]
+        public void WriteChoice_RoundTrips_Preserves_Foreign_And_Cleans_Empty()
+        {
+            var cfg = JsonValue.NewObject();
+            cfg.Set("user-key", JsonValue.FromString("keep"));
+            DevinConfigIO.WriteFile(DevinConfigIO.ConfigPath, cfg);
+
+            DevinConfigIO.WriteChoice("logging", "zlogger");
+            var result = DevinConfigIO.ReadConfig();
+            Assert.AreEqual("zlogger", DevinConfigIO.GetChoice(result, "logging"));
+            Assert.AreEqual("keep", result["user-key"].StringValue);
+
+            DevinConfigIO.WriteChoice("logging", null);
+            result = DevinConfigIO.ReadConfig();
+            Assert.Null(DevinConfigIO.GetChoice(result, "logging"));
+            Assert.Null(result["harness"]);
+            Assert.AreEqual("keep", result["user-key"].StringValue);
+        }
+
+        [Test]
+        public void CleanManagedPermissions_Removes_Managed_Keeps_Foreign()
+        {
+            var cfg = JsonValue.NewObject();
+            var perms = JsonValue.NewObject();
+            var allow = JsonValue.NewArray();
+            allow.ArrayItems.Add(JsonValue.FromString("Exec(git status)"));
+            allow.ArrayItems.Add(JsonValue.FromString("Exec(custom)"));
+            perms.Set("allow", allow);
+            cfg.Set("permissions", perms);
+            DevinConfigIO.WriteFile(DevinConfigIO.ConfigPath, cfg);
+
+            var managed = new HashSet<string> { "Exec(git status)" };
+            DevinConfigIO.CleanManagedPermissions(managed);
+
+            var result = DevinConfigIO.ReadConfig();
+            Assert.AreEqual(1, result["permissions"]["allow"].ArrayItems.Count);
+            Assert.AreEqual("Exec(custom)", result["permissions"]["allow"].ArrayItems[0].StringValue);
+        }
+
+        [Test]
+        public void CleanManagedPermissions_No_Managed_Rules_Leaves_File()
+        {
+            var cfg = JsonValue.NewObject();
+            var perms = JsonValue.NewObject();
+            var allow = JsonValue.NewArray();
+            allow.ArrayItems.Add(JsonValue.FromString("Exec(custom)"));
+            perms.Set("allow", allow);
+            cfg.Set("permissions", perms);
+            DevinConfigIO.WriteFile(DevinConfigIO.ConfigPath, cfg);
+            var before = File.ReadAllText(DevinConfigIO.ConfigPath);
+
+            var managed = new HashSet<string> { "Exec(git status)" };
+            DevinConfigIO.CleanManagedPermissions(managed);
+
+            Assert.AreEqual(before, File.ReadAllText(DevinConfigIO.ConfigPath));
+        }
+
+        [Test]
+        public void CleanManagedPermissions_Without_Config_Creates_Nothing()
+        {
+            var managed = new HashSet<string> { "Exec(git status)" };
+            DevinConfigIO.CleanManagedPermissions(managed);
+            Assert.False(File.Exists(DevinConfigIO.ConfigPath));
+        }
+
+        [Test]
+        public void FindMaterializedArtifacts_Matches_Identical_Entries_Only()
+        {
+            var pluginDir = Path.Combine(_root, "plugin-src", "proc");
+            WriteFile(Path.Combine(pluginDir, "skills", "s1", "SKILL.md"), "skill-one");
+            WriteFile(Path.Combine(pluginDir, "agents", "rev.md"), "agent-one");
+            WriteFile(Path.Combine(pluginDir, "AGENTS.md"), "rules-one");
+            WriteFile(Path.Combine(DevinConfigIO.DevinDir, "skills", "s1", "SKILL.md"), "skill-one");
+            WriteFile(Path.Combine(DevinConfigIO.DevinDir, "skills", "user-skill", "SKILL.md"), "mine");
+            WriteFile(Path.Combine(DevinConfigIO.DevinDir, "agents", "rev.md"), "agent-one");
+            WriteFile(Path.Combine(DevinConfigIO.DevinDir, "rules", "proc.md"), "rules-one");
+            WriteFile(Path.Combine(DevinConfigIO.DevinDir, "rules", "edited.md"), "rules-one-plus");
+
+            var found = DevinConfigIO.FindMaterializedArtifacts(new List<string> { pluginDir });
+
+            Assert.AreEqual(3, found.Count);
+            Assert.True(found.Contains(Path.Combine(DevinConfigIO.DevinDir, "skills", "s1")));
+            Assert.True(found.Contains(Path.Combine(DevinConfigIO.DevinDir, "agents", "rev.md")));
+            Assert.True(found.Contains(Path.Combine(DevinConfigIO.DevinDir, "rules", "proc.md")));
+        }
+
+        [Test]
+        public void RemoveMaterializedArtifacts_Deletes_Found_Only()
+        {
+            var pluginDir = Path.Combine(_root, "plugin-src", "proc");
+            WriteFile(Path.Combine(pluginDir, "skills", "s1", "SKILL.md"), "skill-one");
+            var skill = Path.Combine(DevinConfigIO.DevinDir, "skills", "s1");
+            var userSkill = Path.Combine(DevinConfigIO.DevinDir, "skills", "user-skill");
+            WriteFile(Path.Combine(skill, "SKILL.md"), "skill-one");
+            WriteFile(Path.Combine(userSkill, "SKILL.md"), "mine");
+
+            var found = DevinConfigIO.FindMaterializedArtifacts(new List<string> { pluginDir });
+            DevinConfigIO.RemoveMaterializedArtifacts(found);
+
+            Assert.False(Directory.Exists(skill));
+            Assert.True(File.Exists(Path.Combine(userSkill, "SKILL.md")));
+        }
+
+        [Test]
+        public void CleanPluginHooks_Removes_Plugin_Commands_Keeps_Foreign()
+        {
+            var pluginDir = Path.Combine(_root, "plugin-src", "proc");
+            var hooks = JsonValue.NewObject();
+            var groups = JsonValue.NewArray();
+            var g1 = JsonValue.NewObject();
+            var h1 = JsonValue.NewArray();
+            var plugin = JsonValue.NewObject();
+            plugin.Set("command", JsonValue.FromString("bash \"" + pluginDir + "/hooks/run.sh\""));
+            var foreign = JsonValue.NewObject();
+            foreign.Set("command", JsonValue.FromString("bash ./local.sh"));
+            h1.ArrayItems.Add(plugin);
+            h1.ArrayItems.Add(foreign);
+            g1.Set("hooks", h1);
+            groups.ArrayItems.Add(g1);
+            hooks.Set("SessionStart", groups);
+            DevinConfigIO.WriteFile(DevinConfigIO.HooksPath, hooks);
+
+            Assert.True(DevinConfigIO.HooksReferencePluginDirs(new List<string> { pluginDir }));
+            Assert.True(DevinConfigIO.CleanPluginHooks(new List<string> { pluginDir }));
+
+            var result = JsonParser.Parse(File.ReadAllText(DevinConfigIO.HooksPath));
+            var remaining = result["SessionStart"].ArrayItems[0]["hooks"].ArrayItems;
+            Assert.AreEqual(1, remaining.Count);
+            Assert.AreEqual("bash ./local.sh", remaining[0]["command"].StringValue);
+        }
+
+        [Test]
+        public void CleanPluginHooks_Deletes_File_When_Empty()
+        {
+            var pluginDir = Path.Combine(_root, "plugin-src", "proc");
+            var hooks = JsonValue.NewObject();
+            var groups = JsonValue.NewArray();
+            var g1 = JsonValue.NewObject();
+            var h1 = JsonValue.NewArray();
+            var plugin = JsonValue.NewObject();
+            plugin.Set("command", JsonValue.FromString("bash \"" + pluginDir + "/hooks/run.sh\""));
+            h1.ArrayItems.Add(plugin);
+            g1.Set("hooks", h1);
+            groups.ArrayItems.Add(g1);
+            hooks.Set("SessionStart", groups);
+            DevinConfigIO.WriteFile(DevinConfigIO.HooksPath, hooks);
+
+            Assert.True(DevinConfigIO.CleanPluginHooks(new List<string> { pluginDir }));
+            Assert.False(File.Exists(DevinConfigIO.HooksPath));
+        }
+
+        [Test]
+        public void PruneDevinDir_Removes_DSStore_And_Empty_Dirs()
+        {
+            WriteFile(Path.Combine(DevinConfigIO.DevinDir, ".DS_Store"), "x");
+            WriteFile(Path.Combine(DevinConfigIO.DevinDir, "skills", ".DS_Store"), "x");
+            Directory.CreateDirectory(Path.Combine(DevinConfigIO.DevinDir, "agents"));
+
+            DevinConfigIO.PruneDevinDir();
+
+            Assert.False(Directory.Exists(DevinConfigIO.DevinDir));
+        }
+
+        [Test]
+        public void PruneDevinDir_Keeps_Real_Content()
+        {
+            WriteFile(Path.Combine(DevinConfigIO.DevinDir, ".DS_Store"), "x");
+            WriteFile(Path.Combine(DevinConfigIO.DevinDir, "keep.txt"), "mine");
+
+            DevinConfigIO.PruneDevinDir();
+
+            Assert.True(File.Exists(Path.Combine(DevinConfigIO.DevinDir, "keep.txt")));
+        }
+
+        private static void WriteFile(string path, string content)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllText(path, content);
+        }
     }
 }

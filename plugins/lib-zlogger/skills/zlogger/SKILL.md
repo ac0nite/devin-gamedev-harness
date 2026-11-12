@@ -14,4 +14,9 @@ using ZLogger;
 logger.ZLogInformation($"Score: {score}"); // интерполяция без аллокаций
 ```
 
-Для продакшн-логирования и профилирования; `Debug.Log` остаётся для отладки.
+Эксклюзивный вариант логирования: применяется, когда в меню выбран `zlogger`
+(`.devin/config.json → harness.choices.logging = "zlogger"`) — тогда заменяет
+GameDebug из `unity-debugging`; обёртку не генерировать, raw `Debug.Log*` не
+использовать. При выборе `game-debug` этот скилл не применяется.
+
+Upstream: Cysharp/ZLogger, upstream-version: 2.6.2

@@ -25,3 +25,5 @@ Install: `jp.hadashikick.vcontainer` (OpenUPM/git). Scoping: Singleton/Scoped/Tr
 `activeSelf` клона из префаба — активный префаб включит объект сразу,
 ранний `OnEnable` сработает до готовности. Спавнить под неактивным
 pool-root, инициализировать и только потом `SetActive(true)`.
+
+Upstream: hadashiA/VContainer, upstream-version: 1.19.0

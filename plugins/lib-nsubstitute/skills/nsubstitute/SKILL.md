@@ -14,3 +14,5 @@ audio.Play("click").Returns(new Clip());
 ```
 
 Moq — эквивалентная альтернатива; выбор по предпочтениям команды.
+
+Upstream: nsubstitute/NSubstitute, upstream-version: 6.2.0

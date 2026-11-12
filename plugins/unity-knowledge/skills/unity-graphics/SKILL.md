@@ -2,12 +2,6 @@
 name: unity-graphics
 description: >
   Unity 6 graphics and rendering guide. Use when working with render pipelines (URP, HDRP, Built-in), shaders, Shader Graph, materials, textures, cameras, post-processing, or rendering optimization. Covers Render Graph, batching, draw call optimization, and GPU instancing. Based on Unity 6.3 LTS documentation.
-globs:
-  - "**/*.shader"
-  - "**/*.hlsl"
-  - "**/*.shadergraph"
-  - "**/*.shadersubgraph"
-  - "**/*.mat"
 ---
 
 # Unity Graphics and Rendering

@@ -17,3 +17,5 @@ await transform.DOMove(target, 0.5f).AsyncWaitForCompletion();
 ```
 
 Для новых проектов — PrimeTween (меньше аллокаций); DOTween — если уже в проекте или нужны его специфичные плагины.
+
+Upstream: Demigiant/dotween, upstream-version: 1.2.815
