@@ -1,4 +1,16 @@
 {
+  "PostToolUse": [
+    {
+      "matcher": "^(edit|write)$",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "bash \"$CLAUDE_PLUGIN_ROOT/hooks/csharp-format.sh\" || bash \"$PLUGIN_ROOT/hooks/csharp-format.sh\" || bash ./hooks/csharp-format.sh || true",
+          "timeout": 30
+        }
+      ]
+    }
+  ],
   "PreToolUse": [
     {
       "matcher": "read",
