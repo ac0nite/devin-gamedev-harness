@@ -11,6 +11,16 @@
       ]
     },
     {
+      "matcher": "edit|write|notebook_edit",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "bash \"$CLAUDE_PLUGIN_ROOT/hooks/unity-files-guard.sh\" --warn || bash \"$PLUGIN_ROOT/hooks/unity-files-guard.sh\" --warn || bash ./hooks/unity-files-guard.sh --warn || true",
+          "timeout": 10
+        }
+      ]
+    },
+    {
       "matcher": "exec",
       "hooks": [
         {
@@ -22,6 +32,11 @@
           "type": "command",
           "command": "bash \"$CLAUDE_PLUGIN_ROOT/hooks/commit-guard.sh\" --warn || bash \"$PLUGIN_ROOT/hooks/commit-guard.sh\" --warn || bash ./hooks/commit-guard.sh --warn || true",
           "timeout": 15
+        },
+        {
+          "type": "command",
+          "command": "bash \"$CLAUDE_PLUGIN_ROOT/hooks/unity-files-guard.sh\" --warn || bash \"$PLUGIN_ROOT/hooks/unity-files-guard.sh\" --warn || bash ./hooks/unity-files-guard.sh --warn || true",
+          "timeout": 10
         }
       ]
     }

@@ -1,7 +1,7 @@
 {
   "name": "process-verify",
-  "version": "0.1.0",
-  "description": "Independent verification for Unity gamedev: reviewer subagent, review gate, mutation checks, visual evidence",
+  "version": "0.2.0",
+  "description": "Verification layer for Unity gamedev: verify/commit/trace/cleanup skills, reviewer + plan-reviewer agents, mutation checks, visual evidence, guard hooks",
   "license": "MIT",
   "keywords": ["unity", "gamedev", "process", "review", "qa"]
 }
