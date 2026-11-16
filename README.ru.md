@@ -24,9 +24,10 @@
 | unity-workflow | Codegen-workflows: scaffold фичи, NUnit-тесты, UI Toolkit binding, FSM, SO-архитектура, game feel, debugging, editor tooling |
 | ui-ux | Чеклисты и правила раскладки uGUI |
 | game-patterns | Карта «проблема → паттерн»: спавн, события, состояния, UI, DI, анти-паттерны |
-| netcode-patterns | Подходы к мультиплееру: топологии, авторитет, синхронизация, prediction/interpolation, транспорт |
-| process-story | Жизненный цикл задачи (story-loop), дизайн-доки (design-lite + полные шаблоны design-docs), workflow-log |
-| process-verify | Независимый reviewer-агент, мутационные проверки, evidence-гейты + advisory-хуки |
+| netcode-patterns | Подходы к мультиплееру: топологии, авторитет, синхронизация, prediction/interpolation, транспорт, security-чеклист ревью |
+| process-story | Жизненный цикл задачи (story-loop), дизайн-доки (design-lite + полные шаблоны design-docs), workflow-log, checkpoint/restore сессии |
+| process-verify | Скиллы verify/commit/trace/ai-slop-cleaner, агенты reviewer + plan-reviewer, мутационные проверки, evidence-гейты + advisory-хуки |
+| harness-guide | /general-guideline + /liveops-guidelines — гайды «что вызывать», генерируемые под реально подключённые плагины проекта |
 
 | Библиотека | Заменяет / покрывает |
 |---|---|
@@ -59,6 +60,7 @@
 ├── package.json               # манифест UPM-пакета (com.ac0nite.devin-harness)
 ├── .devin-plugin/plugin.json  # мета-плагин Devin
 ├── catalog.json               # плагины/профили/MCP/пермиссии для окна
+├── COOKBOOK.md                # маршрутизация «задача → инструмент» и связки
 ├── .devin/
 │   ├── mcp_config.json        # MCP-сервер harness-check (репо-локальный, в git)
 │   └── skills/harness-check/  # slash-команда /harness-check
@@ -71,8 +73,9 @@
 │   ├── ui-ux/                 # чеклисты uGUI
 │   ├── game-patterns/         # карта «проблема → паттерн»
 │   ├── netcode-patterns/      # каталог подходов к мультиплееру
-│   ├── process-story/         # жизненный цикл задачи, design-lite, workflow-log
-│   ├── process-verify/        # независимое ревью, мутации, evidence
+│   ├── process-story/         # жизненный цикл задачи, design-lite, workflow-log, checkpoint
+│   ├── process-verify/        # verify/commit/trace/cleanup, ревью-агенты, guard'ы
+│   ├── harness-guide/         # /general-guideline + /liveops-guidelines
 │   └── lib-*/                 # справочники библиотек (UniTask, VContainer, …)
 └── scripts/
     ├── validate.mjs           # структурная валидация (CI, Node 20)
@@ -148,22 +151,33 @@
 Два опциональных плагина добавляют workflow-слой поверх справочных скиллов.
 
 **process-story** — `story-loop` (готовность → реализация → проверка →
-done), `design-lite` (GDD-lite, ADR, шаблоны acceptance-критериев).
+done), `design-lite` (GDD-lite, ADR, шаблоны acceptance-критериев),
+`checkpoint` + `restore` (состояние сессии в `CHECKPOINT.md`, продолжение
+после clear/компакции с drift-проверкой).
 Всегда-активные правила: планы и дизайн-документы — источник истины;
 проверенные рабочие процессы — в `.devin/workflow-log.md`; невыполненные
 проверки отчитываются как `pending`, никогда «done».
 
-**process-verify** — `review-gate` (независимый read-only reviewer-агент,
-фолбэк `subagent_explore`), `mutation-check` (одно поведенческое изменение
+**process-verify** — `verify` (найти и прогнать собственные проверки
+проекта, отчёт Verified/Unverified), `commit` (коммиты в конвенции
+проекта, разбитые по смыслу, secret-scan добавляемых строк), `trace`
+(отладка конкурирующими гипотезами через параллельные read-only
+субагенты), `ai-slop-cleaner` (чистка без смены поведения, под замком
+тестов), `review-gate` (независимый read-only reviewer-агент,
+фолбэк `subagent_explore`), агент `plan-reviewer` (дифф против плана),
+`mutation-check` (одно поведенческое изменение
 за раз в отдельном worktree), `evidence-check` (визуальные изменения
 требуют реального скриншота, а не зелёных тестов). Advisory-хуки:
 `read-guard` предупреждает о больших markdown-чтениях, `commit-guard` — о
 staged `.env`/TODO/битом JSON, `exec-guard` — о деструктивном git в
-составных командах.
+составных командах, `unity-files-guard` — о правках `.meta`/`.csproj`/`.sln`
+и путей `Library`/`Temp`/`obj`/`UserSettings`.
 
 Enforcing-вариант — подключить те же скрипты в `.devin/hooks.v1.json`
 потребляющего проекта в режиме block: хуки плагина спроектированы
 advisory (fail-open).
+
+Маршрутизация «задача → инструмент» и связки — в [COOKBOOK.md](COOKBOOK.md).
 
 ## harness-check (аудит репозитория)
 
@@ -192,3 +206,10 @@ advisory (fail-open).
   (`.github/workflows/validate.yml`, Node 20).
 
 Перед коммитом оба должны отчитаться `0 errors, 0 warnings`.
+
+## Лицензирование
+
+Сам harness — MIT (см. манифесты плагинов). Файлы, которые его скиллы
+записывают в потребляющий проект — `.devin/config.json`, `.editorconfig`,
+`CHECKPOINT.md`, workflow-log, сгенерированный код — MIT No Attribution
+(MIT-0): можно использовать без сохранения уведомления.

@@ -24,9 +24,10 @@ One repository, three parts:
 | unity-workflow | Codegen workflows: feature scaffold, NUnit tests, UI Toolkit binding, FSM, SO architecture, game feel, debugging, editor tooling |
 | ui-ux | uGUI layout/checklist rules |
 | game-patterns | Problem → pattern map: spawn, events, state, UI, DI, anti-patterns |
-| netcode-patterns | Multiplayer approaches: topologies, authority, sync, prediction/interpolation, transport |
-| process-story | Task lifecycle (story-loop), design docs (design-lite + full design-docs templates), workflow log |
-| process-verify | Independent review agent, mutation checks, visual evidence gates + advisory hooks |
+| netcode-patterns | Multiplayer approaches: topologies, authority, sync, prediction/interpolation, transport, security review checklist |
+| process-story | Task lifecycle (story-loop), design docs (design-lite + full design-docs templates), workflow log, session checkpoint/restore |
+| process-verify | verify/commit/trace/ai-slop-cleaner skills, reviewer + plan-reviewer agents, mutation checks, visual evidence gates + advisory hooks |
+| harness-guide | /general-guideline + /liveops-guidelines — usage guides generated for the plugins actually enabled in the project |
 
 | Library | Replaces / covers |
 |---|---|
@@ -59,6 +60,7 @@ One repository, three parts:
 ├── package.json               # UPM package manifest (com.ac0nite.devin-harness)
 ├── .devin-plugin/plugin.json  # Devin meta-plugin
 ├── catalog.json               # plugins/profiles/MCP/permissions for the Editor window
+├── COOKBOOK.md                # task→tool routing and combined workflows
 ├── .devin/
 │   ├── mcp_config.json        # harness-check MCP server (repo-local, committed)
 │   └── skills/harness-check/  # /harness-check slash command
@@ -71,8 +73,9 @@ One repository, three parts:
 │   ├── ui-ux/                 # uGUI checklists
 │   ├── game-patterns/         # problem → pattern map
 │   ├── netcode-patterns/      # multiplayer architecture catalog
-│   ├── process-story/         # story lifecycle, design-lite, workflow log
-│   ├── process-verify/        # independent review, mutation checks, evidence
+│   ├── process-story/         # story lifecycle, design-lite, workflow log, checkpoint
+│   ├── process-verify/        # verify/commit/trace/cleanup, review agents, guards
+│   ├── harness-guide/         # /general-guideline + /liveops-guidelines
 │   └── lib-*/                 # library references (UniTask, VContainer, …)
 └── scripts/
     ├── validate.mjs           # structural validation (CI, Node 20)
@@ -147,21 +150,32 @@ treat it as guardrails, not a sandbox.
 Two optional plugins add a workflow layer on top of the library skills.
 
 **process-story** — `story-loop` (readiness → implement → verify → done),
-`design-lite` (GDD-lite, ADR, acceptance-criteria templates). Always-on rules:
+`design-lite` (GDD-lite, ADR, acceptance-criteria templates), `checkpoint`
++ `restore` (save session state to `CHECKPOINT.md`, resume after
+clear/compaction with a drift check). Always-on rules:
 plans and design docs are the source of truth; verified workflows go into
 `.devin/workflow-log.md`; unrun checks are reported as `pending`, never
 "done".
 
-**process-verify** — `review-gate` (independent read-only reviewer agent,
-fallback `subagent_explore`), `mutation-check` (one behavioral change at a
+**process-verify** — `verify` (find and run the project's own checks,
+report Verified/Unverified), `commit` (convention-aware commits split by
+intent, secret-scan of added lines), `trace` (competing-hypotheses
+debugging via parallel read-only subagents), `ai-slop-cleaner`
+(behavior-preserving cleanup locked by tests), `review-gate` (independent
+read-only reviewer agent, fallback `subagent_explore`), `plan-reviewer`
+agent (diff vs plan), `mutation-check` (one behavioral change at a
 time in a detached worktree), `evidence-check` (visual changes need a real
 screenshot, not green tests). Advisory hooks: `read-guard` warns on large
 markdown reads, `commit-guard` warns on staged `.env`/TODO/broken JSON,
-`exec-guard` warns on destructive git hidden in compound commands.
+`exec-guard` warns on destructive git hidden in compound commands,
+`unity-files-guard` warns on edits to `.meta`/`.csproj`/`.sln` and
+`Library`/`Temp`/`obj`/`UserSettings` paths.
 
 For the enforcing variant, wire the same scripts into the consuming
 project's `.devin/hooks.v1.json` in block mode — plugin hooks are advisory
 (fail-open) by design.
+
+For task→tool routing and combined workflows see [COOKBOOK.md](COOKBOOK.md).
 
 ## harness-check (repo audit)
 
@@ -190,3 +204,10 @@ repository only — consuming projects don't get it.
   (`.github/workflows/validate.yml`, Node 20).
 
 Both must report `0 errors, 0 warnings` before a commit.
+
+## Licensing
+
+The harness itself is MIT (see plugin manifests). Files that its skills
+write into a consuming project — `.devin/config.json`, `.editorconfig`,
+`CHECKPOINT.md`, workflow logs, scaffolded code — are MIT No Attribution
+(MIT-0): use them without keeping any notice.

@@ -51,20 +51,26 @@
     {
       "id": "netcode-patterns",
       "label": "Netcode Patterns",
-      "description": "Каталог подходов к мультиплееру: топологии, авторитет, синхронизация, prediction/interpolation, транспорт, антипаттерны",
+      "description": "Каталог подходов к мультиплееру: топологии, авторитет, синхронизация, prediction/interpolation, транспорт, антипаттерны, security-чеклист для ревью",
       "pluginPath": "plugins/netcode-patterns"
     },
     {
       "id": "process-story",
       "label": "Process: Story",
-      "description": "Жизненный цикл этапа: readiness → реализация → DoD, workflow-log, журнал этапов, design-lite шаблоны",
+      "description": "Жизненный цикл этапа: readiness → реализация → DoD, workflow-log, журнал этапов, design-lite шаблоны, checkpoint/restore состояния сессии",
       "pluginPath": "plugins/process-story"
     },
     {
       "id": "process-verify",
       "label": "Process: Verify",
-      "description": "Независимая проверка: reviewer-gate, мутационное тестирование, visual evidence, аудит достижимости guard'ов",
+      "description": "Проверки и ревью: verify, commit, trace, ai-slop-cleaner, reviewer/plan-reviewer агенты, мутации, visual evidence, guard-хуки",
       "pluginPath": "plugins/process-verify"
+    },
+    {
+      "id": "harness-guide",
+      "label": "Harness Guide",
+      "description": "Эксплуатационные гайды: /general-guideline и /liveops-guidelines генерируют инструкцию «что вызывать» под реально подключённые плагины проекта",
+      "pluginPath": "plugins/harness-guide"
     }
   ],
   "libraries": [
