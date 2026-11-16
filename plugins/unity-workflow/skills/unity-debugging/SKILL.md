@@ -1,6 +1,11 @@
 ---
 name: unity-debugging
-description: Systematic 4-phase debugging framework for Unity projects with GameDebug wrapper generation. Use when encountering any bug, test failure, or unexpected behavior, before proposing fixes. Triggers on requests like "this doesn't work", "there's a bug", "it crashes when", "fix this error", "why is this happening", "null reference exception", "test is failing", "unexpected behavior", "something broke", or any debugging task. Four-phase framework (gather evidence, isolate, hypothesize, fix) that ensures understanding before attempting solutions.
+description: >
+  Систематичный 4-фазный фреймворк отладки Unity-проектов с генерацией обёртки GameDebug.
+  Использовать при любом баге, падении теста или неожиданном поведении — до предложения фиксов.
+  Триггер: «не работает», «баг», «крашится когда», «исправь ошибку», «почему происходит», «null
+  reference», «тест падает», «что-то сломалось» — любая отладка. Четыре фазы (сбор доказательств,
+  изоляция, гипотезы, фикс) — понимание до решения.
 ---
 
 # Unity Debugging

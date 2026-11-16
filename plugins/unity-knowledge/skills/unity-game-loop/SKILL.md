@@ -1,10 +1,10 @@
 ---
 name: unity-game-loop
 description: >
-  Unity game loop and progression design-to-code translation. Core loop scaffolding,
-  session lifecycle, win/lose condition architecture, meta loop hooks, tunable difficulty,
-  pacing & encounter timing. DESIGN INTENT format: INTENT/WRONG/RIGHT/SCAFFOLD/DESIGN HOOK.
-  Based on Unity 6.3 LTS.
+  Перенос дизайна игрового цикла и прогрессии в код. Скаффолд core loop, жизненный цикл сессии,
+  архитектура условий победы/поражения, хуки мета-цикла, настраиваемая сложность, пейсинг и
+  тайминги энкаунтеров. Формат DESIGN INTENT: INTENT/WRONG/RIGHT/SCAFFOLD/DESIGN HOOK. Основано на
+  Unity 6.3 LTS.
 ---
 
 # Game Loop & Progression -- Design Translation Patterns

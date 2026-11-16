@@ -1,6 +1,12 @@
 ---
 name: unity-editor-tooling
-description: Generate custom editor tooling including Custom Inspectors, PropertyDrawers, EditorWindows, Gizmos, and Handles. Use when building designer-facing tools, spatial visualization, batch operations, or custom component UIs. Triggers on requests like "create a custom inspector", "add gizmos", "build an editor window", "make this component designer-friendly", "add a debug visualization", "create a level editor tool", "add a property drawer", "make a batch rename tool", or any editor tooling work. Always uses SerializedProperty and Undo for safety.
+description: >
+  Генерация кастомных editor-инструментов: Custom Inspector, PropertyDrawer, EditorWindow, Gizmos,
+  Handles. Использовать для инструментов под дизайнеров, пространственной визуализации, пакетных
+  операций, кастомных UI компонентов. Триггер: «кастомный инспектор», «добавь gizmos», «editor
+  window», «инструмент для дизайнеров», «отладочная визуализация», «level editor», «property
+  drawer», «пакетное переименование» — любая editor-разработка. Всегда через SerializedProperty и
+  Undo.
 ---
 
 # Unity Editor Tools

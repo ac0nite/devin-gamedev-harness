@@ -1,6 +1,12 @@
 ---
 name: unity-feature-scaffold
-description: Create a complete feature module with folder structure, Assembly Definition (.asmdef), test assembly, and namespace. Use when adding a new feature, system, or module to a Unity project. Triggers on requests like "create a new feature", "scaffold a module", "add a combat system", "I need a health system", "set up inventory", "create a new module for X", "add a new system", "new feature folder", or any task requiring new folders, assemblies, or namespaces for a gameplay feature — even when the user just names a system they want to build from scratch. Reads docs/ProjectConfig.yaml for folder_strategy and MCP availability when present.
+description: >
+  Создание полного модуля фичи: структура папок, Assembly Definition (.asmdef), тестовая сборка,
+  namespace. Использовать при добавлении новой фичи, системы или модуля в Unity-проект. Триггер:
+  «новая фича», «скаффолд модуля», «система боя», «система здоровья», «инвентарь», «новый модуль
+  для X», «новая система», «папка фичи» — любая задача на новые папки, сборки или неймспейсы под
+  геймплейную фичу, даже если пользователь просто называет систему с нуля. Читает
+  docs/ProjectConfig.yaml для folder_strategy и доступности MCP.
 ---
 
 # Unity Feature Scaffold

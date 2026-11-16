@@ -1,6 +1,7 @@
 ---
 name: mirror-transports
-description: Choose and configure a Mirror transport (KCP, Telepathy, WebSockets, relays, multiplex)
+description: >
+  Выбор и настройка транспорта Mirror (KCP, Telepathy, WebSockets, relay, multiplex)
 argument-hint: "<platform/requirements>"
 triggers:
   - user

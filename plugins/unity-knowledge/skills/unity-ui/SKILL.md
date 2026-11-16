@@ -1,7 +1,9 @@
 ---
 name: unity-ui
 description: >
-  Unity 6 UI development guide. Use when building user interfaces, menus, HUD, buttons, or any UI elements. Covers UI Toolkit (recommended for new projects — USS, UXML, UI Builder, data binding), uGUI/Canvas (legacy runtime UI), and IMGUI. Based on Unity 6.3 LTS documentation.
+  Гайд по разработке UI в Unity 6. Использовать при построении интерфейсов, меню, HUD, кнопок и
+  любых UI-элементов. Покрывает UI Toolkit (рекомендуется для новых проектов — USS, UXML, UI
+  Builder, data binding), uGUI/Canvas (legacy) и IMGUI. Основано на документации Unity 6.3 LTS.
 ---
 
 # Unity UI Systems

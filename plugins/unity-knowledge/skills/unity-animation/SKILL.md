@@ -1,7 +1,9 @@
 ---
 name: unity-animation
 description: >
-  Unity 6 animation system guide. Use when working with Animator Controllers, animation state machines, blend trees, animation clips, Avatar system, humanoid rigs, root motion, animation events, Timeline, or Cinemachine. Based on Unity 6.3 LTS documentation.
+  Гайд по системе анимации Unity 6. Использовать при работе с Animator Controller, машинами
+  состояний анимации, blend tree, клипами, Avatar, humanoid-ригами, root motion, событиями
+  анимации, Timeline или Cinemachine. Основано на документации Unity 6.3 LTS.
 ---
 
 # Unity Animation System

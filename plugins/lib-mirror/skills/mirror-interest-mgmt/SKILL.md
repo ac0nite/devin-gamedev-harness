@@ -1,6 +1,7 @@
 ---
 name: mirror-interest-mgmt
-description: Choose and configure Mirror Interest Management (visibility/observers)
+description: >
+  Выбор и настройка Mirror Interest Management (видимость/обсерверы)
 argument-hint: "<game type or visibility requirement>"
 triggers:
   - user

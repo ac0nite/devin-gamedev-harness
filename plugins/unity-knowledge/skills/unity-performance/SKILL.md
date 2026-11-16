@@ -1,10 +1,9 @@
 ---
 name: unity-performance
 description: >
-  Unity 6 performance profiling and optimization guide. Use when profiling,
-  optimizing frame rate, reducing memory usage, debugging performance bottlenecks,
-  or using the Profiler, Memory Profiler, or Frame Debugger.
-  Based on Unity 6.3 LTS documentation.
+  Гайд по профилированию и оптимизации производительности Unity 6. Использовать при
+  профилировании, оптимизации кадровой частоты, снижении потребления памяти, отладке узких мест и
+  работе с Profiler, Memory Profiler, Frame Debugger. Основано на документации Unity 6.3 LTS.
 ---
 
 # Unity Performance Profiling & Optimization

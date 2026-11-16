@@ -1,6 +1,8 @@
 ---
 name: mirror-components
-description: Choose and configure built-in Mirror components (NetworkTransform, Room, Discovery, Authenticators…)
+description: >
+  Выбор и настройка встроенных компонентов Mirror (NetworkTransform, Room, Discovery,
+  Authenticators…)
 argument-hint: "<component or use-case>"
 triggers:
   - user

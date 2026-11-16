@@ -1,10 +1,10 @@
 ---
 name: unity-async-patterns
 description: >
-  Unity async and coroutine correctness patterns. Catches common mistakes with Awaitable
-  double-await, missing cancellation tokens, thread context after BackgroundThreadAsync,
-  coroutine error swallowing, batch mode WaitForEndOfFrame, and Addressables handle leaks.
-  PATTERN format: WHEN/WRONG/RIGHT/GOTCHA. Based on Unity 6.3 LTS documentation.
+  Паттерны корректности async и корутин в Unity. Отлавливает типовые ошибки: двойной await
+  Awaitable, пропущенные cancellation token, контекст потока после BackgroundThreadAsync,
+  проглоченные ошибки корутин, WaitForEndOfFrame в batch mode, утечки хендлов Addressables. Формат
+  PATTERN: WHEN/WRONG/RIGHT/GOTCHA. Основано на документации Unity 6.3 LTS.
 ---
 
 # Async & Coroutine Patterns -- Correctness Patterns

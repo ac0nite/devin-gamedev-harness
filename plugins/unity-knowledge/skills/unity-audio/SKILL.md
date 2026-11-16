@@ -1,7 +1,10 @@
 ---
 name: unity-audio
 description: >
-  Unity 6 audio system guide. Use when working with sound effects, music, AudioSource, AudioClip, AudioListener, Audio Mixer, spatial audio, or audio optimization. Covers 3D sound, mixer groups, snapshots, and audio import settings. Based on Unity 6.3 LTS documentation.
+  Гайд по аудиосистеме Unity 6. Использовать при работе со звуковыми эффектами, музыкой,
+  AudioSource, AudioClip, AudioListener, Audio Mixer, пространственным звуком и оптимизацией
+  аудио. Покрывает 3D-звук, группы микшера, снапшоты и настройки импорта. Основано на документации
+  Unity 6.3 LTS.
 ---
 
 # Unity Audio System

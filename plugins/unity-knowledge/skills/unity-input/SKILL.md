@@ -1,7 +1,10 @@
 ---
 name: unity-input
 description: >
-  Unity 6 Input System guide. Use when handling player input, controls, gamepad, keyboard, mouse, touch, or XR controllers. Covers the new Input System package (recommended), Input Actions, Action Maps, Control Schemes, PlayerInput component, and input debugging. Based on Unity 6.3 LTS documentation.
+  Гайд по Input System в Unity 6. Использовать при обработке ввода игрока — геймпад, клавиатура,
+  мышь, тач, XR-контроллеры. Покрывает пакет Input System (рекомендуемый), Input Actions, Action
+  Maps, Control Schemes, компонент PlayerInput и отладку ввода. Основано на документации Unity 6.3
+  LTS.
 ---
 
 # Unity Input System

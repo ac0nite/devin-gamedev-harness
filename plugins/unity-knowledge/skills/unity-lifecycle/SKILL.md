@@ -1,10 +1,10 @@
 ---
 name: unity-lifecycle
 description: >
-  Unity lifecycle and execution order correctness patterns. Catches common mistakes with
-  initialization ordering, destruction timing, fake-null, disabled components, editor vs runtime
-  init, DontDestroyOnLoad, and async destruction. PATTERN format: WHEN/WRONG/RIGHT/GOTCHA.
-  Based on Unity 6.3 LTS documentation.
+  Паттерны корректности жизненного цикла и порядка выполнения в Unity. Отлавливает типовые ошибки:
+  порядок инициализации, тайминги уничтожения, fake-null, выключенные компоненты, init в редакторе
+  vs рантайме, DontDestroyOnLoad, асинхронное уничтожение. Формат PATTERN:
+  WHEN/WRONG/RIGHT/GOTCHA. Основано на документации Unity 6.3 LTS.
 ---
 
 # Unity Lifecycle & Execution Order -- Correctness Patterns

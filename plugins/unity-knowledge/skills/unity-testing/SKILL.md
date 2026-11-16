@@ -1,7 +1,10 @@
 ---
 name: unity-testing
 description: >
-  Unity 6 testing guide. Use when writing unit tests, integration tests, or doing TDD with Unity Test Framework. Covers Edit Mode and Play Mode tests, NUnit attributes ([Test], [UnityTest], [SetUp], [TearDown]), testing MonoBehaviours and coroutines, and CI/CD integration. Based on Unity 6.3 LTS documentation.
+  Гайд по тестированию в Unity 6. Использовать при написании unit- и интеграционных тестов и TDD с
+  Unity Test Framework. Покрывает Edit Mode и Play Mode тесты, атрибуты NUnit ([Test],
+  [UnityTest], [SetUp], [TearDown]), тестирование MonoBehaviour и корутин, интеграцию с CI/CD.
+  Основано на документации Unity 6.3 LTS.
 ---
 
 # Unity Test Framework

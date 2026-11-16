@@ -1,6 +1,9 @@
 ---
 name: new-unity-project
-description: Guides creating a new Unity project, gathering concept, platforms, and monetization before setting up the project, source control, and packages. Use when the user asks to start a new game or prototype.
+description: >
+  Создание нового Unity-проекта: сбор концепции, платформ и монетизации перед настройкой проекта,
+  системы контроля версий и пакетов. Использовать, когда пользователь просит начать новую игру или
+  прототип.
 allowed-tools:
   - exec
   - edit

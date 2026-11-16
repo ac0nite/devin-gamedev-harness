@@ -1,7 +1,10 @@
 ---
 name: unity-ai-navigation
 description: >
-  Unity 6 AI and navigation guide. Use when working with NavMesh, pathfinding, NavMeshAgent, NavMeshSurface, NavMeshObstacle, off-mesh links, or Unity Sentis (ML model inference). Covers AI navigation package, runtime NavMesh baking, and common AI patterns like state machines and behavior trees. Based on Unity 6.3 LTS documentation.
+  Гайд по ИИ и навигации в Unity 6. Использовать при работе с NavMesh, pathfinding, NavMeshAgent,
+  NavMeshSurface, NavMeshObstacle, off-mesh links или Unity Sentis (инференс ML-моделей).
+  Покрывает пакет AI navigation, запекание NavMesh в рантайме и типовые паттерны ИИ — конечные
+  автоматы и деревья поведения. Основано на документации Unity 6.3 LTS.
 ---
 
 # Unity 6 AI and Navigation Guide

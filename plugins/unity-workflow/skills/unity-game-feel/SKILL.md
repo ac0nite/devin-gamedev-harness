@@ -1,6 +1,12 @@
 ---
 name: unity-game-feel
-description: Inject juice and game feel into gameplay code using the project's chosen middleware. Use when adding screen shake, tweens, particles, audio feedback, haptics, hitstop, or any form of "juice" to gameplay events. Triggers on requests like "add juice", "make this feel better", "add screen shake", "polish this feature", "add feedback to this action", "make the hit feel impactful", "add particles when", "screen shake on damage", "tween this", "add camera shake", "make this snappy", or any game feel, polish, or feedback work. Checks which tween/audio middleware the project uses before generating code.
+description: >
+  Добавление juice и game feel в геймплейный код через выбранный мидлвар проекта. Использовать для
+  screen shake, твинов, партиклей, аудио-фидбека, хаптики, hitstop и любого «juice» на события
+  геймплея. Триггер: «добавь juice», «сделай приятнее», «screen shake», «заполиши фичу», «фидбек
+  на действие», «удар должен чувствоваться», «партикли когда», «тряска камеры», «твин», «сделай
+  снаппи» — любая работа по game feel, полировке, фидбеку. Проверяет, какой tween/audio мидлвар
+  использует проект, до генерации кода.
 ---
 
 # Game Feel Integrator

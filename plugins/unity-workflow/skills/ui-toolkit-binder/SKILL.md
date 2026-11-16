@@ -1,6 +1,13 @@
 ---
 name: ui-toolkit-binder
-description: Generate Unity 6+ UI Toolkit Runtime Data Binding code using MVVM pattern with [CreateProperty], DataBinding, and PropertyPath. Use when creating UI screens, HUDs, menus, inventories, settings panels, or any data-bound UI elements with UI Toolkit. Triggers on requests like "create a health bar", "build the HUD", "make a settings screen", "bind data to UI", "create an inventory UI", "add a pause menu", "show player stats on screen", "build a shop UI", "create a dialogue box", or any task involving runtime UI layout, styling, or data display. Also use when the user mentions UXML, USS, ViewModel, or UI bindings. Only for projects using UI Toolkit or a mixed UI system — not for UGUI-only projects. Requires Unity 6.0+.
+description: >
+  Генерация кода Runtime Data Binding для Unity 6+ UI Toolkit по паттерну MVVM с [CreateProperty],
+  DataBinding и PropertyPath. Использовать при создании UI-экранов, HUD, меню, инвентарей, панелей
+  настроек и любых привязанных к данным элементов UI Toolkit. Триггер: «создай полосу здоровья»,
+  «собери HUD», «экран настроек», «привяжи данные к UI», «инвентарь», «пауз-меню», «статы игрока
+  на экране», «UI магазина», «диалоговое окно» — любая задача с runtime layout, стилизацией или
+  отображением данных. Также при упоминании UXML, USS, ViewModel, UI bindings. Только для проектов
+  на UI Toolkit или смешанном UI — не для чистого UGUI. Требует Unity 6.0+.
 ---
 
 # UI Toolkit Binder

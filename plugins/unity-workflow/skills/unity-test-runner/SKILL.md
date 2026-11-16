@@ -1,6 +1,11 @@
 ---
 name: unity-test-runner
-description: Generates EditMode and PlayMode tests using NUnit, mapped from GDD Gherkin scenarios. Use when writing tests, validating features, ensuring code quality, or verifying behavior after changes. Triggers on requests like "write tests for this", "test the health system", "add unit tests", "verify this works", "add PlayMode tests", "test this feature", "write integration tests", "make sure this doesn't break", "add test coverage", "TDD this feature", or any task involving test creation, test-driven development, or quality assurance. Maps Given/When/Then scenarios directly to test methods using NUnit assertions.
+description: >
+  Генерация EditMode и PlayMode тестов на NUnit по Gherkin-сценариям из GDD. Использовать при
+  написании тестов, валидации фич, проверке поведения после изменений. Триггер: «напиши тесты»,
+  «протестируй систему здоровья», «unit-тесты», «проверь что работает», «PlayMode тесты»,
+  «интеграционные тесты», «покрытие тестами», «TDD фичу» — любая задача на создание тестов и QA.
+  Маппит Given/When/Then сценарии на тест-методы с NUnit-ассертами.
 ---
 
 # Unity Test Runner

@@ -1,6 +1,12 @@
 ---
 name: unity-fsm
-description: Interface-based state machine patterns for Unity game states, character controllers, and UI flows. Use when implementing game flow (menu -> gameplay -> game over), character states (idle -> run -> jump -> fall), AI behavior states, or UI screen transitions. Triggers on "state machine", "game states", "character states", "screen flow", "game flow", "add states to", "idle/run/jump", "menu flow", "AI states", "boss phases", or any task involving managing discrete states with transitions between them. Reads ProjectConfig.yaml -> architecture_pattern to adapt patterns for SO-first or DI-first.
+description: >
+  Паттерны state machine на интерфейсах для игровых состояний, контроллеров персонажей и UI-
+  потоков. Использовать для потока игры (меню → геймплей → game over), состояний персонажа (idle →
+  run → jump → fall), состояний ИИ, переходов UI-экранов. Триггер: «state machine», «игровые
+  состояния», «состояния персонажа», «screen flow», «фазы босса» — любая задача с дискретными
+  состояниями и переходами. Читает ProjectConfig.yaml → architecture_pattern для адаптации под SO-
+  first или DI-first.
 ---
 
 # State Machine

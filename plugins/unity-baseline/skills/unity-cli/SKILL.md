@@ -1,6 +1,10 @@
 ---
 name: unity-cli
-description: Controls the Unity Editor and projects from the command line, driving a running Editor to edit scenes and assets or run C#. Use when asked to install or manage Editors, licenses, or projects, set up version control, build, test, configure the Unity MCP server, or run any unity command.
+description: >
+  Управление Unity Editor и проектами из командной строки: правка сцен и ассетов, запуск C# в
+  живом Editor. Использовать для установки и управления Editor'ами, лицензиями, проектами,
+  настройки версионирования, сборки, тестов, конфигурации Unity MCP-сервера или любой команды
+  unity.
 allowed-tools:
   - exec
 ---

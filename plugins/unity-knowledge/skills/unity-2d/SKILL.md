@@ -1,7 +1,9 @@
 ---
 name: unity-2d
 description: >
-  Unity 6 2D game development guide. Use when building 2D games, working with sprites, sprite atlas, SpriteRenderer, tilemaps, 2D physics (Rigidbody2D, Collider2D), 2D lighting, sorting layers, or sorting groups. Based on Unity 6.3 LTS documentation.
+  Гайд по 2D-разработке в Unity 6. Использовать при создании 2D-игр, работе со спрайтами, атласами
+  спрайтов, SpriteRenderer, tilemap, 2D-физикой (Rigidbody2D, Collider2D), 2D-освещением, sorting
+  layers и sorting groups. Основано на документации Unity 6.3 LTS.
 ---
 
 # Unity 2D Development

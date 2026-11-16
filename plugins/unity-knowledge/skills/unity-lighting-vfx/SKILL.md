@@ -1,7 +1,10 @@
 ---
 name: unity-lighting-vfx
 description: >
-  Unity 6 lighting and visual effects guide. Use when working with lights, baked/realtime/mixed lighting, light probes, reflection probes, Adaptive Probe Volumes (APV), global illumination, Particle System, VFX Graph, or post-processing effects. Based on Unity 6.3 LTS documentation.
+  Гайд по освещению и визуальным эффектам Unity 6. Использовать при работе с источниками света,
+  baked/realtime/mixed освещением, light probes, reflection probes, Adaptive Probe Volumes (APV),
+  глобальным освещением, Particle System, VFX Graph и эффектами пост-обработки. Основано на
+  документации Unity 6.3 LTS.
 ---
 
 # Unity Lighting and Visual Effects

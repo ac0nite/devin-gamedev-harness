@@ -1,9 +1,9 @@
 ---
 name: design-lite
 description: >
-  Use when a feature, system, or decision needs lightweight documentation —
-  GDD-lite one-pager, ADR, or AC-scenario table. Trigger on requests to
-  document a design, record a decision, or define acceptance criteria.
+  Использовать, когда фиче, системе или решению нужна лёгкая документация — GDD-lite на страницу,
+  ADR или таблица AC-сценариев. Триггер: просьбы задокументировать дизайн, зафиксировать решение,
+  определить критерии приёмки.
 ---
 
 # Design Lite

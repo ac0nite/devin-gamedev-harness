@@ -1,13 +1,10 @@
 ---
 name: stage-log
 description: >
-  Use to keep a stage journal — a per-stage rollup of what was
-  implemented, which checks/reviews/mutations passed, pending
-  obligations, and paths to logs and worktrees. Complements the
-  per-action workflow-log: the journal answers "what is the state of
-  the project" without re-reading every entry. Trigger on questions
-  about stage status, before starting a new stage, and when picking
-  up pending tasks.
+  Вести журнал этапа — сводку по этапу: что реализовано, какие проверки/ревью/мутации пройдены,
+  отложенные обязательства, пути к логам и worktree. Дополняет пошаговый workflow-log: журнал
+  отвечает «в каком состоянии проект» без перечитывания всех записей. Триггер: вопросы о статусе
+  этапа, перед стартом нового этапа, при подборе отложенных задач.
 ---
 
 # Журнал этапов

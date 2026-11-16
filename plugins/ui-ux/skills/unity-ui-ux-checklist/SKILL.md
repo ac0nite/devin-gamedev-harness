@@ -1,11 +1,10 @@
 ---
 name: unity-ui-ux-checklist
 description: >
-  Use when building, modifying, or reviewing Unity UI screens and prefabs.
-  Covers: text sizing for numbers, image stretching, layout pitfalls, safe area
-  handling, missing sprites, ContentSizeFitter issues, and visual verification.
-  Trigger when you see UI builder code, prefab construction, Canvas layout,
-  or after taking screenshots that reveal visual bugs.
+  Использовать при построении, правке или ревью UI-экранов и префабов Unity. Покрывает: размеры
+  текста под числа, растяжение изображений, ловушки layout, safe area, отсутствующие спрайты,
+  проблемы ContentSizeFitter, визуальную проверку. Триггер: код UI-билдера, сборка префабов,
+  layout Canvas, скриншоты с визуальными багами.
 ---
 
 # Unity UI/UX Checklist

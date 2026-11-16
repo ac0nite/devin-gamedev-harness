@@ -1,10 +1,11 @@
 ---
 name: unity-input-correctness
 description: >
-  Unity New Input System correctness patterns. Catches common mistakes with action reading
-  (triggered vs IsPressed vs WasPressedThisFrame), action map switching, rebinding persistence,
-  InputValue lifetime, PassThrough vs Value, local multiplayer device assignment, and control
-  scheme auto-switching. PATTERN format: WHEN/WRONG/RIGHT/GOTCHA. Based on Unity 6.3 LTS.
+  Паттерны корректности новой Input System в Unity. Отлавливает типовые ошибки: чтение action
+  (triggered vs IsPressed vs WasPressedThisFrame), переключение action map, персистентность
+  ребиндингов, время жизни InputValue, PassThrough vs Value, раздача устройств в локальном
+  мультиплеере, авто-переключение control scheme. Формат PATTERN: WHEN/WRONG/RIGHT/GOTCHA.
+  Основано на Unity 6.3 LTS.
 ---
 
 # Input System (New) -- Correctness Patterns

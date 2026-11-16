@@ -1,6 +1,7 @@
 ---
 name: mirror-netcode-perf
-description: Mirror performance — snapshot interpolation, prediction, lag compensation, bandwidth
+description: >
+  Производительность Mirror — snapshot interpolation, prediction, lag compensation, bandwidth
 argument-hint: "<problem: lag/desync/bandwidth/jitter>"
 triggers:
   - user

@@ -1,6 +1,12 @@
 ---
 name: unity-so-architecture
-description: Generate ScriptableObject-based systems including data containers, event channels, and runtime sets. Use when creating game data (weapons, enemies, items, abilities), cross-system events, or live object tracking. Triggers on requests like "create weapon data", "add an event system", "make a runtime set", "decouple these systems", "create item database", "add a damage event", "track active enemies", "create a config SO", "add game settings data", or any task involving ScriptableObject data containers, event-driven communication, or runtime object tracking. Reads ProjectConfig.yaml -> architecture_pattern to determine SO-first vs DI-first context.
+description: >
+  Генерация систем на ScriptableObject: контейнеры данных, каналы событий, runtime set.
+  Использовать для игровых данных (оружие, враги, предметы, способности), межсистемных событий,
+  отслеживания живых объектов. Триггер: «данные оружия», «система событий», «runtime set»,
+  «decouple систем», «база предметов», «событие урона», «трекинг активных врагов», «конфиг SO»,
+  «данные настроек» — любая задача с SO-контейнерами, событийной связью или трекингом объектов.
+  Читает ProjectConfig.yaml → architecture_pattern для SO-first vs DI-first.
 ---
 
 # ScriptableObject Architecture

@@ -1,6 +1,7 @@
 ---
 name: mirror-docs
-description: Look up Mirror Networking API and behavior in the official documentation
+description: >
+  Поиск по официальной документации Mirror Networking — API и поведение
 argument-hint: "<topic or question>"
 triggers:
   - user

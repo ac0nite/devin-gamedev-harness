@@ -1,6 +1,7 @@
 ---
 name: mirror-migrate
-description: Migrate deprecated Mirror/UNet APIs to current Mirror APIs
+description: >
+  Миграция устаревших Mirror/UNet API на актуальные Mirror API
 argument-hint: "[file, class, or API to migrate]"
 triggers:
   - user

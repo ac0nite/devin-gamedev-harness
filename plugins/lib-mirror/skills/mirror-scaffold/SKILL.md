@@ -1,6 +1,7 @@
 ---
 name: mirror-scaffold
-description: Scaffold Mirror networking — NetworkManager, player prefab, spawning, scene setup
+description: >
+  Скаффолд сетевого слоя Mirror — NetworkManager, префаб игрока, спавн, настройка сцены
 argument-hint: "<what to scaffold>"
 triggers:
   - user

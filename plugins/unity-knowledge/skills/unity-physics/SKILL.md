@@ -1,7 +1,9 @@
 ---
 name: unity-physics
 description: >
-  Unity 6 physics development guide. Use when working with Rigidbody, colliders, raycasting, triggers, collisions, joints, or physics simulation. Covers PhysX 5 (3D) and Box2D (2D) physics, FixedUpdate timing, layer masks, and contact data. Based on Unity 6.3 LTS documentation.
+  Гайд по физике в Unity 6. Использовать при работе с Rigidbody, коллайдерами, рейкастами,
+  триггерами, коллизиями, джойнтами и симуляцией физики. Покрывает PhysX 5 (3D) и Box2D (2D),
+  тайминги FixedUpdate, маски слоёв и контактные данные. Основано на документации Unity 6.3 LTS.
 ---
 
 # Unity Physics

@@ -1,9 +1,9 @@
 ---
 name: unity-state-machines
 description: >
-  Unity state and behavior system architecture. FSM, Hierarchical FSM, Behavior Trees,
-  stack-based state machines, Animator-vs-code decisions, state machine testing.
-  DECISION format: WHEN/DECISION/SCAFFOLD/GOTCHA. Based on Unity 6.3 LTS.
+  Архитектура систем состояний и поведения в Unity. FSM, иерархические FSM, деревья поведения,
+  стековые автоматы, выбор Animator-vs-код, тестирование автоматов. Формат DECISION:
+  WHEN/DECISION/SCAFFOLD/GOTCHA. Основано на Unity 6.3 LTS.
 ---
 
 # State & Behavior Systems -- Decision Patterns

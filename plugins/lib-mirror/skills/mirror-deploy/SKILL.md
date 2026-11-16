@@ -1,6 +1,7 @@
 ---
 name: mirror-deploy
-description: Deploy a Mirror dedicated server — hosting options, headless build, Docker, reverse proxy
+description: >
+  Деплой выделенного сервера Mirror — варианты хостинга, headless-сборка, Docker, reverse proxy
 argument-hint: "<hosting target or constraint>"
 triggers:
   - user

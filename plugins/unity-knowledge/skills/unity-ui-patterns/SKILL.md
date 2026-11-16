@@ -1,10 +1,10 @@
 ---
 name: unity-ui-patterns
 description: >
-  Unity UI/UX pattern design-to-code translation. Screen flow architecture,
-  View/ViewModel separation, HUD architecture, feedback & juice systems,
-  dynamic list/grid views, transition & animation contracts. UI Toolkit only.
-  DESIGN INTENT format: INTENT/WRONG/RIGHT/SCAFFOLD/DESIGN HOOK. Based on Unity 6.3 LTS.
+  Перенос UI/UX-паттернов в код. Архитектура потока экранов, разделение View/ViewModel,
+  архитектура HUD, системы feedback и juice, динамические списки/гриды, контракты переходов и
+  анимаций. Только UI Toolkit. Формат DESIGN INTENT: INTENT/WRONG/RIGHT/SCAFFOLD/DESIGN HOOK.
+  Основано на Unity 6.3 LTS.
 ---
 
 # UI/UX Patterns -- Design Translation Patterns

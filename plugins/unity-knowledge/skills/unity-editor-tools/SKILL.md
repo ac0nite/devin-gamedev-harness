@@ -1,7 +1,10 @@
 ---
 name: unity-editor-tools
 description: >
-  Unity 6 editor scripting and custom tools guide. Use when creating custom inspectors, EditorWindows, PropertyDrawers, Gizmos, Handles, menu items, or editor extensions. Covers SerializedObject/SerializedProperty pattern, AssetDatabase, and editor-only code with #if UNITY_EDITOR. Based on Unity 6.3 LTS documentation.
+  Гайд по editor-скриптингу и кастомным инструментам Unity 6. Использовать при создании кастомных
+  инспекторов, EditorWindow, PropertyDrawer, Gizmos, Handles, пунктов меню и расширений редактора.
+  Покрывает паттерн SerializedObject/SerializedProperty, AssetDatabase и editor-only код с #if
+  UNITY_EDITOR. Основано на документации Unity 6.3 LTS.
 ---
 
 # Unity Editor Tools

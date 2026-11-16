@@ -1,9 +1,10 @@
 ---
 name: unity-save-system
 description: >
-  Unity save/load system architecture. Serialization format selection, save data DTOs,
-  versioning and migration, cloud sync, PlayerPrefs scoping, auto-save strategies,
-  mobile persistence. DECISION format: WHEN/DECISION/SCAFFOLD/GOTCHA. Based on Unity 6.3 LTS.
+  Архитектура системы сохранений в Unity. Выбор формата сериализации, DTO сохранений,
+  версионирование и миграция, облачная синхронизация, скоупинг PlayerPrefs, стратегии
+  автосохранения, персистентность на мобильных. Формат DECISION: WHEN/DECISION/SCAFFOLD/GOTCHA.
+  Основано на Unity 6.3 LTS.
 ---
 
 # Save/Load Systems -- Decision Patterns
