@@ -157,6 +157,10 @@ purely local. Attach with `unity projects link vcs "<project-path>" --vcs …
 the CLI from committing the bare project before packages and `.meta` files exist; the real first
 commit is Step 8. Exact flags: the `unity-cli` workflow.
 
+Also drop the harness `.editorconfig` (`unity-baseline/templates/.editorconfig` — 4 spaces,
+Allman braces, `_camelCase` private fields) at the project root if none exists: Rider/VS/`dotnet
+format` then enforce the same style the agent rules declare. Never overwrite a present one.
+
 ## Step 5 — Packages
 
 Map the brief to a package list and install via **`unity-package-management`** (**never**
