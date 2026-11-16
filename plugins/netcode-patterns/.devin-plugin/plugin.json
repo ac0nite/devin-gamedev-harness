@@ -1,7 +1,7 @@
 {
   "name": "netcode-patterns",
-  "version": "0.1.0",
-  "description": "Catalog of multiplayer architecture approaches (topology, sync, latency hiding, transport), optional",
+  "version": "0.2.0",
+  "description": "Catalog of multiplayer architecture approaches (topology, sync, latency hiding, transport) + netcode security review checklist, optional",
   "license": "MIT",
   "keywords": ["multiplayer", "netcode", "networking", "architecture", "unity"]
 }

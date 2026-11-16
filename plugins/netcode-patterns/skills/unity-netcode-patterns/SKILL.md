@@ -143,6 +143,8 @@ lag compensation, rollback.
 `ownership-spawning.md` — identity, владение/авторитет, спавн, late-join.
 `sessions.md` — NAT traversal, relay, лобби, реконнект, host migration.
 `authority-security.md` — валидация, античит, rate limiting, info hiding.
+`security-checklist.md` — ревью-чеклист для netcode-диффов: что искать,
+severity, как эксплуатируется (для reviewer-агентов и самопроверки).
 `determinism.md` — требования lockstep/rollback, hash-синки, replay.
 `testing-observability.md` — net emulation, метрики, отладочные оверлеи.
 `unity-stack.md` — Mirror/NGO/Fish-Net/Photon/LiteNetLib: что где поддержано.
