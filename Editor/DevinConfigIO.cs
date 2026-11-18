@@ -83,17 +83,77 @@ namespace DevinHarness.EditorTools
             return result;
         }
 
-        /// <summary>Write requiredPlugins as flat git-subdir entries against repoUrl.</summary>
+        /// <summary>UPM package id of this harness in manifest/packages-lock.</summary>
+        public const string HarnessPackageId = "com.ac0nite.devin-harness";
+
+        /// <summary>
+        /// Resolved commit sha of the installed harness package — the `hash` of
+        /// its git dependency in Packages/packages-lock.json. Null when the
+        /// package is absent or installed from a non-git source.
+        /// </summary>
+        public static string ReadInstalledHarnessSha()
+        {
+            var lockPath = Path.Combine(ProjectRoot, "Packages", "packages-lock.json");
+            if (!File.Exists(lockPath)) return null;
+            JsonValue root;
+            try { root = JsonParser.Parse(File.ReadAllText(lockPath)); }
+            catch { return null; }
+            var deps = root["dependencies"];
+            var entry = deps != null && deps.Type == JsonValue.Kind.Object
+                ? deps[HarnessPackageId] : null;
+            if (entry == null || entry.Type != JsonValue.Kind.Object) return null;
+            var source = entry["source"];
+            var hash = entry["hash"];
+            if (source == null || source.Type != JsonValue.Kind.String ||
+                source.StringValue != "git" ||
+                hash == null || hash.Type != JsonValue.Kind.String ||
+                hash.StringValue.Length != 40)
+            {
+                return null;
+            }
+            return hash.StringValue;
+        }
+
+        /// <summary>
+        /// Absolute path to the embedded harness package root
+        /// (Packages/com.ac0nite.devin-harness); null when installed from git
+        /// or via a file: dependency outside the project — a git install gets
+        /// a sha pin instead of a local source.
+        /// </summary>
+        public static string EmbeddedHarnessRoot()
+        {
+            var embedded = Path.Combine(ProjectRoot, "Packages", HarnessPackageId);
+            return Directory.Exists(embedded) ? embedded : null;
+        }
+
+        /// <summary>
+        /// Write requiredPlugins. Git install: git-subdir entries pinned to the
+        /// installed package's commit sha — plugin content tracks the package
+        /// version instead of a stale HEAD resolution. Embedded install: local
+        /// sources linked at the package copy, so edits apply without a fetch.
+        /// </summary>
         public static void WritePlugins(IEnumerable<string> pluginPaths, string repoUrl)
         {
+            var sha = ReadInstalledHarnessSha();
+            var embedded = sha == null ? EmbeddedHarnessRoot() : null;
             var config = ReadConfig();
             var arr = JsonValue.NewArray();
             foreach (var p in pluginPaths)
             {
                 var entry = JsonValue.NewObject();
-                entry.Set("source", JsonValue.FromString("git-subdir"));
-                entry.Set("url", JsonValue.FromString(repoUrl));
-                entry.Set("path", JsonValue.FromString(p));
+                if (embedded != null)
+                {
+                    entry.Set("source", JsonValue.FromString("local"));
+                    entry.Set("path", JsonValue.FromString(
+                        Path.Combine(embedded, p)));
+                }
+                else
+                {
+                    entry.Set("source", JsonValue.FromString("git-subdir"));
+                    entry.Set("url", JsonValue.FromString(repoUrl));
+                    entry.Set("path", JsonValue.FromString(p));
+                    if (sha != null) entry.Set("sha", JsonValue.FromString(sha));
+                }
                 arr.ArrayItems.Add(entry);
             }
             config.Set(ManagedPluginKey, arr);

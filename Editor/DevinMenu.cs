@@ -330,7 +330,12 @@ namespace DevinHarness.EditorTools
             }
 
             DevinConfigIO.WritePlugins(paths, catalog.RepoUrl);
-            log.Add("requiredPlugins: " + paths.Count + " записей (" + profile.Label + ")");
+            var pinSha = DevinConfigIO.ReadInstalledHarnessSha();
+            log.Add("requiredPlugins: " + paths.Count + " записей (" + profile.Label + ")" +
+                (pinSha != null ? ", пин " + pinSha.Substring(0, 9)
+                    : DevinConfigIO.EmbeddedHarnessRoot() != null
+                        ? ", local (embedded-пакет)"
+                        : ", без пина (пакет не из git)"));
 
             var agentsPath = Path.Combine(DevinConfigIO.ProjectRoot, "AGENTS.md");
             if (!File.Exists(agentsPath))

@@ -76,6 +76,72 @@ namespace DevinHarness.EditorTools.Tests
             Assert.AreEqual("plugins/a", plugins.ArrayItems[0]["path"].StringValue);
         }
 
+        private const string Sha = "235f41f9ff2d9166f9648eb27a93331cc112ade3";
+
+        private void WritePackagesLock(string source, string hash)
+        {
+            var deps = JsonValue.NewObject();
+            var entry = JsonValue.NewObject();
+            entry.Set("version", JsonValue.FromString("x"));
+            entry.Set("source", JsonValue.FromString(source));
+            if (hash != null) entry.Set("hash", JsonValue.FromString(hash));
+            deps.Set(DevinConfigIO.HarnessPackageId, entry);
+            var root = JsonValue.NewObject();
+            root.Set("dependencies", deps);
+            DevinConfigIO.WriteFile(
+                Path.Combine(_root, "Packages", "packages-lock.json"), root);
+        }
+
+        [Test]
+        public void WritePlugins_Pins_Sha_From_Packages_Lock()
+        {
+            WritePackagesLock("git", Sha);
+            Assert.AreEqual(Sha, DevinConfigIO.ReadInstalledHarnessSha());
+
+            DevinConfigIO.WritePlugins(new[] { "plugins/a" }, "https://x.git");
+
+            var entry = JsonParser.Parse(File.ReadAllText(DevinConfigIO.ConfigPath))
+                ["requiredPlugins"].ArrayItems[0];
+            Assert.AreEqual("git-subdir", entry["source"].StringValue);
+            Assert.AreEqual(Sha, entry["sha"].StringValue);
+        }
+
+        [Test]
+        public void WritePlugins_Omits_Sha_For_Non_Git_Source()
+        {
+            WritePackagesLock("embedded", null);
+            Assert.Null(DevinConfigIO.ReadInstalledHarnessSha());
+
+            DevinConfigIO.WritePlugins(new[] { "plugins/a" }, "https://x.git");
+
+            var entry = JsonParser.Parse(File.ReadAllText(DevinConfigIO.ConfigPath))
+                ["requiredPlugins"].ArrayItems[0];
+            Assert.Null(entry["sha"]);
+        }
+
+        [Test]
+        public void WritePlugins_Uses_Local_Source_For_Embedded_Package()
+        {
+            WritePackagesLock("embedded", null);
+            var pkgDir = Path.Combine(_root, "Packages", DevinConfigIO.HarnessPackageId);
+            Directory.CreateDirectory(Path.Combine(pkgDir, "plugins", "a"));
+
+            DevinConfigIO.WritePlugins(new[] { "plugins/a" }, "https://x.git");
+
+            var entry = JsonParser.Parse(File.ReadAllText(DevinConfigIO.ConfigPath))
+                ["requiredPlugins"].ArrayItems[0];
+            Assert.AreEqual("local", entry["source"].StringValue);
+            Assert.AreEqual(Path.Combine(pkgDir, "plugins", "a"), entry["path"].StringValue);
+            Assert.Null(entry["url"]);
+        }
+
+        [Test]
+        public void ReadInstalledHarnessSha_Rejects_Short_Hash()
+        {
+            WritePackagesLock("git", "235f41f");
+            Assert.Null(DevinConfigIO.ReadInstalledHarnessSha());
+        }
+
         [Test]
         public void CleanConfig_Removes_Only_Managed_Keys()
         {

@@ -107,7 +107,12 @@
 `<проект>/.devin/config.json`:
 
 - **Плагины** — чекбокс на запись каталога; применяются как
-  `requiredPlugins` (`git-subdir` на `repoUrl`).
+  `requiredPlugins`. При git-установке пакета — `git-subdir` на
+  `repoUrl` с пином `"sha"` на коммит установленного пакета
+  (`packages-lock.json`): контент плагинов жёстко следует за версией
+  харнесса в проекте, а не за липким резолвом remote HEAD. При
+  embedded-установке (`Packages/com.ac0nite.devin-harness`) — `local`
+  источник на живую копию пакета.
 - **Профили** — пресеты наборов плагинов (напр. `default` =
   unity-baseline + unity-mcp).
 - **MCP-серверы** — записи попадают в `.devin/mcp_config.local.json`

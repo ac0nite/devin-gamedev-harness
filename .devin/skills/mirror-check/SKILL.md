@@ -60,7 +60,7 @@ argument-hint: "[путь к проверяемому SKILL.md — опцион�
    - Rules в `plugins/<p>/rules/`: загружаются с тем же trigger-frontmatter,
      что и `.devin/rules/`; допустимые trigger
      (always_on|manual|model_decision|agent|glob); для glob — точный
-     синтаксис (trigger: glob + globs: "<pattern>").
+     синтаксис (trigger: glob + globs: ["<pattern>"] — список, не строка).
    - hooks.json плагина: события только из допустимого списка;
      matcher — regex по tool_name (не glob!); additionalContext допустим
      только для UserPromptSubmit/SessionStart/PostToolUse;

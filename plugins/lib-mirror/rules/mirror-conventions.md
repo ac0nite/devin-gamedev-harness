@@ -1,7 +1,8 @@
 ---
 description: "Mirror networking C# coding conventions"
 trigger: glob
-globs: "**/*.cs"
+globs:
+  - "**/*.cs"
 ---
 
 <!-- docs version: Mirror v96.11.4 (latest release) -->

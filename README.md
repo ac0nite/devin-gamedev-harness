@@ -106,8 +106,13 @@ Requires: Devin CLI/Desktop, `unity` CLI, `com.unity.pipeline` in the project
 `Devin → Конфигурирование` reads `catalog.json` and writes
 `<project>/.devin/config.json`:
 
-- **Plugins** — checkboxes per catalog entry; applied as `requiredPlugins`
-  (`git-subdir` sources against `repoUrl`).
+- **Plugins** — checkboxes per catalog entry; applied as `requiredPlugins`.
+  For a git-installed package: `git-subdir` sources against `repoUrl`
+  pinned via `"sha"` to the installed package commit (from
+  `packages-lock.json`), so plugin content tracks the harness version in
+  the project rather than a stale remote-HEAD resolution. For an
+  embedded install (`Packages/com.ac0nite.devin-harness`): `local`
+  sources linked at the live package copy.
 - **Profiles** — preset plugin sets (e.g. `default` = unity-baseline + unity-mcp).
 - **MCP servers** — entries are written to `.devin/mcp_config.local.json`
   (gitignored; secrets stay local). The `rider` server uses HTTP; Apply
