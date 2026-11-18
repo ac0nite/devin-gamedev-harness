@@ -12,7 +12,7 @@ One repository, three parts:
   only; declares no plugin dependencies — installation goes through the
   Unity menu, not through plugin resolution.
 - **Catalog** (`catalog.json`) — source of truth for the Configure window:
-  plugins, profiles, exclusive choices, MCP servers and git permission toggles.
+  plugins, profiles, exclusive choices, MCP servers and permission toggles.
 
 ## What's inside
 
@@ -27,6 +27,7 @@ One repository, three parts:
 | netcode-patterns | Multiplayer approaches: topologies, authority, sync, prediction/interpolation, transport, security review checklist |
 | process-story | Task lifecycle (story-loop), design docs (design-lite + full design-docs templates), workflow log, session checkpoint/restore |
 | process-verify | verify/commit/trace/ai-slop-cleaner skills, reviewer + plan-reviewer agents, mutation checks, visual evidence gates + advisory hooks |
+| ide-rider | Rider MCP skills: semantic refactoring, IDE-index navigation, debugger, test discovery, Unity profiler (needs running Rider with MCP enabled) |
 | harness-guide | /general-guideline + /liveops-guidelines — usage guides generated for the plugins actually enabled in the project |
 | harness-test | /harness-test — fixed-task benchmark run in a child `devin -p` session with a resource report (model, tokens, wall time) for A/B plugin on/off comparison |
 
@@ -50,8 +51,9 @@ One repository, three parts:
 | Repo tooling | Purpose |
 |---|---|
 | Configure window (`Devin →`) | catalog.json → `.devin/config.json` in the consumer project |
-| Git permission toggles | allow/deny/ask lists, `denyWhenOff` hard-blocks |
+| Permission toggles | allow/deny/ask lists, `denyWhenOff` hard-blocks |
 | harness-check | Repo audit: `validate`, `meta_audit`, `freshness`, `collect_claims` (MCP + CLI + `/harness-check`) |
+| /mirror-*, /rider-* skills | Maintainer drift-audit + re-port of vendored plugins vs upstream (lib-mirror, ide-rider) |
 | scripts/audit.py | CLI mirror of the validator (Python 3, no Node) |
 | scripts/validate.mjs | Same structural checks for CI (Node 20) |
 
@@ -64,7 +66,7 @@ One repository, three parts:
 ├── COOKBOOK.md                # task→tool routing and combined workflows
 ├── .devin/
 │   ├── mcp_config.json        # harness-check MCP server (repo-local, committed)
-│   └── skills/harness-check/  # /harness-check slash command
+│   └── skills/                # repo-local: /harness-check, /mirror-*, /rider-*
 ├── Editor/                    # Unity editor code (DevinHarness.*)
 ├── plugins/
 │   ├── unity-baseline/        # rules + skills (C# style, unity-cli, …)
@@ -76,6 +78,7 @@ One repository, three parts:
 │   ├── netcode-patterns/      # multiplayer architecture catalog
 │   ├── process-story/         # story lifecycle, design-lite, workflow log, checkpoint
 │   ├── process-verify/        # verify/commit/trace/cleanup, review agents, guards
+│   ├── ide-rider/             # Rider MCP skills (refactoring, navigation, debug, tests, profiler)
 │   ├── harness-guide/         # /general-guideline + /liveops-guidelines
 │   ├── harness-test/          # /harness-test — resource-usage benchmark session
 │   └── lib-*/                 # library references (UniTask, VContainer, …)
@@ -107,18 +110,21 @@ Requires: Devin CLI/Desktop, `unity` CLI, `com.unity.pipeline` in the project
   (`git-subdir` sources against `repoUrl`).
 - **Profiles** — preset plugin sets (e.g. `default` = unity-baseline + unity-mcp).
 - **MCP servers** — entries are written to `.devin/mcp_config.local.json`
-  (gitignored; secrets stay local).
+  (gitignored; secrets stay local). The `rider` server uses HTTP; Apply
+  probes the recorded url, custom `mcpServerPort` from Rider settings and
+  the 64482 default, and writes the first live endpoint (from a session:
+  the `rider-connect` skill).
 - **Exclusive choices** (`exclusiveGroups`) — radio-style picks where one
   option cancels the others. `logging`: `game-debug` (the generated wrapper
   from `unity-debugging`) or `zlogger`. Written to
   `harness.choices.<group>`; an option's `pluginPath` is force-synced with
   the plugin checkboxes on Apply.
-- **Git permissions** — see below.
+- **Permissions** — see below.
 
 Everything the window writes is marked managed; rules you added by hand are
 preserved on the next Apply.
 
-## Git permissions
+## Permissions
 
 Devin's permission model has three states: `allow` runs silently, an unlisted
 command prompts, `deny` blocks. The window writes all three lists.
@@ -129,14 +135,19 @@ command prompts, `deny` blocks. The window writes all three lists.
 `reset --hard`, `clean`, `reflog expire`, `filter-branch`, `git config`)
 are denied.
 
-Three toggles gate mutating work. A toggle's `denyWhenOff` rules are written
-to `deny` when it is unchecked — so "off" is a hard block, not a prompt:
+Three git toggles gate mutating work. A toggle's `denyWhenOff` rules are
+written to `deny` when it is unchecked — so "off" is a hard block, not a
+prompt:
 
 | Toggle | ON allows | OFF denies |
 |---|---|---|
 | git-repo | `init`, `clone`, `remote add` | same |
 | git-commit | `add`, `commit`, `stash`, `restore --staged` | `add`, `commit`, `stash` |
 | git-push | `push`, `pull`, `fetch` | same |
+
+A fourth toggle, `rider-mcp`, is not git: ON allows all `mcp__rider__*`
+tool calls (navigation, refactoring, debugger, tests, Unity profiler),
+OFF writes them to `deny`.
 
 ### Known limit
 
@@ -195,6 +206,10 @@ repository only — consuming projects don't get it.
   files for a contradiction pass — the tool collects, the agent judges.
 - Slash command: `/harness-check [validate|meta|freshness|claims|all]`
   prefers MCP, falls back to the CLI.
+- Same pattern for vendored-plugin drift: `/mirror-check` +
+  `/mirror-update` (lib-mirror vs MirrorNetworking/Mirror),
+  `/rider-check` + `/rider-update` (ide-rider vs JetBrains/rider-skills
+  and the live local toolset).
 
 ## harness-test (session benchmark)
 

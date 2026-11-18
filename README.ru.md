@@ -12,7 +12,7 @@
   репозитория; зависимостей не объявляет — установка идёт через меню,
   а не через plugin-resolution.
 - **Каталог** (`catalog.json`) — источник истины для окна конфигурирования:
-  плагины, профили, эксклюзивные выборы, MCP-серверы, git-пермиссии.
+  плагины, профили, эксклюзивные выборы, MCP-серверы, пермиссии.
 
 ## Содержимое
 
@@ -27,6 +27,7 @@
 | netcode-patterns | Подходы к мультиплееру: топологии, авторитет, синхронизация, prediction/interpolation, транспорт, security-чеклист ревью |
 | process-story | Жизненный цикл задачи (story-loop), дизайн-доки (design-lite + полные шаблоны design-docs), workflow-log, checkpoint/restore сессии |
 | process-verify | Скиллы verify/commit/trace/ai-slop-cleaner, агенты reviewer + plan-reviewer, мутационные проверки, evidence-гейты + advisory-хуки |
+| ide-rider | Скиллы через Rider MCP: семантический рефакторинг, навигация по индексу IDE, отладчик, поиск тестов, Unity-профайлер (нужен запущенный Rider с включённым MCP) |
 | harness-guide | /general-guideline + /liveops-guidelines — гайды «что вызывать», генерируемые под реально подключённые плагины проекта |
 | harness-test | /harness-test — контрольный прогон фиксированной задачи в дочерней `devin -p` сессии, отчёт ресурсов (модель, токены, время) для A/B-сравнения плагин вкл/выкл |
 
@@ -50,8 +51,9 @@
 | Инструментарий репо | Назначение |
 |---|---|
 | Окно `Devin →` | catalog.json → `.devin/config.json` в потребляющем проекте |
-| Тоглы git-пермиссий | списки allow/deny/ask, `denyWhenOff` — жёсткий блок |
+| Тоглы пермиссий | списки allow/deny/ask, `denyWhenOff` — жёсткий блок |
 | harness-check | Аудит репо: `validate`, `meta_audit`, `freshness`, `collect_claims` (MCP + CLI + `/harness-check`) |
+| /mirror-*, /rider-* | Мейнтейнерские скиллы: дрейф-аудит vendored-плагинов против апстрима + точечный репорт (lib-mirror, ide-rider) |
 | scripts/audit.py | CLI-зеркало валидатора (Python 3, без Node) |
 | scripts/validate.mjs | Те же структурные проверки для CI (Node 20) |
 
@@ -64,7 +66,7 @@
 ├── COOKBOOK.md                # маршрутизация «задача → инструмент» и связки
 ├── .devin/
 │   ├── mcp_config.json        # MCP-сервер harness-check (репо-локальный, в git)
-│   └── skills/harness-check/  # slash-команда /harness-check
+│   └── skills/                # repo-локальные: /harness-check, /mirror-*, /rider-*
 ├── Editor/                    # код Unity Editor (DevinHarness.*)
 ├── plugins/
 │   ├── unity-baseline/        # правила + скиллы (C#-стиль, unity-cli, …)
@@ -76,6 +78,7 @@
 │   ├── netcode-patterns/      # каталог подходов к мультиплееру
 │   ├── process-story/         # жизненный цикл задачи, design-lite, workflow-log, checkpoint
 │   ├── process-verify/        # verify/commit/trace/cleanup, ревью-агенты, guard'ы
+│   ├── ide-rider/             # скиллы Rider MCP (рефакторинг, навигация, отладка, тесты, профайлер)
 │   ├── harness-guide/         # /general-guideline + /liveops-guidelines
 │   ├── harness-test/          # /harness-test — бенчмарк-сессия с замером ресурсов
 │   └── lib-*/                 # справочники библиотек (UniTask, VContainer, …)
@@ -108,18 +111,21 @@
 - **Профили** — пресеты наборов плагинов (напр. `default` =
   unity-baseline + unity-mcp).
 - **MCP-серверы** — записи попадают в `.devin/mcp_config.local.json`
-  (в .gitignore; секреты остаются локальными).
+  (в .gitignore; секреты остаются локальными). Сервер `rider` — по HTTP;
+  Apply пробует записанный url, кастомный `mcpServerPort` из настроек
+  Rider и дефолт 64482 и пишет первый живой endpoint (из сессии —
+  скилл `rider-connect`).
 - **Эксклюзивные выборы** (`exclusiveGroups`) — радио-варианты, где выбор
   одного отменяет остальные. `logging`: `game-debug` (генерируемая
   обёртка из `unity-debugging`) или `zlogger`. Пишется в
   `harness.choices.<группа>`; `pluginPath` выбранного варианта
   принудительно синхронизируется с чекбоксами плагинов при Apply.
-- **Git-пермиссии** — см. ниже.
+- **Пермиссии** — см. ниже.
 
 Всё, что пишет окно, помечено managed; правила, добавленные вручную,
 сохраняются при следующем Apply.
 
-## Git-пермиссии
+## Пермиссии
 
 Модель Devin — три состояния: `allow` выполняет молча, команда вне списков
 спрашивает, `deny` блокирует. Окно пишет все три списка.
@@ -130,14 +136,18 @@
 `reset --hard`, `clean`, `reflog expire`, `filter-branch`, `git config`)
 запрещены.
 
-Три тогла управляют изменяющими операциями. Правила `denyWhenOff` тогла
-уходят в `deny`, когда он выключен — «off» это блок, а не вопрос:
+Три git-тогла управляют изменяющими операциями. Правила `denyWhenOff`
+тогла уходят в `deny`, когда он выключен — «off» это блок, а не вопрос:
 
 | Тогл | ON разрешает | OFF запрещает |
 |---|---|---|
 | git-repo | `init`, `clone`, `remote add` | то же |
 | git-commit | `add`, `commit`, `stash`, `restore --staged` | `add`, `commit`, `stash` |
 | git-push | `push`, `pull`, `fetch` | то же |
+
+Четвёртый тогл, `rider-mcp`, — не про git: ON разрешает все вызовы
+`mcp__rider__*` (навигация, рефакторинг, отладчик, тесты,
+Unity-профайлер), OFF уводит их в `deny`.
 
 ### Известный предел
 
@@ -197,6 +207,10 @@ advisory (fail-open).
   для прохода на противоречия — инструмент собирает, агент судит.
 - Slash-команда: `/harness-check [validate|meta|freshness|claims|all]`
   — сначала MCP, фолбэк на CLI.
+- По той же схеме — дрейф vendored-плагинов: `/mirror-check` +
+  `/mirror-update` (lib-mirror против MirrorNetworking/Mirror),
+  `/rider-check` + `/rider-update` (ide-rider против
+  JetBrains/rider-skills и живого toolset локального Rider).
 
 ## harness-test (бенчмарк сессии)
 

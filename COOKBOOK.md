@@ -31,9 +31,19 @@
 | Аудит netcode-диффа на уязвимости | `netcode-patterns/security-checklist.md` (читает `reviewer` при netcode-диффе) |
 | Ответ по Unity API | `unity-knowledge` skills (26 штук по областям) |
 | Библиотека X — как применять | `lib-*` skills (UniTask, VContainer, Mirror…) |
+| Семантический рефакторинг C# (rename, extract, move — все ссылки разом) | `/ide-rider:rider-refactoring` |
+| Навигация по коду (usages, implementations, символы по индексу IDE) | `/ide-rider:rider-navigating` |
+| Отладка через IDE (attach к Unity Editor, брейкпоинты, стек) | `/ide-rider:rider-debugging` |
+| Найти существующие тесты класса/метода | `/ide-rider:rider-finding-tests` |
+| Профилирование Unity через Rider | `/ide-rider:unity-profiler` |
+| Rider MCP недоступен / сменился порт | `/ide-rider:rider-connect` |
 | Гайд «что вызывать» под подключённые плагины | `/harness-guide:general-guideline` |
 | Гайд по liveops-ритму под подключённые плагины | `/harness-guide:liveops-guidelines` |
 | Замер ресурсов сессии (A/B: плагин вкл/выкл) | `/harness-test` |
+
+Все `/ide-rider:*` требуют запущенный Rider с включённым MCP и открытым
+проиндексированным солюшеном; без живого MCP сначала `rider-connect`,
+иначе скиллы сами падают на grep/текстовые правки/логи.
 
 ## Комбинированные сценарии
 
