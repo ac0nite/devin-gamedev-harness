@@ -143,6 +143,28 @@ namespace DevinHarness.EditorTools.Tests
         }
 
         [Test]
+        public void ReadInstalledHarnessSha_Rejects_Non_Hex_Hash()
+        {
+            WritePackagesLock("git", "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz");
+            Assert.Null(DevinConfigIO.ReadInstalledHarnessSha());
+        }
+
+        [Test]
+        public void WritePlugins_Keeps_Git_Subdir_When_Git_Hash_Invalid_And_Embedded_Dir_Exists()
+        {
+            WritePackagesLock("git", "not-a-sha");
+            var pkgDir = Path.Combine(_root, "Packages", DevinConfigIO.HarnessPackageId);
+            Directory.CreateDirectory(Path.Combine(pkgDir, "plugins", "a"));
+
+            DevinConfigIO.WritePlugins(new[] { "plugins/a" }, "https://x.git");
+
+            var entry = JsonParser.Parse(File.ReadAllText(DevinConfigIO.ConfigPath))
+                ["requiredPlugins"].ArrayItems[0];
+            Assert.AreEqual("git-subdir", entry["source"].StringValue);
+            Assert.Null(entry["sha"]);
+        }
+
+        [Test]
         public void CleanConfig_Removes_Only_Managed_Keys()
         {
             var cfg = JsonValue.NewObject();
@@ -240,6 +262,18 @@ namespace DevinHarness.EditorTools.Tests
             DevinConfigIO.WriteUrlMcpServer("rider", "http://127.0.0.1:64482/stream", "http", force: true);
 
             Assert.AreEqual("http://127.0.0.1:64482/stream", DevinConfigIO.GetMcpServerUrl("rider"));
+        }
+
+        [Test]
+        public void WriteUrlMcpServer_Updates_Transport_Preserving_Url()
+        {
+            DevinConfigIO.WriteUrlMcpServer("rider", "http://127.0.0.1:63342/stream", "http");
+            DevinConfigIO.WriteUrlMcpServer("rider", "http://127.0.0.1:64482/stream", "sse");
+
+            var server = JsonParser.Parse(File.ReadAllText(DevinConfigIO.McpLocalPath))
+                ["mcpServers"]["rider"];
+            Assert.AreEqual("http://127.0.0.1:63342/stream", server["url"].StringValue);
+            Assert.AreEqual("sse", server["transport"].StringValue);
         }
 
         [Test]

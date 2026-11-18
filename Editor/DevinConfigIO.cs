@@ -66,7 +66,7 @@ namespace DevinHarness.EditorTools
             return JsonParser.Parse(File.ReadAllText(ConfigPath));
         }
 
-        /// <summary>Plugin paths currently listed in requiredPlugins (git-subdir entries).</summary>
+        /// <summary>Plugin paths currently listed in requiredPlugins (git-subdir or local entries).</summary>
         public static List<string> GetManagedPluginPaths(JsonValue config)
         {
             var result = new List<string>();
@@ -89,29 +89,54 @@ namespace DevinHarness.EditorTools
         /// <summary>
         /// Resolved commit sha of the installed harness package — the `hash` of
         /// its git dependency in Packages/packages-lock.json. Null when the
-        /// package is absent or installed from a non-git source.
+        /// package is absent, installed from a non-git source, or the stored
+        /// hash is not a full 40-char hex commit id.
         /// </summary>
         public static string ReadInstalledHarnessSha()
+        {
+            var entry = ReadLockEntry();
+            if (entry == null || Str(entry, "source") != "git") return null;
+            var hash = Str(entry, "hash");
+            return hash != null && IsGitSha(hash) ? hash : null;
+        }
+
+        /// <summary>
+        /// Dependency source of the installed harness package in
+        /// packages-lock.json ("git", "embedded", "registry", ...); null when
+        /// the lock file is absent, unparseable, or lacks the entry.
+        /// </summary>
+        public static string InstalledHarnessSource()
+        {
+            var entry = ReadLockEntry();
+            return entry != null ? Str(entry, "source") : null;
+        }
+
+        /// <summary>
+        /// The packages-lock.json entry for the harness package, or null when
+        /// the file is absent, unparseable, or the entry is not an object.
+        /// </summary>
+        private static JsonValue ReadLockEntry()
         {
             var lockPath = Path.Combine(ProjectRoot, "Packages", "packages-lock.json");
             if (!File.Exists(lockPath)) return null;
             JsonValue root;
             try { root = JsonParser.Parse(File.ReadAllText(lockPath)); }
             catch { return null; }
-            var deps = root["dependencies"];
+            var deps = root != null ? root["dependencies"] : null;
             var entry = deps != null && deps.Type == JsonValue.Kind.Object
                 ? deps[HarnessPackageId] : null;
-            if (entry == null || entry.Type != JsonValue.Kind.Object) return null;
-            var source = entry["source"];
-            var hash = entry["hash"];
-            if (source == null || source.Type != JsonValue.Kind.String ||
-                source.StringValue != "git" ||
-                hash == null || hash.Type != JsonValue.Kind.String ||
-                hash.StringValue.Length != 40)
-            {
-                return null;
-            }
-            return hash.StringValue;
+            return entry != null && entry.Type == JsonValue.Kind.Object ? entry : null;
+        }
+
+        private static bool IsGitSha(string s)
+        {
+            return System.Text.RegularExpressions.Regex.IsMatch(s, "^[0-9a-fA-F]{40}$");
+        }
+
+        private static string Str(JsonValue obj, string key)
+        {
+            var v = obj != null ? obj[key] : null;
+            return v != null && v.Type == JsonValue.Kind.String ? v.StringValue : null;
         }
 
         /// <summary>
@@ -127,6 +152,31 @@ namespace DevinHarness.EditorTools
         }
 
         /// <summary>
+        /// How WritePlugins pins plugin sources for the installed package:
+        /// GitSha (git-subdir + sha), Local (embedded package folder), or
+        /// Unpinned (git-subdir without a sha).
+        /// </summary>
+        public enum PluginPin { GitSha, Local, Unpinned }
+
+        /// <summary>
+        /// Single source of truth for plugin-source pinning: GitSha when the
+        /// lock holds a valid git hash, Local when the package is embedded
+        /// under Packages/ and is not a git install, else Unpinned. A git
+        /// install with an unreadable hash stays git-subdir — never silently
+        /// switched to local.
+        /// </summary>
+        public static PluginPin ResolvePluginPin(out string sha)
+        {
+            sha = ReadInstalledHarnessSha();
+            if (sha != null) return PluginPin.GitSha;
+            if (InstalledHarnessSource() != "git" && EmbeddedHarnessRoot() != null)
+            {
+                return PluginPin.Local;
+            }
+            return PluginPin.Unpinned;
+        }
+
+        /// <summary>
         /// Write requiredPlugins. Git install: git-subdir entries pinned to the
         /// installed package's commit sha — plugin content tracks the package
         /// version instead of a stale HEAD resolution. Embedded install: local
@@ -134,8 +184,8 @@ namespace DevinHarness.EditorTools
         /// </summary>
         public static void WritePlugins(IEnumerable<string> pluginPaths, string repoUrl)
         {
-            var sha = ReadInstalledHarnessSha();
-            var embedded = sha == null ? EmbeddedHarnessRoot() : null;
+            var pin = ResolvePluginPin(out var sha);
+            var embedded = pin == PluginPin.Local ? EmbeddedHarnessRoot() : null;
             var config = ReadConfig();
             var arr = JsonValue.NewArray();
             foreach (var p in pluginPaths)
@@ -152,7 +202,7 @@ namespace DevinHarness.EditorTools
                     entry.Set("source", JsonValue.FromString("git-subdir"));
                     entry.Set("url", JsonValue.FromString(repoUrl));
                     entry.Set("path", JsonValue.FromString(p));
-                    if (sha != null) entry.Set("sha", JsonValue.FromString(sha));
+                    if (pin == PluginPin.GitSha) entry.Set("sha", JsonValue.FromString(sha));
                 }
                 arr.ArrayItems.Add(entry);
             }
@@ -348,6 +398,15 @@ namespace DevinHarness.EditorTools
             if (!force && existing != null && existing.Type == JsonValue.Kind.Object &&
                 existing["url"] != null && existing["url"].Type == JsonValue.Kind.String)
             {
+                // url is a machine-local override and stays; a catalog
+                // transport change still merges onto the stored entry.
+                var t = transport ?? "http";
+                var cur = existing["transport"];
+                if (cur == null || cur.Type != JsonValue.Kind.String || cur.StringValue != t)
+                {
+                    existing.Set("transport", JsonValue.FromString(t));
+                    WriteFile(McpLocalPath, root);
+                }
                 return;
             }
             var server = JsonValue.NewObject();
@@ -395,10 +454,12 @@ namespace DevinHarness.EditorTools
                         if (!resp.IsSuccessStatusCode) return null;
                         var body = resp.Content.ReadAsStringAsync().GetAwaiter().GetResult();
                         var payload = body;
+                        var sb = new System.Text.StringBuilder();
                         foreach (var line in body.Split('\n'))
                         {
-                            if (line.StartsWith("data:")) { payload = line.Substring(5).Trim(); break; }
+                            if (line.StartsWith("data:")) sb.Append(line.Substring(5).Trim());
                         }
+                        if (sb.Length > 0) payload = sb.ToString();
                         var v = JsonParser.Parse(payload);
                         var info = v != null && v["result"] != null ? v["result"]["serverInfo"] : null;
                         var name = info != null ? info["name"] : null;
@@ -841,7 +902,8 @@ namespace DevinHarness.EditorTools
 
         public static void WriteFile(string path, JsonValue value)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            var dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             File.WriteAllText(path, value.ToString() + "\n");
         }
 

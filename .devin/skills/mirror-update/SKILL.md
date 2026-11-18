@@ -46,7 +46,7 @@ Mirror Networking. Выполняй ПОЛНУЮ регенерацию арте
 - Getting Started, Script Templates         → `skills/mirror-scaffold/`
 - Attributes, Remote Actions, SyncVars,
   Data Types, Serialization, Authority,
-  GameObjects/Spawning                       → `rules/mirror-conventions.md` (glob `*.cs`)
+  GameObjects/Spawning                       → `rules/mirror-conventions.md` (globs: `["**/*.cs"]`)
 - Deprecations, Migration Guide              → `rules/mirror-deprecated-api.md`
   + `skills/mirror-migrate/` + `hooks/check-deprecated-mirror-api.sh`
   (депрекации — С ВЕРСИОННОЙ ПОМЕТКОЙ: версия, где API устарел, и жив ли он
@@ -59,7 +59,7 @@ Mirror Networking. Выполняй ПОЛНУЮ регенерацию арте
   Telepathy, WS, Steam, relays…)             → `skills/mirror-transports/`
 - Lag Compensation, Prediction,
   Snapshot Interpolation, RTT, Batching      → `skills/mirror-netcode-perf/`
-- Security, Cheat Protection                 → `rules/mirror-security.md` (glob `*.cs`)
+- Security, Cheat Protection                 → `rules/mirror-security.md` (globs: `["**/*.cs"]`)
 - Hosting, Docker, Reverse Proxy             → `skills/mirror-deploy/`
 - Examples                                   → ссылки-референсы в теле skills
 - Навигация по докам                          → `skills/mirror-docs/`

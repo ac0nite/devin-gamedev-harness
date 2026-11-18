@@ -643,7 +643,7 @@ namespace DevinHarness.EditorTools
                 if (_checked.TryGetValue(p.PluginPath, out on) && on) selected.Add(p.PluginPath);
             }
             DevinConfigIO.WritePlugins(selected, _catalog.RepoUrl);
-            var pinSha = DevinConfigIO.ReadInstalledHarnessSha();
+            var pin = DevinConfigIO.ResolvePluginPin(out var pinSha);
 
             var unityDir = DevinConfigIO.FindUnityProjectDir();
             var mcpNotes = new List<string>();
@@ -734,11 +734,11 @@ namespace DevinHarness.EditorTools
             DevinConfigIO.WritePermissions(allow, ask, deny, ManagedPermissionUniverse());
 
             _status = "Применено: " + selected.Count + " плагинов" +
-                (pinSha != null
-                    ? " (пин " + pinSha.Substring(0, 9) + ")"
-                    : DevinConfigIO.EmbeddedHarnessRoot() != null
+                (pin == DevinConfigIO.PluginPin.GitSha
+                    ? " (пин " + pinSha.Substring(0, Math.Min(9, pinSha.Length)) + ")"
+                    : pin == DevinConfigIO.PluginPin.Local
                         ? " (local, embedded-пакет)"
-                        : " (без пина: пакет не из git)") +
+                        : " (без пина)") +
                 "." +
                 (mcpNotes.Count > 0 ? "\n" + string.Join("\n", mcpNotes) : string.Empty);
         }
