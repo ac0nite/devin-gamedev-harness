@@ -27,7 +27,7 @@
 | netcode-patterns | Подходы к мультиплееру: топологии, авторитет, синхронизация, prediction/interpolation, транспорт, security-чеклист ревью |
 | process-story | Жизненный цикл задачи (story-loop), дизайн-доки (design-lite + полные шаблоны design-docs), workflow-log, checkpoint/restore сессии |
 | process-verify | Скиллы verify/commit/trace/ai-slop-cleaner, агенты reviewer + plan-reviewer, мутационные проверки, evidence-гейты + advisory-хуки |
-| ide-rider | Скиллы через Rider MCP: семантический рефакторинг, навигация по индексу IDE, отладчик, поиск тестов, Unity-профайлер (нужен запущенный Rider с включённым MCP) |
+| ide-rider | Скиллы через Rider MCP: семантический рефакторинг, навигация по индексу IDE, отладчик, поиск тестов, Unity-профайлер + синхронизация порта `rider-connect` (нужен запущенный Rider с включённым MCP) |
 | harness-guide | /general-guideline + /liveops-guidelines — гайды «что вызывать», генерируемые под реально подключённые плагины проекта |
 | harness-test | /harness-test — контрольный прогон фиксированной задачи в дочерней `devin -p` сессии, отчёт ресурсов (модель, токены, время) для A/B-сравнения плагин вкл/выкл |
 
@@ -113,8 +113,8 @@
 - **MCP-серверы** — записи попадают в `.devin/mcp_config.local.json`
   (в .gitignore; секреты остаются локальными). Сервер `rider` — по HTTP;
   Apply пробует записанный url, кастомный `mcpServerPort` из настроек
-  Rider и дефолт 64482 и пишет первый живой endpoint (из сессии —
-  скилл `rider-connect`).
+  Rider и дефолт 64482 и пишет первый живой endpoint. Из сессии Devin
+  то же делает скилл `/ide-rider:rider-connect`.
 - **Эксклюзивные выборы** (`exclusiveGroups`) — радио-варианты, где выбор
   одного отменяет остальные. `logging`: `game-debug` (генерируемая
   обёртка из `unity-debugging`) или `zlogger`. Пишется в
