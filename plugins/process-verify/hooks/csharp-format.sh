@@ -22,6 +22,106 @@ case "$path" in *.g.cs|*.generated.cs|*/[Gg]enerated/*) exit 0;; esac
 case "$path" in /*) ;; *) path="${DEVIN_PROJECT_DIR:-$(pwd)}/$path";; esac
 [ -f "$path" ] || exit 0
 
+# Rider MCP branch: when the project registers a `rider` server in
+# .devin/mcp_config*.json and the endpoint answers, reformat through the
+# IDE (its own cleanup scheme + .editorconfig) and surface lint
+# diagnostics. Any failure (no server, dead endpoint, call error) falls
+# through to the CSharpier path below. Budget: ~3s probe + ~20s calls,
+# inside the 30s hook timeout.
+if command -v python3 >/dev/null 2>&1; then
+  projdir="${DEVIN_PROJECT_DIR:-$(pwd)}"
+  rel="$path"; case "$rel" in "$projdir/"*) rel="${rel#"$projdir"/}";; esac
+  rider_json="$(RIDER_PROJDIR="$projdir" RIDER_FILE="$rel" python3 - <<'RIDERPY' 2>/dev/null
+import json, os, sys, urllib.request
+
+projdir = os.environ["RIDER_PROJDIR"]
+target = os.environ["RIDER_FILE"]
+
+url = None
+for name in ("mcp_config.local.json", "mcp_config.json"):
+    try:
+        cfg = json.load(open(os.path.join(projdir, ".devin", name)))
+    except Exception:
+        continue
+    srv = (cfg.get("mcpServers") or {}).get("rider") or {}
+    if srv.get("disabled"):
+        continue
+    if srv.get("url"):
+        url = srv["url"]
+        break
+if not url:
+    sys.exit(0)
+
+def post(payload, session=None, timeout=10):
+    req = urllib.request.Request(
+        url, data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json",
+                 "Accept": "application/json, text/event-stream"})
+    if session:
+        req.add_header("mcp-session-id", session)
+    resp = urllib.request.urlopen(req, timeout=timeout)
+    sid = resp.headers.get("mcp-session-id", session)
+    raw = resp.read().decode(errors="replace")
+    for line in raw.splitlines():
+        if line.startswith("data:"):
+            return json.loads(line[5:].strip()), sid
+    return (json.loads(raw) if raw.strip() else None), sid
+
+def call(name, args, sid, req_id, timeout):
+    res, _ = post({"jsonrpc": "2.0", "id": req_id, "method": "tools/call",
+                   "params": {"name": name, "arguments": args}}, sid, timeout)
+    return (res or {}).get("result") or {}
+
+def text_of(result):
+    return " ".join(c.get("text", "")
+                    for c in result.get("content", [])
+                    if c.get("type") == "text").strip()
+
+try:
+    _, sid = post({"jsonrpc": "2.0", "id": 0, "method": "initialize",
+                   "params": {"protocolVersion": "2025-03-26",
+                              "capabilities": {},
+                              "clientInfo": {"name": "csharp-format",
+                                             "version": "1"}}},
+                  timeout=3)
+    post({"jsonrpc": "2.0", "method": "notifications/initialized"}, sid, 3)
+    fmt = call("reformat_file", {"files": [target], "rootFolder": projdir},
+               sid, 1, 12)
+    if fmt.get("isError"):
+        sys.exit(0)
+    lint = call("lint_files",
+                {"files": [target], "min_severity": "warning",
+                 "timeout": 5000, "rootFolder": projdir},
+                sid, 2, 8)
+    reason = ("csharp-format: %s отформатирован через Rider MCP, "
+              "перечитать файл перед следующей правкой" % target)
+    lt = text_of(lint)
+    summary = ""
+    try:
+        counts = {}
+        for it in json.loads(lt).get("items", []):
+            for p in it.get("problems", []):
+                sev = p.get("severity", "?")
+                counts[sev] = counts.get(sev, 0) + 1
+        summary = (", ".join("%s=%d" % (k, counts[k])
+                             for k in sorted(counts))
+                   if counts else "чисто")
+    except Exception:
+        summary = " ".join(lt.split())[:300]
+    if summary:
+        reason += "; lint: " + summary
+    print(json.dumps({"decision": "approve", "reason": reason},
+                     ensure_ascii=False))
+except Exception:
+    sys.exit(0)
+RIDERPY
+)"
+  if [ -n "$rider_json" ]; then
+    printf '%s\n' "$rider_json"
+    exit 0
+  fi
+fi
+
 marker="${TMPDIR:-/tmp}/pv-csharpier-missing-$(id -u 2>/dev/null || echo u)"
 
 warn_once() {

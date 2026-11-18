@@ -14,6 +14,7 @@ description: >
 
 ## Before You Start
 
+0. If the Rider MCP server is live (project registers a `rider` server in `.devin/mcp_config*.json` and `mcp__rider__*` tools are available), prefer live IDE debugging via the `rider-debugging` skill for runtime bugs: attach to the Unity Editor process (`xdebug_attach_to_process`), set breakpoints/tracepoints instead of sprinkling `GameDebug.Log`, and inspect state with `xdebug_get_frame_values` / `xdebug_evaluate_expression`. Keep this skill's log-based path when there is no live Rider, for player/CI builds, and for postmortem log analysis — the 4 phases apply either way.
 1. Determine the logging backend from `.devin/config.json → harness.choices.logging`: `zlogger` — log through ZLogger (`lib-zlogger`), GameDebug is NOT generated; `game-debug` or missing key — check if `GameDebug.cs` already exists in the project (search for `class GameDebug`) and generate it using the template below during project setup.
 2. If the Unity MCP server or `unity` CLI is connected to a live Editor, read the Editor console through it (eval `UnityEditor.ConsoleWindow` entries or Editor.log) instead of asking the user to paste errors.
 3. Read the project's rules (`AGENTS.md` and path-scoped rules) for async patterns — bugs in async code often involve missing `CancellationToken` or unhandled `OperationCanceledException`.
@@ -112,4 +113,5 @@ Add `ENABLE_LOGS` to Scripting Define Symbols for Development builds only. Custo
 - Logging backend comes from `.devin/config.json → harness.choices.logging`: `zlogger` → ZLogger API, otherwise → `GameDebug` wrapper. Raw `Debug.Log` / `Debug.LogWarning` / `Debug.LogError` — never, under either choice.
 - Clean up all temporary debug logs after the fix is verified.
 - Write a regression test for every bug fix.
+- If the Rider MCP is live, inspect runtime state through `rider-debugging` (`xdebug_*`) instead of temporary logs; GameDebug stays the fallback without a connected IDE.
 - If Unity MCP / `unity` CLI is connected, read the console and run `unity test` through it to verify fixes.
