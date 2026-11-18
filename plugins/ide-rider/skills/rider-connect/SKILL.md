@@ -1,0 +1,84 @@
+---
+name: rider-connect
+description: >
+  Подключение к живому Rider MCP: найти реальный порт сервера, прописать его в
+  .devin/mcp_config.local.json и проверить ответ endpoint'а. Использовать когда
+  mcp__rider__* инструменты недоступны, MCP не подключается, сменился порт в
+  настройках Rider или MCP только что включён. Триггер: «подключи rider»,
+  «rider mcp не работает», «синхронизируй порт», «tools not appearing»,
+  «rider недоступен», «проверь rider mcp», «настрой порт rider».
+triggers:
+  - user
+  - model
+allowed-tools:
+  - exec
+  - read
+  - edit
+---
+
+# Rider Connect — синхронизация MCP-порта
+
+Порт Rider MCP машинно-локальный: по умолчанию вычисляется как
+`64342 + смещение продукта (Rider = 140)` → `64482`, а при ручной смене
+в Settings → AI → MCP Server сохраняется в
+`<config>/options/mcpServer.xml` опцией `mcpServerPort`. Задача —
+найти реальный живой endpoint и зафиксировать его в конфиге проекта.
+
+## Процедура
+
+1. Прочитай текущую запись: `.devin/mcp_config.local.json`, затем
+   `.devin/mcp_config.json` → `mcpServers.rider`. Если запись есть
+   с `"disabled": true` — сними флаг (`devin mcp enable rider` или
+   правкой), иначе сервер пропускается при старте сессии.
+
+2. Собери кандидатов (по порядку):
+   - `url` из существующей записи (шаг 1), если есть;
+   - кастомные порты из `options/mcpServer.xml`: опция
+     `name="mcpServerPort" value="N"` → `http://127.0.0.1:N/stream`.
+     Корень конфига JetBrains:
+     macOS `~/Library/Application Support/JetBrains/Rider*/options/`,
+     Windows `%APPDATA%\JetBrains\Rider*\options\`,
+     Linux `~/.config/JetBrains/Rider*/options/` — бери все `Rider*`;
+   - дефолт: `http://127.0.0.1:64482/stream`.
+
+3. Пробей кандидатов по порядку — POST `initialize`:
+   `{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"rider-connect","version":"1"}}}`
+   с заголовками `Content-Type: application/json` и
+   `Accept: application/json, text/event-stream`, таймаут ~2 с.
+   Живой ответ — JSON или SSE (`data:`-строка) с `result.serverInfo`.
+   Проверь, что `serverInfo.name` содержит `Rider` — на порту может
+   отвечать чужой MCP/сервис. Первый живой кандидат — итоговый url.
+
+4. Запиши итог в `.devin/mcp_config.local.json`:
+   `mcpServers.rider = {"url": "<url>", "transport": "http"}` —
+   сохрани прочие серверы и сторонние поля записи (`disabled`,
+   `disabledTools`). Файл machine-local и gitignored — правь смело.
+
+5. Проверь регистрацию: `devin mcp list` / `devin mcp get rider`
+   должны показать сервер с новым url. MCP-подключение применяется
+   при старте сессии Devin — горячей перезагрузки нет: в текущей
+   сессии `mcp__rider__*` появятся только если сервер уже был
+   сконфигурирован на старте. Живость подтверждает probe из шага 3 —
+   сообщи её честно, без «на глаз».
+
+## Если никто не ответил
+
+- Нет каталога `Rider*` в JetBrains-конфиге → «Rider не найден на
+  этой машине — укажите url вручную или установите Rider».
+- `enableMcpServer=false` в `mcpServer.xml` → «MCP выключен:
+  Settings → AI → MCP Server → Enable MCP Server, затем повторите».
+- Включён, но все probe молчат → «Rider не запущен — откройте
+  солюшен в Rider, дождитесь индексации, повторите скилл».
+- Несколько запущенных Rider = несколько портов: если живой endpoint
+  отвечает чужим солюшеном — закройте лишние инстансы.
+- Запись в конфиг всё равно оставь (existing или дефолт) — при
+  поднятии Rider на дефолтном порту она заработает сама.
+
+## Правила
+
+- Порт не угадывать — источники: конфиг проекта, `mcpServer.xml`,
+  вычисленный дефолт; каждый кандидат — через реальный probe.
+- Не затирай чужие серверы и поля в `mcp_config.local.json`.
+- Не предлагай `devin mcp disable/enable` как «перезапуск» — флаг
+  disabled применяется на следующей сессии, живое переподключение
+  не поддержано.

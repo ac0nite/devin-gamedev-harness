@@ -276,15 +276,16 @@ namespace DevinHarness.EditorTools
         /// An existing entry with its own url is preserved: url is machine-local
         /// (Rider MCP port is per-machine), so Apply never clobbers a local
         /// override. Remove the entry (or toggle the server off/on) to reset it
-        /// back to the catalog default.
+        /// back to the catalog default. force=true overwrites the stored url —
+        /// used when the caller probed a different live endpoint.
         /// </summary>
-        public static void WriteUrlMcpServer(string id, string url, string transport = null)
+        public static void WriteUrlMcpServer(string id, string url, string transport = null, bool force = false)
         {
             JsonValue root;
             JsonValue servers;
             ReadMcpConfig(out root, out servers);
             var existing = servers != null ? servers[id] : null;
-            if (existing != null && existing.Type == JsonValue.Kind.Object &&
+            if (!force && existing != null && existing.Type == JsonValue.Kind.Object &&
                 existing["url"] != null && existing["url"].Type == JsonValue.Kind.String)
             {
                 return;
@@ -293,6 +294,118 @@ namespace DevinHarness.EditorTools
             server.Set("url", JsonValue.FromString(url));
             server.Set("transport", JsonValue.FromString(transport ?? "http"));
             WriteMcpServerEntry(id, server);
+        }
+
+        /// <summary>url currently stored for a server in mcp_config.local.json; null when absent.</summary>
+        public static string GetMcpServerUrl(string id)
+        {
+            if (!File.Exists(McpLocalPath)) return null;
+            var root = JsonParser.Parse(File.ReadAllText(McpLocalPath));
+            var s = root["mcpServers"];
+            var e = s != null && s.Type == JsonValue.Kind.Object ? s[id] : null;
+            var u = e != null && e.Type == JsonValue.Kind.Object ? e["url"] : null;
+            return u != null && u.Type == JsonValue.Kind.String ? u.StringValue : null;
+        }
+
+        /// <summary>JetBrains config root override for tests; null = platform default.</summary>
+        public static string JetBrainsConfigRoot { get; set; }
+
+        /// <summary>
+        /// POST an MCP initialize to url; returns result.serverInfo.name on
+        /// success, null on any failure (unreachable, not MCP, timeout).
+        /// </summary>
+        public static string ProbeMcpServerName(string url, int timeoutMs = 1500)
+        {
+            try
+            {
+                using (var http = new System.Net.Http.HttpClient())
+                {
+                    http.Timeout = TimeSpan.FromMilliseconds(timeoutMs);
+                    var req = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Post, url);
+                    req.Headers.TryAddWithoutValidation("Accept", "application/json, text/event-stream");
+                    req.Content = new System.Net.Http.StringContent(
+                        "{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-03-26\",\"capabilities\":{},\"clientInfo\":{\"name\":\"devin-harness\",\"version\":\"1\"}}}",
+                        System.Text.Encoding.UTF8, "application/json");
+                    var resp = http.SendAsync(req).Result;
+                    if (!resp.IsSuccessStatusCode) return null;
+                    var body = resp.Content.ReadAsStringAsync().Result;
+                    var payload = body;
+                    foreach (var line in body.Split('\n'))
+                    {
+                        if (line.StartsWith("data:")) { payload = line.Substring(5).Trim(); break; }
+                    }
+                    var v = JsonParser.Parse(payload);
+                    var info = v != null && v["result"] != null ? v["result"]["serverInfo"] : null;
+                    var name = info != null ? info["name"] : null;
+                    return name != null && name.Type == JsonValue.Kind.String ? name.StringValue : null;
+                }
+            }
+            catch { return null; }
+        }
+
+        /// <summary>
+        /// Rider MCP url candidates, best first: every mcpServerPort persisted in
+        /// Rider*/options/mcpServer.xml, then the product-derived default
+        /// (BASE 64342 + Rider offset 140 = 64482).
+        /// </summary>
+        public static List<string> RiderMcpUrlCandidates()
+        {
+            var urls = new List<string>();
+            var root = JetBrainsConfigRoot ?? DefaultJetBrainsRoot();
+            if (Directory.Exists(root))
+            {
+                foreach (var dir in Directory.GetDirectories(root, "Rider*"))
+                {
+                    var port = ReadMcpOption(Path.Combine(dir, "options", "mcpServer.xml"), "mcpServerPort");
+                    if (port == null) continue;
+                    var u = "http://127.0.0.1:" + port + "/stream";
+                    if (!urls.Contains(u)) urls.Add(u);
+                }
+            }
+            var def = "http://127.0.0.1:64482/stream";
+            if (!urls.Contains(def)) urls.Add(def);
+            return urls;
+        }
+
+        /// <summary>
+        /// enableMcpServer flag from the newest Rider*/options/mcpServer.xml;
+        /// null when no settings file exists (Rider never configured MCP).
+        /// </summary>
+        public static bool? RiderMcpEnabled()
+        {
+            var root = JetBrainsConfigRoot ?? DefaultJetBrainsRoot();
+            if (!Directory.Exists(root)) return null;
+            var dirs = Directory.GetDirectories(root, "Rider*");
+            Array.Sort(dirs, StringComparer.Ordinal);
+            for (int i = dirs.Length - 1; i >= 0; i--)
+            {
+                var v = ReadMcpOption(Path.Combine(dirs[i], "options", "mcpServer.xml"), "enableMcpServer");
+                if (v != null) return string.Equals(v, "true", StringComparison.OrdinalIgnoreCase);
+            }
+            return null;
+        }
+
+        private static string DefaultJetBrainsRoot()
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (Application.platform == RuntimePlatform.OSXEditor)
+            {
+                return Path.Combine(home, "Library", "Application Support", "JetBrains");
+            }
+            if (Application.platform == RuntimePlatform.WindowsEditor)
+            {
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "JetBrains");
+            }
+            return Path.Combine(home, ".config", "JetBrains");
+        }
+
+        private static string ReadMcpOption(string xmlPath, string option)
+        {
+            if (!File.Exists(xmlPath)) return null;
+            var m = System.Text.RegularExpressions.Regex.Match(
+                File.ReadAllText(xmlPath),
+                "name=\"" + option + "\"[^>]*value=\"([^\"]+)\"");
+            return m.Success ? m.Groups[1].Value : null;
         }
 
         public static void RemoveMcpServer(string id)

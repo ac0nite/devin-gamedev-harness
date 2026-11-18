@@ -145,7 +145,7 @@ call-сайт = компиляция + разбор + повторная пра�
 7. Синхронизация с апстримом — `/rider-check` + `/rider-update`
    (см. ниже) + `SOURCE.md` в плагине.
 
-## Состав скиллов (зафиксировано: вариант B, 7 скиллов)
+## Состав скиллов (вариант B + rider-connect, 8 скиллов)
 
 Пользовательские — в плагине `ide-rider`, мейнтейнерские —
 в `.devin/skills/` (в дистрибуцию не идут).
@@ -157,6 +157,7 @@ call-сайт = компиляция + разбор + повторная пра�
 | 3 | `rider-debugging` | порт `debugging-code` | `xdebug_*`: attach к Unity Editor, брейкпоинты/трейспоинты, стек, значения, evaluate, async-таски | `unity-debugging` с GameDebug-логами |
 | 4 | `rider-finding-tests` | порт `finding-tests` | `findTests` — поиск существующих тестов класса/метода по coverage IDE | ручной поиск по `Tests/` |
 | 5 | `unity-profiler` | свой (в rider-skills нет) | `unity_profiler_overview/frame/analyze` — живой профайлинг через IDE; пара к knowledge-скиллу `unity-performance` | нет данных |
+| 5a | `rider-connect` | свой | синхронизация порта MCP: probe кандидатов (`mcpServer.xml` + дефолт 64482), запись в `mcp_config.local.json`, диагностика «не запущен / MCP выключен» | — |
 | 6 | `rider-check` | мейнтейнер | дрейф upstream rider-skills + дрейф toolset локального Rider → отчёт | — |
 | 7 | `rider-update` | мейнтейнер | точечный репорт по отчёту `rider-check`: дифф SKILL.md → адаптация, пересъёмка `toolset.json`, бамп SHA/версии | — |
 
@@ -260,6 +261,15 @@ graceful degradation к grep/Edit по дизайну rider-skills.
 
 - Сессия MCP: POST `initialize` → заголовок `mcp-session-id`,
   затем `notifications/initialized`, далее `tools/list`, `tools/call`.
+- Порт вычисляется, а не хранится: `DEFAULT_MCP_PORT=64342` +
+  смещение продукта (Rider=140) → **64482 — дефолт Rider**, не
+  ручная установка (верифицировано дизассемблированием
+  `McpServerSettingsKt`: `getPortOffset()` по `PlatformUtils.getPlatformPrefix`).
+  Ручной порт пишется в `Rider*/options/mcpServer.xml` опцией
+  `mcpServerPort`; `enableMcpServer` там же. Приватный порт —
+  `DEFAULT_MCP_PRIVATE_PORT` = 64442 + offset.
+- Горячей перезагрузки MCP в Devin нет (`devin mcp` не имеет
+  reload/reconnect): запись подхватывается со следующей сессии.
 - `find_usages` без `symbolName` (или `line`+`column`) → isError
   «Specify symbolName, or line and column».
 - `rename_refactoring` с `preview:true` отдаёт `affects.files`/

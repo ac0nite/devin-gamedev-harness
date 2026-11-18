@@ -25,6 +25,9 @@ Port adaptations (kept as a stable diff for `/rider-check`):
 - `unity-profiler` is repo-own (not in upstream): covers
   `unity_profiler_overview` / `unity_profiler_frame` /
   `unity_profiler_analyze`
+- `rider-connect` is repo-own (not in upstream): MCP port sync —
+  probes `mcpServer.xml` custom port and the product-derived
+  default (BASE 64342 + Rider offset 140 = 64482)
 
 Upstream `metadata.json` (version + sha256) per ported skill is kept in
 each `skills/<name>/metadata.json` for drift checks.

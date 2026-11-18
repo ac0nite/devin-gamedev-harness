@@ -638,6 +638,7 @@ namespace DevinHarness.EditorTools
             DevinConfigIO.WritePlugins(selected, _catalog.RepoUrl);
 
             var unityDir = DevinConfigIO.FindUnityProjectDir();
+            var mcpNotes = new List<string>();
             foreach (var m in _catalog.McpServers)
             {
                 bool on;
@@ -648,7 +649,36 @@ namespace DevinHarness.EditorTools
                 }
                 else if (!string.IsNullOrEmpty(m.Url))
                 {
-                    DevinConfigIO.WriteUrlMcpServer(m.Id, m.Url, m.Transport);
+                    // Port is machine-local: probe the stored url, then
+                    // discovered candidates, then the catalog default; the
+                    // first live endpoint wins and heals a stale port.
+                    var urls = new List<string>();
+                    var existing = DevinConfigIO.GetMcpServerUrl(m.Id);
+                    if (!string.IsNullOrEmpty(existing)) urls.Add(existing);
+                    if (m.Id == "rider")
+                    {
+                        foreach (var u in DevinConfigIO.RiderMcpUrlCandidates())
+                        {
+                            if (!urls.Contains(u)) urls.Add(u);
+                        }
+                    }
+                    if (!urls.Contains(m.Url)) urls.Add(m.Url);
+                    string alive = null, serverName = null;
+                    foreach (var u in urls)
+                    {
+                        var n = DevinConfigIO.ProbeMcpServerName(u, 800);
+                        if (n != null) { alive = u; serverName = n; break; }
+                    }
+                    var chosen = alive ?? existing ?? m.Url;
+                    DevinConfigIO.WriteUrlMcpServer(m.Id, chosen, m.Transport, force: alive != null);
+                    mcpNotes.Add(alive != null
+                        ? m.Id + ": " + serverName + " отвечает на " + alive
+                        : m.Id + ": endpoint не отвечает — записан " + chosen +
+                          (m.Id == "rider"
+                              ? "; проверьте, что Rider запущен и MCP включён (Settings → AI → MCP Server)" +
+                                (DevinConfigIO.RiderMcpEnabled() == false
+                                    ? " — в настройках enableMcpServer=false" : string.Empty)
+                              : string.Empty));
                 }
                 else if (unityDir != null)
                 {
@@ -683,7 +713,8 @@ namespace DevinHarness.EditorTools
             }
             DevinConfigIO.WritePermissions(allow, ask, deny, ManagedPermissionUniverse());
 
-            _status = "Применено: " + selected.Count + " плагинов.";
+            _status = "Применено: " + selected.Count + " плагинов." +
+                (mcpNotes.Count > 0 ? "\n" + string.Join("\n", mcpNotes) : string.Empty);
         }
     }
 }
