@@ -28,6 +28,7 @@
 | process-story | Жизненный цикл задачи (story-loop), дизайн-доки (design-lite + полные шаблоны design-docs), workflow-log, checkpoint/restore сессии |
 | process-verify | Скиллы verify/commit/trace/ai-slop-cleaner, агенты reviewer + plan-reviewer, мутационные проверки, evidence-гейты + advisory-хуки |
 | harness-guide | /general-guideline + /liveops-guidelines — гайды «что вызывать», генерируемые под реально подключённые плагины проекта |
+| harness-test | /harness-test — контрольный прогон фиксированной задачи в дочерней `devin -p` сессии, отчёт ресурсов (модель, токены, время) для A/B-сравнения плагин вкл/выкл |
 
 | Библиотека | Заменяет / покрывает |
 |---|---|
@@ -76,6 +77,7 @@
 │   ├── process-story/         # жизненный цикл задачи, design-lite, workflow-log, checkpoint
 │   ├── process-verify/        # verify/commit/trace/cleanup, ревью-агенты, guard'ы
 │   ├── harness-guide/         # /general-guideline + /liveops-guidelines
+│   ├── harness-test/          # /harness-test — бенчмарк-сессия с замером ресурсов
 │   └── lib-*/                 # справочники библиотек (UniTask, VContainer, …)
 └── scripts/
     ├── validate.mjs           # структурная валидация (CI, Node 20)

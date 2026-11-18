@@ -33,6 +33,7 @@
 | Библиотека X — как применять | `lib-*` skills (UniTask, VContainer, Mirror…) |
 | Гайд «что вызывать» под подключённые плагины | `/harness-guide:general-guideline` |
 | Гайд по liveops-ритму под подключённые плагины | `/harness-guide:liveops-guidelines` |
+| Замер ресурсов сессии (A/B: плагин вкл/выкл) | `/harness-test` |
 
 ## Комбинированные сценарии
 

@@ -1,0 +1,7 @@
+{
+  "name": "harness-test",
+  "version": "0.1.0",
+  "description": "Benchmark run: fixed coding task executed in a child `devin -p` session with a resource report (model, tokens, wall time, tool calls) for A/B runs with a plugin or MCP server enabled vs disabled; all test artifacts are deleted afterwards",
+  "license": "MIT",
+  "keywords": ["benchmark", "harness", "metrics", "tokens", "ab-test"]
+}

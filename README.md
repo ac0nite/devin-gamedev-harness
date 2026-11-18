@@ -28,6 +28,7 @@ One repository, three parts:
 | process-story | Task lifecycle (story-loop), design docs (design-lite + full design-docs templates), workflow log, session checkpoint/restore |
 | process-verify | verify/commit/trace/ai-slop-cleaner skills, reviewer + plan-reviewer agents, mutation checks, visual evidence gates + advisory hooks |
 | harness-guide | /general-guideline + /liveops-guidelines — usage guides generated for the plugins actually enabled in the project |
+| harness-test | /harness-test — fixed-task benchmark run in a child `devin -p` session with a resource report (model, tokens, wall time) for A/B plugin on/off comparison |
 
 | Library | Replaces / covers |
 |---|---|
@@ -76,6 +77,7 @@ One repository, three parts:
 │   ├── process-story/         # story lifecycle, design-lite, workflow log, checkpoint
 │   ├── process-verify/        # verify/commit/trace/cleanup, review agents, guards
 │   ├── harness-guide/         # /general-guideline + /liveops-guidelines
+│   ├── harness-test/          # /harness-test — resource-usage benchmark session
 │   └── lib-*/                 # library references (UniTask, VContainer, …)
 └── scripts/
     ├── validate.mjs           # structural validation (CI, Node 20)

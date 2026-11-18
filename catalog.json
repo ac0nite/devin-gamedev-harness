@@ -77,6 +77,12 @@
       "label": "Harness Guide",
       "description": "Эксплуатационные гайды: /general-guideline и /liveops-guidelines генерируют инструкцию «что вызывать» под реально подключённые плагины проекта",
       "pluginPath": "plugins/harness-guide"
+    },
+    {
+      "id": "harness-test",
+      "label": "Harness Test",
+      "description": "/harness-test — контрольный прогон фиксированной задачи в дочерней devin -p сессии с отчётом ресурсов (модель, токены, время) для A/B-сравнения плагин вкл/выкл; артефакты удаляются",
+      "pluginPath": "plugins/harness-test"
     }
   ],
   "libraries": [
