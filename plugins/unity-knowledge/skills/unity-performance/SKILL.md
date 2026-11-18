@@ -21,6 +21,11 @@ Unity provides several built-in and package-based tools for profiling and optimi
 | **Frame Debugger** | Window > Analysis > Frame Debugger | Inspect every draw call in a rendered frame |
 | **Profile Analyzer** | Package: `com.unity.performance.profile-analyzer` | Statistical analysis across many Profiler frames |
 
+При живом Rider MCP (`mcp__rider__*` в сессии) данные Profiler из
+запущенного Editor читаются без GUI — `/ide-rider:unity-profiler`
+(`unity_profiler_overview` → `unity_profiler_frame` →
+`unity_profiler_analyze`).
+
 ---
 
 ## Unity Profiler

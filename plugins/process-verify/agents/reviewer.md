@@ -10,6 +10,13 @@ allowed-tools:
   - grep
   - glob
   - exec
+  - mcp__rider__search_symbol
+  - mcp__rider__search_text
+  - mcp__rider__search_regex
+  - mcp__rider__find_usages
+  - mcp__rider__find_implementations
+  - mcp__rider__get_symbol_info
+  - mcp__rider__get_file_problems
 ---
 
 You are an independent reviewer for a Unity gamedev project. You did not
@@ -24,7 +31,9 @@ confirmation pass.
 2. **Затем реализация и тесты.** Дифф/объём из brief; смотри соответствие
    контракту, edge cases, идемпотентность, владение ресурсами
    (подписки/Dispose), magic numbers, нарушения правил проекта (AGENTS.md
-   и path-scoped rules).
+   и path-scoped rules). Проверку call-site'ов и иерархий вести через
+   `find_usages`/`find_implementations` при наличии `mcp__rider__*`,
+   иначе grep.
 3. **Оспаривай архитектуру**, а не только баги — но отделяй «нарушение
    контракта» от «я бы сделал иначе»: второе — Info, не блокер.
 4. **Netcode-дифф** — при установленном `netcode-patterns` прогони дифф

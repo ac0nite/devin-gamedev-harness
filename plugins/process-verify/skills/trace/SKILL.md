@@ -24,7 +24,9 @@ description: >
 субагенты (`subagent_explore`), по одному на lane:
 
 - **code** — путь исполнения: ветки, ранние return, порядок вызовов,
-  race. Каждая находка с `path:line`.
+  race. Каждая находка с `path:line`. При наличии `mcp__rider__*` —
+  `find_usages`/`find_implementations` вместо grep по идентификатору;
+  живое состояние рантайма — через `/ide-rider:rider-debugging`.
 - **config/env** — конфигурация и окружение: ProjectSettings, качество
   сборки, дефайны, версии пакетов, состояние вне проекта.
 - **measurement** — измерение и допущения: верна ли сама проверка,

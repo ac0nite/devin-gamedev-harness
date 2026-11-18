@@ -1,6 +1,6 @@
 {
   "name": "ide-rider",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Rider MCP skills: semantic refactoring, code navigation, debugger, test discovery, Unity profiler, plus rider-connect port sync/diagnostics (requires running Rider with MCP enabled)",
   "license": "MIT",
   "keywords": [

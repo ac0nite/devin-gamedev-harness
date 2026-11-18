@@ -38,6 +38,10 @@ description: >
   `/process-verify:evidence-check` (verify не заменяет запуск игры).
 - Нет тестов под затронутый код → компиляция затронутой сборки +
   честный `Unverified` в отчёте, а не «вроде работает».
+- Компиляция при живом `mcp__rider__*` — `build_solution_start` →
+  `build_solution_state`, ошибки — `get_project_problems` /
+  `get_file_problems` (без domain reload); заменяет batch-компиляцию,
+  но не прогон тестов и не запуск игры.
 
 ## 3. Доверие перед прогоном
 

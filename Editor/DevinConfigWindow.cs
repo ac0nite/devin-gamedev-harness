@@ -537,7 +537,7 @@ namespace DevinHarness.EditorTools
             if (_catalog.Permissions.Count > 0)
             {
                 EditorGUILayout.Space();
-                EditorGUILayout.LabelField("Git — разрешения", EditorStyles.boldLabel);
+                EditorGUILayout.LabelField("Разрешения", EditorStyles.boldLabel);
                 foreach (var p in _catalog.Permissions)
                 {
                     bool value;
@@ -547,6 +547,17 @@ namespace DevinHarness.EditorTools
                     _permChecked[p.Id] = now;
                     EditorGUILayout.LabelField(p.Description ?? string.Empty, EditorStyles.miniLabel);
                     EditorGUILayout.EndHorizontal();
+                }
+                bool riderPluginOn, riderServerOn, riderPermOn;
+                _checked.TryGetValue("plugins/ide-rider", out riderPluginOn);
+                _mcpChecked.TryGetValue("rider", out riderServerOn);
+                _permChecked.TryGetValue("rider-mcp", out riderPermOn);
+                if ((riderPluginOn || riderServerOn) && !riderPermOn)
+                {
+                    EditorGUILayout.HelpBox(
+                        "Rider включён (плагин/MCP-сервер), но разрешение «Rider MCP: инструменты IDE» выключено — " +
+                        "mcp__rider__* попадут в deny и сессия будет работать через grep вместо навигации IDE.",
+                        MessageType.Warning);
                 }
             }
 
