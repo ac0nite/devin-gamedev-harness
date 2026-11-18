@@ -200,10 +200,14 @@ repository only — consuming projects don't get it.
 
 `plugins/harness-test` ships `/harness-test [label]` to consuming
 projects. One run = one child `devin -p` session inside the project that
-executes a fixed task (`harness-bench v1`): create two C# files under
-`.harness-test-scratch/` — a utility class and its consumer — then rename
-one method across both and re-verify. The task is plugin-neutral and
+executes a fixed task (`harness-bench v2`): create three C# files under
+`.harness-test-scratch/` — a utility class, its consumer, and an NUnit
+test fixture — then rename one method and move the class into a new
+namespace, fixing all references. The task is plugin-neutral and
 identical on every run; the plugin under test does not matter to it.
+Tests are written but never executed (exec is forbidden inside the child
+session), and expected values are chosen to be derivable by reasoning —
+`Sha8` asserts its format, not a hash literal.
 
 A/B usage: run twice with the plugin/MCP toggled in between —
 `devin mcp disable rider` / `devin mcp enable rider` or the Devin →
