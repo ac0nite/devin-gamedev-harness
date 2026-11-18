@@ -300,7 +300,9 @@ namespace DevinHarness.EditorTools
         public static string GetMcpServerUrl(string id)
         {
             if (!File.Exists(McpLocalPath)) return null;
-            var root = JsonParser.Parse(File.ReadAllText(McpLocalPath));
+            JsonValue root;
+            try { root = JsonParser.Parse(File.ReadAllText(McpLocalPath)); }
+            catch { return null; }
             var s = root["mcpServers"];
             var e = s != null && s.Type == JsonValue.Kind.Object ? s[id] : null;
             var u = e != null && e.Type == JsonValue.Kind.Object ? e["url"] : null;
@@ -312,9 +314,11 @@ namespace DevinHarness.EditorTools
 
         /// <summary>
         /// POST an MCP initialize to url; returns result.serverInfo.name on
-        /// success, null on any failure (unreachable, not MCP, timeout).
+        /// success, null on any failure (unreachable, not MCP, timeout, or —
+        /// when expectedNameSubstring is set — an unexpected server identity).
         /// </summary>
-        public static string ProbeMcpServerName(string url, int timeoutMs = 1500)
+        public static string ProbeMcpServerName(
+            string url, int timeoutMs = 1500, string expectedNameSubstring = null)
         {
             try
             {
@@ -326,18 +330,27 @@ namespace DevinHarness.EditorTools
                     req.Content = new System.Net.Http.StringContent(
                         "{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-03-26\",\"capabilities\":{},\"clientInfo\":{\"name\":\"devin-harness\",\"version\":\"1\"}}}",
                         System.Text.Encoding.UTF8, "application/json");
-                    var resp = http.SendAsync(req).Result;
-                    if (!resp.IsSuccessStatusCode) return null;
-                    var body = resp.Content.ReadAsStringAsync().Result;
-                    var payload = body;
-                    foreach (var line in body.Split('\n'))
+                    using (var resp = http.SendAsync(req).GetAwaiter().GetResult())
                     {
-                        if (line.StartsWith("data:")) { payload = line.Substring(5).Trim(); break; }
+                        if (!resp.IsSuccessStatusCode) return null;
+                        var body = resp.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+                        var payload = body;
+                        foreach (var line in body.Split('\n'))
+                        {
+                            if (line.StartsWith("data:")) { payload = line.Substring(5).Trim(); break; }
+                        }
+                        var v = JsonParser.Parse(payload);
+                        var info = v != null && v["result"] != null ? v["result"]["serverInfo"] : null;
+                        var name = info != null ? info["name"] : null;
+                        if (name == null || name.Type != JsonValue.Kind.String) return null;
+                        if (expectedNameSubstring != null &&
+                            name.StringValue.IndexOf(expectedNameSubstring,
+                                StringComparison.OrdinalIgnoreCase) < 0)
+                        {
+                            return null;
+                        }
+                        return name.StringValue;
                     }
-                    var v = JsonParser.Parse(payload);
-                    var info = v != null && v["result"] != null ? v["result"]["serverInfo"] : null;
-                    var name = info != null ? info["name"] : null;
-                    return name != null && name.Type == JsonValue.Kind.String ? name.StringValue : null;
                 }
             }
             catch { return null; }
@@ -345,8 +358,8 @@ namespace DevinHarness.EditorTools
 
         /// <summary>
         /// Rider MCP url candidates, best first: every mcpServerPort persisted in
-        /// Rider*/options/mcpServer.xml, then the product-derived default
-        /// (BASE 64342 + Rider offset 140 = 64482).
+        /// Rider*/options/mcpServer.xml (newest Rider version first), then the
+        /// product-derived default (BASE 64342 + Rider offset 140 = 64482).
         /// </summary>
         public static List<string> RiderMcpUrlCandidates()
         {
@@ -354,11 +367,12 @@ namespace DevinHarness.EditorTools
             var root = JetBrainsConfigRoot ?? DefaultJetBrainsRoot();
             if (Directory.Exists(root))
             {
-                foreach (var dir in Directory.GetDirectories(root, "Rider*"))
+                foreach (var dir in RiderDirsDesc(root))
                 {
                     var port = ReadMcpOption(Path.Combine(dir, "options", "mcpServer.xml"), "mcpServerPort");
-                    if (port == null) continue;
-                    var u = "http://127.0.0.1:" + port + "/stream";
+                    int n;
+                    if (port == null || !int.TryParse(port, out n) || n < 1 || n > 65535) continue;
+                    var u = "http://127.0.0.1:" + n + "/stream";
                     if (!urls.Contains(u)) urls.Add(u);
                 }
             }
@@ -375,14 +389,46 @@ namespace DevinHarness.EditorTools
         {
             var root = JetBrainsConfigRoot ?? DefaultJetBrainsRoot();
             if (!Directory.Exists(root)) return null;
-            var dirs = Directory.GetDirectories(root, "Rider*");
-            Array.Sort(dirs, StringComparer.Ordinal);
-            for (int i = dirs.Length - 1; i >= 0; i--)
+            foreach (var dir in RiderDirsDesc(root))
             {
-                var v = ReadMcpOption(Path.Combine(dirs[i], "options", "mcpServer.xml"), "enableMcpServer");
+                var v = ReadMcpOption(Path.Combine(dir, "options", "mcpServer.xml"), "enableMcpServer");
                 if (v != null) return string.Equals(v, "true", StringComparison.OrdinalIgnoreCase);
             }
             return null;
+        }
+
+        /// <summary>Rider* config dirs, newest version first (numeric version sort).</summary>
+        private static string[] RiderDirsDesc(string root)
+        {
+            var dirs = Directory.GetDirectories(root, "Rider*");
+            Array.Sort(dirs, delegate (string a, string b)
+            {
+                return CompareVersions(RiderVersionOf(b), RiderVersionOf(a));
+            });
+            return dirs;
+        }
+
+        private static int[] RiderVersionOf(string dir)
+        {
+            var name = Path.GetFileName(dir);
+            var m = System.Text.RegularExpressions.Regex.Match(name ?? string.Empty, @"Rider(\d+(?:\.\d+)*)");
+            if (!m.Success) return new int[0];
+            var parts = m.Groups[1].Value.Split('.');
+            var nums = new int[parts.Length];
+            for (int i = 0; i < parts.Length; i++)
+            {
+                int.TryParse(parts[i], out nums[i]);
+            }
+            return nums;
+        }
+
+        private static int CompareVersions(int[] a, int[] b)
+        {
+            for (int i = 0; i < a.Length && i < b.Length; i++)
+            {
+                if (a[i] != b[i]) return a[i].CompareTo(b[i]);
+            }
+            return a.Length.CompareTo(b.Length);
         }
 
         private static string DefaultJetBrainsRoot()
@@ -402,10 +448,21 @@ namespace DevinHarness.EditorTools
         private static string ReadMcpOption(string xmlPath, string option)
         {
             if (!File.Exists(xmlPath)) return null;
-            var m = System.Text.RegularExpressions.Regex.Match(
-                File.ReadAllText(xmlPath),
-                "name=\"" + option + "\"[^>]*value=\"([^\"]+)\"");
-            return m.Success ? m.Groups[1].Value : null;
+            try
+            {
+                var doc = System.Xml.Linq.XDocument.Load(xmlPath);
+                foreach (var el in doc.Descendants("option"))
+                {
+                    var name = el.Attribute("name");
+                    if (name != null && name.Value == option)
+                    {
+                        var value = el.Attribute("value");
+                        return value != null ? value.Value : null;
+                    }
+                }
+                return null;
+            }
+            catch { return null; }
         }
 
         public static void RemoveMcpServer(string id)
@@ -436,6 +493,17 @@ namespace DevinHarness.EditorTools
             JsonValue root;
             JsonValue servers;
             ReadMcpConfig(out root, out servers);
+            var existing = servers[id];
+            if (existing != null && existing.Type == JsonValue.Kind.Object)
+            {
+                // Merge onto the stored object: foreign fields the menu does
+                // not manage (disabled, disabledTools, user keys) survive.
+                foreach (var kv in server.ObjectItems)
+                {
+                    existing.Set(kv.Key, kv.Value);
+                }
+                server = existing;
+            }
             servers.Set(id, server);
             WriteFile(McpLocalPath, root);
         }
@@ -443,9 +511,13 @@ namespace DevinHarness.EditorTools
         private static void ReadMcpConfig(out JsonValue root, out JsonValue servers)
         {
             Directory.CreateDirectory(DevinDir);
-            root = File.Exists(McpLocalPath)
-                ? JsonParser.Parse(File.ReadAllText(McpLocalPath))
-                : JsonValue.NewObject();
+            root = JsonValue.NewObject();
+            if (File.Exists(McpLocalPath))
+            {
+                try { root = JsonParser.Parse(File.ReadAllText(McpLocalPath)); }
+                catch { root = JsonValue.NewObject(); }
+            }
+            if (root.Type != JsonValue.Kind.Object) root = JsonValue.NewObject();
             servers = root["mcpServers"];
             if (servers == null || servers.Type != JsonValue.Kind.Object)
             {

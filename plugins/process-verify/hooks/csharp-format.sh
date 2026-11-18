@@ -89,27 +89,30 @@ try:
                sid, 1, 12)
     if fmt.get("isError"):
         sys.exit(0)
-    lint = call("lint_files",
-                {"files": [target], "min_severity": "warning",
-                 "timeout": 5000, "rootFolder": projdir},
-                sid, 2, 8)
     reason = ("csharp-format: %s отформатирован через Rider MCP, "
               "перечитать файл перед следующей правкой" % target)
-    lt = text_of(lint)
-    summary = ""
     try:
-        counts = {}
-        for it in json.loads(lt).get("items", []):
-            for p in it.get("problems", []):
-                sev = p.get("severity", "?")
-                counts[sev] = counts.get(sev, 0) + 1
-        summary = (", ".join("%s=%d" % (k, counts[k])
-                             for k in sorted(counts))
-                   if counts else "чисто")
+        lint = call("lint_files",
+                    {"files": [target], "min_severity": "warning",
+                     "timeout": 5000, "rootFolder": projdir},
+                    sid, 2, 8)
+        lt = text_of(lint)
+        summary = ""
+        try:
+            counts = {}
+            for it in json.loads(lt).get("items", []):
+                for p in it.get("problems", []):
+                    sev = p.get("severity", "?")
+                    counts[sev] = counts.get(sev, 0) + 1
+            summary = (", ".join("%s=%d" % (k, counts[k])
+                                 for k in sorted(counts))
+                       if counts else "чисто")
+        except Exception:
+            summary = " ".join(lt.split())[:300]
+        if summary:
+            reason += "; lint: " + summary
     except Exception:
-        summary = " ".join(lt.split())[:300]
-    if summary:
-        reason += "; lint: " + summary
+        reason += "; lint: недоступен"
     print(json.dumps({"decision": "approve", "reason": reason},
                      ensure_ascii=False))
 except Exception:
@@ -156,9 +159,21 @@ if [ -z "$DOTNET_ROOT" ]; then
   fi
 fi
 
-"$cs" --version >/dev/null 2>&1 || warn_once "csharpier найден, но не стартует (проверить .NET runtime и DOTNET_ROOT)"
+$cs --version >/dev/null 2>&1 || warn_once "csharpier найден, но не стартует (проверить .NET runtime и DOTNET_ROOT)"
 
-out="$("$cs" "$path" 2>&1)"
+# CSharpier не читает .editorconfig — без .csharpierrc (ищем вверх от файла)
+# принудительно задаём margin харнесса.
+pw="--print-width 120"
+d="$(dirname "$path")"
+while [ "$d" != "/" ] && [ "$d" != "." ] && [ -n "$d" ]; do
+  for cfg in "$d"/.csharpierrc "$d"/.csharpierrc.*; do
+    if [ -f "$cfg" ]; then pw=""; break; fi
+  done
+  [ -z "$pw" ] && break
+  d="$(dirname "$d")"
+done
+
+out="$($cs $pw "$path" 2>&1)"
 rc=$?
 if [ $rc -ne 0 ]; then
   short="$(printf '%s' "$out" | head -3 | tr '\n' ' ' | tr -d '"')"

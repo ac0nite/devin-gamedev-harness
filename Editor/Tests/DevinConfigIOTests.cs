@@ -200,6 +200,42 @@ namespace DevinHarness.EditorTools.Tests
         }
 
         [Test]
+        public void RiderMcpUrlCandidates_Newest_Version_First()
+        {
+            var jb = Path.Combine(_root, "JetBrains");
+            WriteFile(Path.Combine(jb, "Rider2026.3", "options", "mcpServer.xml"),
+                "<application><component name=\"McpServerSettings\">" +
+                "<option name=\"mcpServerPort\" value=\"65003\" />" +
+                "</component></application>");
+            WriteFile(Path.Combine(jb, "Rider2026.10", "options", "mcpServer.xml"),
+                "<application><component name=\"McpServerSettings\">" +
+                "<option name=\"mcpServerPort\" value=\"65010\" />" +
+                "</component></application>");
+            DevinConfigIO.JetBrainsConfigRoot = jb;
+
+            var urls = DevinConfigIO.RiderMcpUrlCandidates();
+
+            Assert.AreEqual("http://127.0.0.1:65010/stream", urls[0]);
+            Assert.AreEqual("http://127.0.0.1:65003/stream", urls[1]);
+        }
+
+        [Test]
+        public void RiderMcpUrlCandidates_Skips_Invalid_Port()
+        {
+            var jb = Path.Combine(_root, "JetBrains");
+            WriteFile(Path.Combine(jb, "Rider2026.3", "options", "mcpServer.xml"),
+                "<application><component name=\"McpServerSettings\">" +
+                "<option name=\"mcpServerPort\" value=\"abc/evil\" />" +
+                "</component></application>");
+            DevinConfigIO.JetBrainsConfigRoot = jb;
+
+            var urls = DevinConfigIO.RiderMcpUrlCandidates();
+
+            Assert.AreEqual(1, urls.Count);
+            Assert.AreEqual("http://127.0.0.1:64482/stream", urls[0]);
+        }
+
+        [Test]
         public void RiderMcpUrlCandidates_Default_Only_Without_Settings()
         {
             DevinConfigIO.JetBrainsConfigRoot = Path.Combine(_root, "no-such-dir");
@@ -222,7 +258,23 @@ namespace DevinHarness.EditorTools.Tests
                 "<option name=\"enableMcpServer\" value=\"false\" />" +
                 "</component></application>");
 
-            Assert.AreEqual(false, DevinConfigIO.RiderMcpEnabled());
+            Assert.IsFalse(DevinConfigIO.RiderMcpEnabled().Value);
+        }
+
+        [Test]
+        public void WriteUrlMcpServer_Preserves_Foreign_Fields()
+        {
+            DevinConfigIO.WriteUrlMcpServer("rider", "http://127.0.0.1:1/stream", "http");
+            var root = JsonParser.Parse(File.ReadAllText(DevinConfigIO.McpLocalPath));
+            root["mcpServers"]["rider"].Set("disabled", JsonValue.FromString("true"));
+            DevinConfigIO.WriteFile(DevinConfigIO.McpLocalPath, root);
+
+            DevinConfigIO.WriteUrlMcpServer("rider", "http://127.0.0.1:64482/stream", "http", force: true);
+
+            var result = JsonParser.Parse(File.ReadAllText(DevinConfigIO.McpLocalPath));
+            var server = result["mcpServers"]["rider"];
+            Assert.AreEqual("http://127.0.0.1:64482/stream", server["url"].StringValue);
+            Assert.AreEqual("true", server["disabled"].StringValue);
         }
 
         [Test]

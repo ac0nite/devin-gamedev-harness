@@ -35,6 +35,9 @@ Unity-скрипты не переписываются.
   дефолтов Rider для Rider/VS/`dotnet format`; остальное совпадает с
   дефолтами Rider и в файле не дублируется. Опционально — полный экспорт
   схемы Rider в `.editorconfig` из настроек IDE.
+- CSharpier `.editorconfig` не читает — рядом кладётся шаблон
+  `unity-baseline/templates/.csharpierrc` (`printWidth: 120`); без него
+  `csharp-format.sh` форматирует с `--print-width 120`.
 
 ### Форматирование
 

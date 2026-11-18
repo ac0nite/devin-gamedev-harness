@@ -202,10 +202,18 @@ def check_structure():
         if default is not None and default not in opt_ids:
             errors.append(f'catalog.json: exclusiveGroups[{gid}] unknown default {default!r}')
 
-    for s in cat.get('mcpServers', []):
+    mcp_list = cat.get('mcpServers', [])
+    if not isinstance(mcp_list, list):
+        errors.append('catalog.json: mcpServers must be array')
+        return errors
+    seen_mcp = set()
+    for s in mcp_list:
         sid = s.get('id') or '?'
         if not (s.get('id') and s.get('label')):
             errors.append(f'catalog.json: mcpServers entry missing id/label: {sid}')
+        if sid in seen_mcp:
+            errors.append(f'catalog.json: mcpServers duplicate id {sid!r}')
+        seen_mcp.add(sid)
         if bool(s.get('command')) == bool(s.get('url')):
             errors.append(f'catalog.json: mcpServers[{sid}] needs exactly one of command/url')
         if 'args' in s and not isinstance(s['args'], list):
@@ -214,6 +222,8 @@ def check_structure():
             errors.append(f'catalog.json: mcpServers[{sid}].envKey must be string')
         if 'transport' in s and s['transport'] not in ('http', 'sse'):
             errors.append(f'catalog.json: mcpServers[{sid}].transport must be http|sse')
+        elif s.get('url') and 'transport' not in s:
+            errors.append(f'catalog.json: mcpServers[{sid}] url requires explicit transport')
     return errors
 
 

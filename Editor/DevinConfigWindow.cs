@@ -595,10 +595,6 @@ namespace DevinHarness.EditorTools
             {
                 _checked[p.PluginPath] = profile != null && profile.PluginPaths.Contains(p.PluginPath);
             }
-            foreach (var m in _catalog.McpServers)
-            {
-                _mcpChecked[m.Id] = true;
-            }
             foreach (var g in _catalog.ExclusiveGroups)
             {
                 _choiceSelected[g.Id] = DefaultOption(g);
@@ -663,22 +659,34 @@ namespace DevinHarness.EditorTools
                         }
                     }
                     if (!urls.Contains(m.Url)) urls.Add(m.Url);
+                    var expected = m.Id == "rider" ? "Rider" : null;
                     string alive = null, serverName = null;
                     foreach (var u in urls)
                     {
-                        var n = DevinConfigIO.ProbeMcpServerName(u, 800);
+                        var n = DevinConfigIO.ProbeMcpServerName(u, 400, expected);
                         if (n != null) { alive = u; serverName = n; break; }
                     }
                     var chosen = alive ?? existing ?? m.Url;
                     DevinConfigIO.WriteUrlMcpServer(m.Id, chosen, m.Transport, force: alive != null);
-                    mcpNotes.Add(alive != null
-                        ? m.Id + ": " + serverName + " отвечает на " + alive
-                        : m.Id + ": endpoint не отвечает — записан " + chosen +
-                          (m.Id == "rider"
-                              ? "; проверьте, что Rider запущен и MCP включён (Settings → AI → MCP Server)" +
+                    string note;
+                    if (alive != null)
+                    {
+                        note = m.Id + ": " + serverName + " отвечает на " + alive;
+                    }
+                    else
+                    {
+                        note = m.Id + ": endpoint не отвечает — " +
+                            (existing != null
+                                ? "сохранён существующий " + existing
+                                : "записан дефолт " + chosen);
+                        if (m.Id == "rider")
+                        {
+                            note += "; проверьте, что Rider запущен и MCP включён (Settings → AI → MCP Server)" +
                                 (DevinConfigIO.RiderMcpEnabled() == false
-                                    ? " — в настройках enableMcpServer=false" : string.Empty)
-                              : string.Empty));
+                                    ? " — в настройках enableMcpServer=false" : string.Empty);
+                        }
+                    }
+                    mcpNotes.Add(note);
                 }
                 else if (unityDir != null)
                 {

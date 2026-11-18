@@ -163,6 +163,8 @@ commit is Step 8. Exact flags: the `unity-cli` workflow.
 Also drop the harness `.editorconfig` (`unity-baseline/templates/.editorconfig` — 4 spaces,
 Allman braces, `_camelCase` private fields) at the project root if none exists: Rider/VS/`dotnet
 format` then enforce the same style the agent rules declare. Never overwrite a present one.
+Drop `.csharpierrc` (`unity-baseline/templates/.csharpierrc` — `printWidth: 120`) alongside:
+CSharpier ignores `.editorconfig` and would wrap at its default 100.
 
 ## Step 5 — Packages
 
