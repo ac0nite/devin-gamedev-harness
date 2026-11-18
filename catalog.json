@@ -67,6 +67,12 @@
       "pluginPath": "plugins/process-verify"
     },
     {
+      "id": "ide-rider",
+      "label": "IDE: Rider",
+      "description": "Скиллы через Rider MCP: семантический рефакторинг, навигация по индексу IDE, отладчик, поиск тестов, Unity-профайлер (нужен запущенный Rider с включённым MCP)",
+      "pluginPath": "plugins/ide-rider"
+    },
+    {
       "id": "harness-guide",
       "label": "Harness Guide",
       "description": "Эксплуатационные гайды: /general-guideline и /liveops-guidelines генерируют инструкцию «что вызывать» под реально подключённые плагины проекта",
@@ -286,6 +292,14 @@
         "Exec(git push)",
         "Exec(git pull)",
         "Exec(git fetch)"
+      ]
+    },
+    {
+      "id": "rider-mcp",
+      "label": "Rider MCP: инструменты IDE",
+      "description": "все инструменты MCP-сервера rider — навигация, рефакторинг, отладчик, тесты, Unity-профайлер",
+      "allow": [
+        "mcp__rider__*"
       ]
     }
   ],

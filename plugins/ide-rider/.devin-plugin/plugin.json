@@ -1,0 +1,7 @@
+{
+  "name": "ide-rider",
+  "version": "0.1.0",
+  "description": "Rider MCP skills: semantic refactoring, code navigation, debugger, test discovery, Unity profiler (requires running Rider with MCP enabled)",
+  "license": "MIT",
+  "keywords": ["rider", "jetbrains", "mcp", "ide", "unity"]
+}

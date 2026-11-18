@@ -1,0 +1,30 @@
+# Source
+
+Ported from https://github.com/JetBrains/rider-skills
+(upstream commit f8cd02e341153811ebeb1006fe8f10a11993ac89, Apache-2.0).
+
+Toolset snapshot: `references/toolset.json` — `tools/list` of a live
+Rider MCP server (serverInfo: "JetBrains Rider MCP Server" 2026.3.0.1,
+endpoint `http://127.0.0.1:64482/stream`, captured 2026-11-18,
+97 tools).
+
+Subset of the upstream `skills/` tree. Intentionally excluded:
+
+- `ue-code-authoring`, `ue-live-debugging`, `ue-test-authoring` —
+  Unreal Engine C++, not applicable to Unity C#
+- `analyze_calls` — absent from the Rider 2026.3.0.1 toolset, mentions
+  dropped from the `navigating-code` port
+
+Port adaptations (kept as a stable diff for `/rider-check`):
+
+- `description` in Russian, per repo convention
+- direct `mcp__rider__<tool>` calls instead of the `execute_tool`
+  router: `--flag` arguments become JSON properties of the same name
+- frontmatter per repo convention (`triggers`, `allowed-tools` with
+  `mcp__rider__*` entries)
+- `unity-profiler` is repo-own (not in upstream): covers
+  `unity_profiler_overview` / `unity_profiler_frame` /
+  `unity_profiler_analyze`
+
+Upstream `metadata.json` (version + sha256) per ported skill is kept in
+each `skills/<name>/metadata.json` for drift checks.

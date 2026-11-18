@@ -18,6 +18,7 @@ VALID_HOOK_EVENTS = {
     'Stop', 'PostCompaction', 'SessionStart', 'SessionEnd',
 }
 RULE_RE = re.compile(r'^(Exec|Read|Write|Fetch|Mcp)\(.+\)$')
+MCP_RULE_RE = re.compile(r'^mcp__[\w*]+$')
 
 
 def plugin_dirs():
@@ -160,7 +161,7 @@ def check_structure():
                 errors.append(f'{where}: {k} must be array')
                 continue
             for r in lst:
-                if not isinstance(r, str) or not RULE_RE.match(r):
+                if not isinstance(r, str) or not (RULE_RE.match(r) or MCP_RULE_RE.match(r)):
                     errors.append(f'{where}: bad rule {r!r}')
     if 'permissionsBaseline' in cat:
         check_rules(cat['permissionsBaseline'], 'permissionsBaseline')
