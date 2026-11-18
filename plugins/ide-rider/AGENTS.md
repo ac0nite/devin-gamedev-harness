@@ -29,6 +29,20 @@ Rider, открытый проиндексированный солюшен, р�
   ограничение «без FormerlySerializedAs» из unity-baseline действует
   и для IDE-рефакторинга.
 
+## Режимы сессии (Ask/read-only)
+
+- `execute_tool` — роутер без `readOnlyHint`: в Ask/read-only режиме
+  заблокирован всегда, вызывать прямые инструменты по имени. Его ошибка
+  «unavailable» НЕ означает «Rider недоступен» — не повод для фолбэка
+  на grep.
+- В Ask-режиме работает навигация: `find_usages`,
+  `find_implementations`, `search_symbol`, `search_text`,
+  `search_regex`, `get_symbol_info` (плюс `read_file`,
+  `list_directory_tree`).
+- Без `readOnlyHint` (нужен Code-режим): `findTests`, `test_run_*`,
+  `build_solution_*`, `get_*_problems`, `lint_files`, `xdebug_*`,
+  рефакторинги, `unity_profiler_*`.
+
 ## Проверки
 
 - Компиляционная проверка без запуска Unity: `build_solution_start` →

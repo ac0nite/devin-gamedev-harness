@@ -286,3 +286,10 @@ graceful degradation к grep/Edit по дизайну rider-skills.
 - Версия-потолок для старого набора: 2026.1.1 (нет роутера/xdebug);
   полный набор подтверждён с 2026.3.0.1; нижняя граница по докам —
   2026.2 (router mode), 2026.1.3 (xdebug для IntelliJ).
+- `readOnlyHint` (проверено на живом 2026.3.0.1, совпадает со
+  снапшотом) есть только у чтения/навигации: `search_*`,
+  `find_usages`, `find_implementations`, `get_symbol_info`,
+  `read_file`, `list_directory_tree`. Без аннотации: `execute_tool`,
+  `findTests`, `test_run_*`, `build_*`, `get_*_problems`, `lint_files`,
+  `xdebug_*`, рефакторинги, `unity_profiler_*` → в Ask/read-only
+  режиме Devin заблокированы; навигация работает и там.
