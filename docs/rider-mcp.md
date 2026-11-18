@@ -223,27 +223,53 @@ mcp disable rider` на уровне MCP (плюс `disabledTools` для точ
 сокрытия); runtime-вилка «`execute_tool` есть?» в каждом скилле —
 graceful degradation к grep/Edit по дизайну rider-skills.
 
-### Открытые пункты интеграции
+### Открытые пункты интеграции — статус на 2026-11-18
 
-- `catalog.json` `mcpServers` умеет только `command`+`args`; Rider
-  отдаёт `url` — расширить схему полем `url` и генерацию в
-  `Editor/DevinConfigIO.cs` (Devin поддерживает `url`+`transport`)
-  либо проверить stdio-режим `intellij.mcpserver.stdio.jar`.
-- Порт в URL: рекомендация зафиксировать порт в Settings и
-  положить его в project-scope `mcp_config.json`.
-- Permissions: `mcp__rider__*` в allow-секцию каталога, иначе каждый
-  вызов — approval-промпт.
-- Коллизии триггеров: `unity-debugging`↔`rider-debugging` — ветка
-  «если Rider MCP жив» внутри unity-debugging;
-  `unity-test-runner`↔`rider-finding-tests` — разные триггеры
-  («напиши/прогони» vs «найди существующие»), держать раздельно.
-- Формат `allowed-tools` под `mcp__rider__*` — проверить на
-  реальном скилле.
+- ~~`catalog.json` `mcpServers` умеет только `command`+`args`~~ —
+  решено полем `url`+`transport` (коммит aeb2a8c). stdio-ветка
+  проверена и отклонена: `intellij.mcpserver.stdio.jar` — плагин-модуль
+  без манифеста и зависимостей (`java -jar` → «Invalid or corrupt
+  jarfile»), субкоманды `rider mcp` нет (Toolbox-скрипт — просто
+  `open -na`). Запись в каталоге: `url: http://127.0.0.1:64482/stream`,
+  `transport: http`; генератор `WriteUrlMcpServer` существующий url
+  в `mcp_config.local.json` не затирает — порт машинно-локальный,
+  правится руками или сбросом записи.
+- Порт в URL: рекомендация зафиксировать порт в Settings — остаётся
+  инструкцией в description записи каталога. Проверено: запись
+  подхватывается `devin mcp list` (enabled, transport http), живой
+  `tools/list` — 97 инструментов.
+- ~~Permissions: `mcp__rider__*` в allow-секцию каталога~~ — запись
+  `rider-mcp` в `permissions` (allow + denyWhenOff) сделана.
+- ~~Коллизии триггеров~~ — ветки «если Rider MCP жив» добавлены:
+  `unity-debugging` → `rider-debugging` (`xdebug_*`), `unity-test-runner`
+  → `findTests`/`test_run_*`, `csharp-format.sh` → `reformat_file` +
+  `lint_files` с фолбэком на CSharpier (проверено живьём на
+  BattleCity: reformat применился, lint вернул severity-сводку),
+  `general-guideline` рекомендует rider-скиллы вместо grep.
+- ~~Формат `allowed-tools` под `mcp__rider__*`~~ — работает,
+  аудит валидирует паттерн `mcp__<server>__<tool|*>`.
+- Синхронизация: `/rider-check` + `/rider-update` в `.devin/skills/`
+  реализованы по спецификации выше.
+- End-to-end на BattleCity (Rider 2026.3.0.1, живой): `find_usages`
+  → структурированные usages по MovementMath; `get_file_problems`
+  → `{"errors":[]}`; `rename_refactoring` с `preview:true` →
+  `{affects:{files:2, callSites:35}}`, applied=false — файлы не
+  тронуты.
 
 ## Факты для воспроизведения
 
 - Сессия MCP: POST `initialize` → заголовок `mcp-session-id`,
   затем `notifications/initialized`, далее `tools/list`, `tools/call`.
+- `find_usages` без `symbolName` (или `line`+`column`) → isError
+  «Specify symbolName, or line and column».
+- `rename_refactoring` с `preview:true` отдаёт `affects.files`/
+  `callSites`/`conflicts`/`resolvedSymbol`, `applied:false` — файлы
+  не трогает (проверено: 35 call-сайтов по 2 файлам, diff пуст).
+- `lint_files` возвращает JSON `items[].problems[]` с полями
+  severity/description/lineText/line/column — текстом в content.
+- `reformat_file` применяет схему IDE к файлу целиком (может
+  нормализовать EOL/финальный перевод строки), принимает `files[]`
+  относительно корня солюшена; файл вне солюшена → isError.
 - Без `rootFolder` вызов возвращает isError + список открытых
   проектов — контракт повторяет rider-skills.
 - Версия-потолок для старого набора: 2026.1.1 (нет роутера/xdebug);
