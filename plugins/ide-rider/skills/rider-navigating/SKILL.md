@@ -11,6 +11,8 @@ triggers:
   - user
   - model
 allowed-tools:
+  - read
+  - grep
   - mcp__rider__search_symbol
   - mcp__rider__search_text
   - mcp__rider__search_regex
@@ -35,7 +37,7 @@ If the `mcp__rider__*` tools are absent from the session (no `rider` server, Rid
 | Which .NET members override or implement this virtual, abstract or interface member? | `find_implementations` | `filePath` + `symbolName` or `line` |
 | Where does this text occur (strings, comments, config)? | `search_text` / `search_regex` | `q` |
 
-Call each `mcp__rider__<tool>` by name with JSON arguments — argument names match the upstream `--flag` names. Pass `rootFolder` (the directory holding the `.sln`) whenever you know it.
+Call each `mcp__rider__<tool>` by name with JSON arguments — argument names match the upstream `--flag` names. Pass `rootFolder` (the directory holding the `.sln`) whenever you know it. Per-tool details live in [references/tools.md](references/tools.md); read the file for the tool you are about to call, not the whole tree.
 
 ```
 mcp__rider__find_usages(rootFolder="/path/to/solution", filePath="API/Services/OrderService.cs", symbolName="OrderService.Submit")

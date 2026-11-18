@@ -19,6 +19,12 @@ VALID_HOOK_EVENTS = {
 }
 RULE_RE = re.compile(r'^(Exec|Read|Write|Fetch|Mcp)\(.+\)$')
 MCP_RULE_RE = re.compile(r'^mcp__[\w*]+$')
+BUILTIN_TOOLS = {
+    'read', 'write', 'edit', 'exec', 'grep', 'glob', 'skill',
+    'web_search', 'webfetch', 'mcp_call_tool', 'ask_user_question',
+    'todo_write', 'notebook_read', 'notebook_edit', 'code_search',
+}
+MCP_TOOL_RE = re.compile(r'^mcp__\w+__[\w*]+$')
 
 
 def plugin_dirs():
@@ -132,6 +138,12 @@ def check_structure():
                 seen_names[name] = sf
             if not re.search(r'^description:', fm, re.M):
                 errors.append(f'{rel(sf)}: missing description')
+            am = re.search(r'^allowed-tools:\n((?:  - .+\n)+)', fm, re.M)
+            if am:
+                for t in re.findall(r'  - (.+)', am.group(1)):
+                    t = t.strip()
+                    if not (t in BUILTIN_TOOLS or MCP_TOOL_RE.match(t)):
+                        errors.append(f'{rel(sf)}: unknown allowed-tools entry {t!r}')
             rdir = os.path.join(sd, 'references')
             if os.path.isdir(rdir):
                 for r in sorted(os.listdir(rdir)):
@@ -153,7 +165,7 @@ def check_structure():
         errors.append('catalog.json: duplicate ids')
 
     def check_rules(obj, where):
-        for k in ('allow', 'ask', 'deny'):
+        for k in ('allow', 'ask', 'deny', 'denyWhenOff'):
             lst = obj.get(k)
             if lst is None:
                 continue

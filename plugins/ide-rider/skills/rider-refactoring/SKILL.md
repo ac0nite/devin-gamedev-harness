@@ -15,6 +15,10 @@ triggers:
   - user
   - model
 allowed-tools:
+  - read
+  - edit
+  - grep
+  - exec
   - mcp__rider__rename_refactoring
   - mcp__rider__safe_delete
   - mcp__rider__extract_interface
@@ -23,6 +27,10 @@ allowed-tools:
   - mcp__rider__move_type_to_namespace
   - mcp__rider__reorganize_namespaces
   - mcp__rider__change_api_signature
+  - mcp__rider__search_symbol
+  - mcp__rider__find_usages
+  - mcp__rider__build_solution_start
+  - mcp__rider__build_solution_state
 ---
 
 # Code Refactoring
@@ -59,7 +67,7 @@ A refactoring on a large solution can run for 1 to 3 minutes. Do not treat a lon
 - `rename_refactoring` renames types and members only. For a namespace, move each type in it; for a parameter, use a text edit, never `change_api_signature`.
 - `safe_delete`: `cannot_delete_safely` names the `file` that holds the use. A use only in a comment or `<see cref>` is not a code use: remove it and retry. A use by another symbol you were asked to delete means delete that one first. It cannot pick an overload: check that `deleted` names the one you meant.
 - A multi-part request ("rename `X` **and** move it to `Y`") is one tool call per step, in sequence.
-- Details and edge cases per tool are in `reference/tools/<tool>.md` (index: `reference/tools.md`). Read it once before the first call of `extract_interface`, `extract_base_class`, `extract_method`, a namespace rename or a parameter rename, and otherwise only when a call is refused. There is no `--describe`.
+- Details and edge cases per tool are in `references/tools/<tool>.md` (index: `references/tools.md`). Read it once before the first call of `extract_interface`, `extract_base_class`, `extract_method`, a namespace rename or a parameter rename, and otherwise only when a call is refused. There is no `--describe`.
 
 ## Rules
 
@@ -67,11 +75,11 @@ A refactoring on a large solution can run for 1 to 3 minutes. Do not treat a lon
 2. **Finish the task; never stop to ask.** The request authorizes the change: decide, complete it, and report each trade-off in the final message.
 3. **Done means `"applied":true`.** A preview, `ok:false`, a conflict or an error wrote nothing.
 4. **Trust an applied result.** `touched`/`affects`/`files` are the confirmation: do not re-read files, grep or diff to check it. Surface a count of **1** (declaration only, no callers). **Exception:** when the request covers several places (a namespace, a list of symbols, "all X"), run **one** search for the old name(s) after the last call.
-5. **Build only when the request asks for it** ("must still build", "tests must pass"): once, at the end, in one call, e.g. `dotnet build <solution> -v q -clp:ErrorsOnly`. Fix errors from your change and build again; if the whole solution fails for an unrelated reason, build the projects you touched.
+5. **Build only when the request asks for it** ("must still build", "tests must pass"): once, at the end, via `mcp__rider__build_solution_start(rootFolder=<solution dir>)` — it returns a `sessionId`; poll `mcp__rider__build_solution_state(sessionId=<id>)` until `state` is terminal and read `buildIsSuccess` plus the problem list (errors first). Fix problems caused by your change and build again; if the whole solution fails for an unrelated reason, say so instead of chasing it. Only if the build tools are absent, fall back to `dotnet build <solution> -v q -clp:ErrorsOnly` via `exec`.
 6. **Don't retry blindly**: change an argument between calls. **`The operation timed out` does not mean nothing changed**: the IDE can still finish. Before you call again or edit by hand, check once (one search for the new name, or for the deleted symbol). Never run the same refactoring twice. Args are camelCase; pass real values or omit optional ones, and copy paths and names verbatim.
 7. **Library / external symbols can't be refactored**: say so in the summary.
 8. **Unity:** renaming a `[SerializeField]` field breaks serialized scene/asset data — Unity stores values by field name. The no-`[FormerlySerializedAs]` rule from unity-baseline still applies: for serialized fields, migrate data through the Editor API instead of a plain rename.
 
 ## Conflicts, ambiguity, limits
 
-A non-empty `conflicts` list means **no files changed** (except `reorganize_namespaces`, whose conflicts are advisory). An `ambiguous`/`candidates` list means the name matched several symbols: narrow it (`Type.Member`, or the current overload types). What to do per conflict kind and the known gaps are in [reference/conflicts.md](reference/conflicts.md); read it only when a response contains conflicts or an error.
+A non-empty `conflicts` list means **no files changed** (except `reorganize_namespaces`, whose conflicts are advisory). An `ambiguous`/`candidates` list means the name matched several symbols: narrow it (`Type.Member`, or the current overload types). What to do per conflict kind and the known gaps are in [references/conflicts.md](references/conflicts.md); read it only when a response contains conflicts or an error.

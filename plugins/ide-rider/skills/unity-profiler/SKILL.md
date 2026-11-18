@@ -11,10 +11,11 @@ triggers:
   - user
   - model
 allowed-tools:
+  - read
+  - grep
   - mcp__rider__unity_profiler_overview
   - mcp__rider__unity_profiler_frame
   - mcp__rider__unity_profiler_analyze
-  - exec
 ---
 
 # Unity Profiler via Rider MCP
@@ -43,9 +44,12 @@ Rider + Unity Editor (плагин Rider Unity). Это реальные зам�
 ## Пайплайн
 
 1. `unity_profiler_overview(sortBy="duration")` — перцентили p50/p95/p99 приходят
-   инлайном; худшие `frameId` — вход для следующего шага. Детализация по кадрам
-   пишется в TSV-файл: читать его `grep`/`awk`/`head` по возвращённому пути.
-2. `unity_profiler_frame(frameIndex=<худший frameId>)` — метаданные кадра и топ
+   инлайном; в ответе также `filePath` (TSV с детализацией по кадрам),
+   `startFrameId` и `framesWritten`. Валидные индексы кадров —
+   диапазон `[startFrameId, startFrameId + framesWritten - 1]`. Читать TSV через
+   `read(file_path=<filePath>, limit=200)`; `grep` — чтобы найти самые тяжёлые
+   строки по колонке длительности. Худший `frameIndex` из TSV — вход для шага 2.
+2. `unity_profiler_frame(frameIndex=<индекс из TSV>)` — метаданные кадра и топ
    хотспотов по имени функции; у каждого хотспота есть полный путь стека.
 3. `unity_profiler_frame(frameIndex=..., focusOn=<функция или путь из шага 2>)` —
    стек конкретной функции: предки от корня к цели и её непосредственные дети.

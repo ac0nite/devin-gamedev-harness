@@ -300,6 +300,9 @@
       "description": "все инструменты MCP-сервера rider — навигация, рефакторинг, отладчик, тесты, Unity-профайлер",
       "allow": [
         "mcp__rider__*"
+      ],
+      "denyWhenOff": [
+        "mcp__rider__*"
       ]
     }
   ],

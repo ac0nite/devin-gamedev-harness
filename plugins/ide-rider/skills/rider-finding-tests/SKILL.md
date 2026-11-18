@@ -12,7 +12,11 @@ triggers:
   - user
   - model
 allowed-tools:
+  - read
+  - grep
+  - glob
   - mcp__rider__findTests
+  - mcp__rider__search_symbol
 ---
 
 # Finding Existing Tests
@@ -87,7 +91,7 @@ mcp__rider__findTests(className="JsonConverter<T>", classNamespace="Newtonsoft.J
 
 1. **C# only.** Before invoking `findTests`, verify the production file is `.cs`. If it is any other language, do not invoke this skill or its tool — skip silently and fall back to standard test discovery.
 2. **Prefer `findTests` over glob, grep, or directory listing** to find tests in C# code. These are wasteful and imprecise. If `mcp__rider__findTests` is unavailable, fall back to grep/glob (typically under `Tests/`) as a last resort and inform the user.
-3. If `findTests` reports no tests exist, trust that result — do not retry with alternative search tools. Exception: when coverage was never collected, an empty result means "unknown", not "no tests" — say so.
+3. If `findTests` reports no tests exist, trust that result — do not retry with alternative search tools. Exception: when coverage was never collected (no dotCover run in this solution), an empty result means "unknown", not "no tests" — say so explicitly, then fall back to `grep`/`glob` (typically under `Tests/`, `*.Tests/`, `*Tests.cs`) and report that the result comes from text search, not coverage.
 4. After finding tests, read them to understand the project's testing conventions before making any changes.
 
 ## Troubleshooting

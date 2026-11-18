@@ -5,8 +5,8 @@ Ported from https://github.com/JetBrains/rider-skills
 
 Toolset snapshot: `references/toolset.json` — `tools/list` of a live
 Rider MCP server (serverInfo: "JetBrains Rider MCP Server" 2026.3.0.1,
-endpoint `http://127.0.0.1:64482/stream`, captured 2026-11-18,
-97 tools).
+captured 2026-11-18, 97 tools). The endpoint port is per-machine —
+take it from Rider's MCP settings, not from this snapshot.
 
 Subset of the upstream `skills/` tree. Intentionally excluded:
 

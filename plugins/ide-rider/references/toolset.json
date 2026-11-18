@@ -3,7 +3,6 @@
     "name": "JetBrains Rider MCP Server",
     "version": "2026.3.0.1"
   },
-  "endpoint": "http://127.0.0.1:64482/stream",
   "capturedAt": "2026-11-18",
   "tools": [
     {

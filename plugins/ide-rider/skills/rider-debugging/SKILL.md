@@ -14,6 +14,9 @@ triggers:
   - user
   - model
 allowed-tools:
+  - read
+  - grep
+  - exec
   - mcp__rider__read_file
   - mcp__rider__search_symbol
   - mcp__rider__get_run_configurations
@@ -43,7 +46,7 @@ allowed-tools:
 
 Debugger-first runtime root-cause analysis for solutions opened in Rider — including Unity C# (attach to a running Editor).
 
-Call each tool directly as `mcp__rider__<tool>(arg=value)` — argument names match the upstream `--flag` names; JSON arrays/objects are passed as values, not quoted strings. Read `reference/tools.md` only for the specific tool you are about to call; do not pre-load the whole tree.
+Call each tool directly as `mcp__rider__<tool>(arg=value)` — argument names match the upstream `--flag` names; JSON arrays/objects are passed as values, not quoted strings. Read `references/tools.md` only for the specific tool you are about to call; do not pre-load the whole tree.
 
 `xdebug_set_breakpoints` takes one `breakpoints` array argument, for example `breakpoints=[{"filePath":"Program.cs","line":42},{"filePath":"Worker.cs","line":18,"condition":"id == 7"}]`.
 
@@ -76,7 +79,7 @@ Use this skill only when the debugger MCP tools are available in the current ses
 - at least one value tool: `xdebug_get_frame_values`, `xdebug_get_value_by_path`, or `xdebug_evaluate_expression`
 - `get_run_configurations`
 
-If this minimum set is not available: state the blocker explicitly, do not force a debugger workflow, and switch to the best fallback — for Unity projects that is the `unity-debugging` skill (GameDebug logs and Editor console). All tools are documented in [reference/tools.md](reference/tools.md).
+If this minimum set is not available: state the blocker explicitly, do not force a debugger workflow, and switch to the best fallback — for Unity projects that is the `unity-debugging` skill (GameDebug logs and Editor console). All tools are documented in [references/tools.md](references/tools.md).
 
 ## Initial Triage Before Debugging
 Start with minimal static triage (error text, stack trace, nearby source). Start debugger work when one of these is true: static analysis leaves multiple plausible runtime hypotheses; deciding between them requires concrete runtime values or exact control flow; stepping through the code is cheaper than reading a large cross-file path; or the user explicitly requested debugger actions.
@@ -96,7 +99,7 @@ Do not assert runtime conclusions before this evidence is captured unless you ha
 1. `AUTO`: the agent can run and rerun the scenario directly (run config, test, executable, endpoint). Use `xdebug_start_debugger_session` to launch with debugging, or `execute_run_configuration` for a non-debug run when you only need output or exit code.
 2. `ASSISTED`: reproduction requires a user-only action (UI flow, auth, external dependency, hardware interaction).
 3. `HYBRID`: try `AUTO` once or twice, then switch to `ASSISTED` if the failure does not reproduce.
-4. `ATTACH`: the target process is already running (started outside the IDE, long-lived host, game editor, service) and must not be restarted. Use `xdebug_attach_to_process(pid=<pid>)`; set the required breakpoints *before* attaching when the target may finish quickly. If the result is `selection_required`, promptly repeat with the same PID and one exact returned `availableDebuggers` name as `debuggerKind`; on `attached`, take `sessionId` from the result. See [reference/tools/xdebug_attach_to_process.md](reference/tools/xdebug_attach_to_process.md). **Unity:** the Editor process is the usual ATTACH target — find its PID (`pgrep -f "Unity"` or Rider's attach list), attach with the .NET debugger kind.
+4. `ATTACH`: the target process is already running (started outside the IDE, long-lived host, game editor, service) and must not be restarted. Use `xdebug_attach_to_process(pid=<pid>)`; set the required breakpoints *before* attaching when the target may finish quickly. If the result is `selection_required`, promptly repeat with the same PID and one exact returned `availableDebuggers` name as `debuggerKind`; on `attached`, take `sessionId` from the result. See [references/tools/xdebug_attach_to_process.md](references/tools/xdebug_attach_to_process.md). **Unity:** the Editor process is the usual ATTACH target — find its PID (`pgrep -f "Unity"` or Rider's attach list), attach with the .NET debugger kind.
 
 If the candidate target is a test, default to `AUTO`. Never ask the user to reproduce before breakpoints are prepared.
 
@@ -121,7 +124,7 @@ Do not modify the user's project setup (NuGet packages, target framework, `.cspr
 - After the paused location changes, do not reuse a stale `frameIndex` or `path`; re-read from the fresh `xdebug_get_stack`.
 
 ## Run Configuration Resolution
-- Resolve `configurationName` from `get_run_configurations`; its `supportsDynamicLaunchOverrides` gates `programArguments` / `workingDirectory` / `envs` (see [reference/tools/get_run_configurations.md](reference/tools/get_run_configurations.md)).
+- Resolve `configurationName` from `get_run_configurations`; its `supportsDynamicLaunchOverrides` gates `programArguments` / `workingDirectory` / `envs` (see [references/tools/get_run_configurations.md](references/tools/get_run_configurations.md)).
 - Do not construct `dotnet` invocations yourself or push a test filter through `programArguments` when the config does not support overrides; trust the run configuration, and use launch overrides only when they materially improve reproducibility or observability.
 
 ## Breakpoint Ownership And Hygiene
@@ -131,7 +134,7 @@ Do not modify the user's project setup (NuGet packages, target framework, `.cspr
 - Avoid broad breakpoint churn between iterations. Each `xdebug_remove_breakpoints` `breakpoints` item defaults to `owner=agent`. For global cleanup, use `[{"owner":"agent"},{"owner":"user"}]`.
 
 ## Breakpoint Targeting Modes
-Each `xdebug_set_breakpoints` item has two mutually exclusive targeting modes (location vs `breakpointId`) — never mix them in one item, and in `breakpointId` mode pass the full desired state. Results preserve input order and report per-item success/error; confirm every successful result's `lineText`. Full contract: [reference/tools/xdebug_set_breakpoints.md](reference/tools/xdebug_set_breakpoints.md).
+Each `xdebug_set_breakpoints` item has two mutually exclusive targeting modes (location vs `breakpointId`) — never mix them in one item, and in `breakpointId` mode pass the full desired state. Results preserve input order and report per-item success/error; confirm every successful result's `lineText`. Full contract: [references/tools/xdebug_set_breakpoints.md](references/tools/xdebug_set_breakpoints.md).
 
 ## Noisy .NET Exceptions
 When a session keeps suspending on an expected or handled exception that is not the one under investigation (a first-chance `System.OperationCanceledException`, for example), mute that single type with `mcp__rider__xdebug_ignore_exception(exceptionType="System.OperationCanceledException")`, then `RESUME`. This sets the exception breakpoint's suspend policy to `NONE` and is **persistent** — it survives the session, exactly like unchecking the exception in the UI — so use it only for the type that is genuinely in the way, and never as a blanket way to silence exception stops. Prefer it over globally muting breakpoints, which would also drop the breakpoints you are relying on.
@@ -190,7 +193,7 @@ When stopped in a frame, inspect upper frames to reconstruct data provenance: id
 
 ## .NET Async Waits
 Use `xdebug_get_async_tasks` when an `await` never completes, a `.Wait()`/`.Result` call hangs, or the thread stack does not show who called the paused code because the chain crosses an `await`.
-It needs a paused .NET session (.NET or .NET Framework); Mono and Unity are unsupported. Read [the graph reference](reference/tools/xdebug_get_async_tasks.md) before calling it, and [the stack reference](reference/tools/xdebug_get_async_task_stack.md) before expanding a node.
+It needs a paused .NET session (.NET or .NET Framework); Mono and Unity are unsupported. Read [the graph reference](references/tools/xdebug_get_async_tasks.md) before calling it, and [the stack reference](references/tools/xdebug_get_async_task_stack.md) before expanding a node.
 
 - Call `mcp__rider__xdebug_get_async_tasks(sessionId=<id>)` with the captured session ID. The result is paged; `totalCount` is the full node count. The first page holds `deadlocked`, `blocked`, and `active` nodes first, so start there and fetch the next page with `offset` only when a `waitsForNodeIds` entry is missing.
 - The graph holds every incomplete `Task` plus the threads blocked in a synchronous wait on a task. Running threads and completed tasks are not nodes.
@@ -201,7 +204,7 @@ It needs a paused .NET session (.NET or .NET Framework); Mono and Unity are unsu
 - A `thread` node blocked on an `awaiting` task is a sync-over-async candidate: check whether the awaited continuation needs that same thread (UI or classic ASP.NET context). The graph does not model synchronization contexts.
 - A `scheduled` leaf either has not started or waits on something the graph does not model: a timer (`Task.Delay`), I/O, or a `TaskCompletionSource` that nobody completes. It has no `currentLocation`; use `initialLocation` to find the producer in code and set a breakpoint there.
 - `deadlocked` means a thread-level `lock`/`Monitor` cycle, not an async wait cycle. Inspect the involved threads with `xdebug_get_stack`.
-- `threadId` is present for `thread` nodes and for `task` nodes that run on a thread right now. To read values, locate that thread in `xdebug_get_threads` (`threadId` matches the `@<id>` suffix of the thread name) and use a fresh `xdebug_get_stack`.
+- `threadId` is present for `thread` nodes and for `task` nodes that run on a thread right now. To read values, locate that thread in `xdebug_get_threads` (`threadId` matches the `@<id>` suffix of the thread name), then take `frameIndex` from a fresh `xdebug_get_stack` and call `mcp__rider__xdebug_get_frame_values(sessionId=<id>, frameIndex=<frame>)` or `mcp__rider__xdebug_evaluate_expression(sessionId=<id>, frameIndex=<frame>, expression="<expr>")`.
 - Node `id` values stay valid within one pause; both tools share them. Do not reuse them after `RESUME`, `STEP_*`, or `xdebug_run_to_line`. `taskId` is the runtime `Task.Id` and stays stable across pauses while the task lives.
 - The graph is computed once per pause and both tools read the same snapshot. Call them for a concrete async question; fetch again after the pause changes.
 - If task data is unsupported or unavailable, fall back to thread stacks and state that async dependencies remain unverified.
@@ -221,4 +224,4 @@ After debugging:
 3. Next action depends on the user's goal: if they asked for diagnosis only, conclude with the report and a recommended next step; if the task implies a code change, implement the fix based on the proven root cause.
 
 ## Tool Reference
-See [reference/tools.md](reference/tools.md) for the signatures and parameter-by-parameter notes of the Rider debugger tools and `get_run_configurations` / `execute_run_configuration`.
+See [references/tools.md](references/tools.md) for the signatures and parameter-by-parameter notes of the Rider debugger tools and `get_run_configurations` / `execute_run_configuration`.
