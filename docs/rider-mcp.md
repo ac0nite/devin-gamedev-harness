@@ -1,0 +1,251 @@
+# Rider MCP + JetBrains rider-skills — разведка и верификация
+
+Дата верификации: 2026-11-18. Статус: **подтверждено на живом сервере**.
+
+## Источник
+
+- Репозиторий: https://github.com/JetBrains/rider-skills (Apache-2.0).
+- 7 скиллов, все работают через MCP-сервер запущенного Rider:
+  `execute_tool` (роутер) + прямые инструменты.
+- Формат — стандартный Agent Skills: `skills/<name>/SKILL.md` +
+  `reference/` + `metadata.json` (version + sha256). Обвязки под
+  Claude Code и Codex, портативны и под наш формат плагинов.
+
+| Скилл | Назначение | Применим к Unity C# |
+|---|---|---|
+| `refactoring-code` | rename, safe-delete, extract interface/base/method, move namespace, change signature, reorganize namespaces | да |
+| `navigating-code` | find_usages, find_implementations, семантический поиск по индексу IDE | да |
+| `debugging-code` | брейкпоинты, стек, значения кадров, evaluate expression | да |
+| `finding-tests` | поиск существующих тестов через coverage Rider (`findTests`) | да |
+| `ue-code-authoring`, `ue-live-debugging`, `ue-test-authoring` | Unreal Engine C++ | нет |
+
+## Наш текущий слой (до интеграции)
+
+- `plugins/process-verify/hooks/csharp-format.sh` — PostToolUse
+  edit/write `*.cs` → CSharpier (headless, без solution).
+- `plugins/unity-baseline/templates/.editorconfig` + раздел «Стиль C#»
+  в `unity-baseline/AGENTS.md`: эталон — «код после Rider Code Cleanup
+  (Default + Built-in: Full Cleanup)», отступы 4, Allman, margin 120.
+- Известная дельта: в шаблоне нет `max_line_length` → CSharpier режет
+  строки по своему дефолту 100 против нашего margin 120.
+- CSharpier применяет только layout; `csharp_*`/naming-правила
+  `.editorconfig` им не исполняются — существуют как warnings для
+  Rider/`dotnet format`.
+
+## Верификация на машине (Rider 2026.3.0.1, RD-263.7307.325)
+
+- Приложение: `/Users/andrey.sachuk/Applications/Rider.app`,
+  solution: `/Users/andrey.sachuk/BattleCity/BattleCity.sln`.
+- MCP включён через Settings → AI → MCP Server, порт 64482
+  (фиксированный в настройках). Endpoint:
+  `http://127.0.0.1:64482/stream` (+ `/sse`).
+- `tools/list` вернул **97 инструментов**. Контракт rider-skills
+  подтверждён полностью:
+
+| Область | Инструменты | Статус |
+|---|---|---|
+| Роутер | `execute_tool` (схема `command` + `rootFolder`) | есть |
+| Рефакторинг | `rename_refactoring`, `safe_delete`, `extract_interface`, `extract_base_class`, `extract_method`, `move_type_to_namespace`, `reorganize_namespaces`, `change_api_signature` | все 8 |
+| Навигация | `find_usages`, `find_implementations`, `search_symbol`, `search_text`, `search_regex`, `search_file`, `get_symbol_info` | есть |
+| Отладчик | `xdebug_*`: breakpoints (включая muted, data), stack/frame values, evaluate, threads, async tasks, run-to-line, set variable, attach, mixed mode, memory dump | есть |
+| Диагностика | `get_file_problems`, `lint_files`, `get_project_problems` | есть |
+| Сборка | `build_solution_start`, `build_solution_state` | есть |
+| Тесты | `findTests`, `test_run_start`, `test_run_state` | есть |
+| Пост-правка | `post_edit_quality_check`, `reformat_file` | есть |
+| Прочее | `read_file`, `apply_patch`, `create_new_file`, `open_file_in_editor`, `list_directory_tree`, VCS (`git_status`, changelists), `execute_run_configuration` | есть |
+
+- Живые вызовы:
+  `get_solution_projects` → 70+ проектов BattleCity (asmdef + пакеты);
+  `get_file_problems` на реальном `.cs` → чистый ответ.
+- Обязательный `rootFolder` в вызовах — поведение ровно как описано
+  в rider-skills («Unable to determine the target project…»).
+
+### Расхождения с их доками
+
+- `analyze_calls` (иерархия вызовов) отсутствует в 2026.3.0.1 — ни
+  прямой, ни через роутер. При портировании `navigating-code`
+  упоминание убрать.
+- `execute_terminal_command` не экспонируется по умолчанию
+  (не в списке) — плюс к безопасности, но учесть при портировании.
+
+### Бонусы сверх rider-skills
+
+- `unity_profiler_overview`, `unity_profiler_frame`,
+  `unity_profiler_analyze` — профайлер Unity через MCP (из плагина
+  rider-unity). Кандидат в отдельный скилл.
+- `dotTrace*` — таймлайн/снапшоты производительности.
+- `find_default_value_overrides`, `get_asset_properties`,
+  `get_class_hierarchy`, `search_assets`, `search_tags`,
+  `take_screenshot`, `viewport_camera`, `spawn_actor` — UE-ориентированы,
+  в списке висят, вреда нет.
+
+## Headless-разведка
+
+- `ide-headless-mcp` в их доках — имя MCP-ключа во внутренних
+  eval-контейнерах JetBrains, не продукт.
+- Публичный механизм: IDE-бэкенд +
+  `JAVA_TOOL_OPTIONS="-Didea.mcp.server.force.enable=true -Didea.mcp.server.force.port=64342"`
+  (статья поддержки JetBrains).
+- devrig + MCP Steroid (github.com/JetBrains/mcp-steroid):
+  `devrig backend download rider` есть в каталоге; verified
+  frontendless-путь задокументирован только для IDEA Ultimate 2026.2.
+  Контракт Steroid другой (`steroid_execute_code` — Kotlin в JVM IDE),
+  наши скиллы под него переписывать.
+- Plain headless (`java.awt.headless`) не поддержан — дедлоки.
+
+## Ограничения
+
+- Rider запущен + solution открыт и проиндексирован + MCP включён.
+  Headless/CI — не верифицировано, ветки в скиллах держать опциональными.
+- Версия: полный набор с 2026.2+ (на 2026.1.1 проверено — усечённый
+  набор без роутера и `xdebug_*`).
+- Rider платный.
+- `[SerializeField]`-rename ломает сериализованные данные сцен/ассетов
+  (Unity хранит значения по имени поля) — правило «без
+  FormerlySerializedAs» из unity-baseline не отменяется.
+- Рефакторинг на большом солюшене 1–3 мин, возможны таймауты;
+  `reformat_file` перезаписывает файл — перед следующей правкой
+  файл перечитать.
+- `finding-tests` требует прогона тестов под coverage в Rider.
+- Несколько запущенных Rider = несколько MCP-портов — неоднозначность
+  маршрутизации.
+
+## Оценка токенов (рассуждение, не замер)
+
+Расход: схемы ~20 прямых инструментов ≈ 3–8k в контексте; router-only
+режим сжимает до одной схемы `execute_tool`. Скиллы грузятся по
+триггеру (~1–3k) + reference по требованию.
+
+Экономия: `find_usages` ~0.2–1k против grep+чтение 3–8 файлов ~3–15k;
+рефакторинг ~1–2k против правок десятка файлов ~10–30k + проверочная
+компиляция; главное — устранённые провальные циклы (пропущенный
+call-сайт = компиляция + разбор + повторная правка).
+
+Ожидание: на правках существующего C# — чистая экономия
+(порядок −10…−40% на сессию) + wall-clock без domain reload;
+на тривиальных задачах — небольшой перерасход. Нужен замер на
+паре одинаковых задач с/без.
+
+## План интеграции
+
+1. Плагин `ide-rider` с составом скиллов по таблице ниже; при порте
+   выкинуть `analyze_calls`, UE-инструменты, Claude-специфику
+   (ToolSearch), description — русский по конвенции репо.
+2. MCP-проводка: `http://127.0.0.1:64482/stream` — проектный или
+   пользовательский конфиг; preflight-вилка «есть `execute_tool`
+   в tools/list» для активации веток.
+3. `unity-debugging`: при живом Rider MCP — ветка на
+   `rider-debugging`; лог-фреймворк остаётся fallback.
+4. `unity-test-runner`: ветка «Rider жив» — discovery через
+   `rider-finding-tests`, запуск через `test_run_start/state`.
+5. `csharp-format.sh`: ветка «Rider MCP жив → `reformat_file` +
+   `lint_files`, иначе CSharpier».
+6. Шаблон `.editorconfig`: `max_line_length = 120` (выравнивание
+   CSharpier с margin из AGENTS.md).
+7. Синхронизация с апстримом — `/rider-check` + `/rider-update`
+   (см. ниже) + `SOURCE.md` в плагине.
+
+## Состав скиллов (зафиксировано: вариант B, 7 скиллов)
+
+Пользовательские — в плагине `ide-rider`, мейнтейнерские —
+в `.devin/skills/` (в дистрибуцию не идут).
+
+| # | Скилл | Происхождение | Назначение | Без Rider |
+|---|---|---|---|---|
+| 1 | `rider-refactoring` | порт `refactoring-code` | rename, safe-delete, extract interface/base/method, move namespace, change signature, reorganize namespaces — все ссылки одним вызовом | fallback на текстовые правки с пометкой пропущенного IDE-шага |
+| 2 | `rider-navigating` | порт `navigating-code` | `find_usages`, `find_implementations`, `search_symbol`, `get_symbol_info` — по индексу IDE, не grep | grep |
+| 3 | `rider-debugging` | порт `debugging-code` | `xdebug_*`: attach к Unity Editor, брейкпоинты/трейспоинты, стек, значения, evaluate, async-таски | `unity-debugging` с GameDebug-логами |
+| 4 | `rider-finding-tests` | порт `finding-tests` | `findTests` — поиск существующих тестов класса/метода по coverage IDE | ручной поиск по `Tests/` |
+| 5 | `unity-profiler` | свой (в rider-skills нет) | `unity_profiler_overview/frame/analyze` — живой профайлинг через IDE; пара к knowledge-скиллу `unity-performance` | нет данных |
+| 6 | `rider-check` | мейнтейнер | дрейф upstream rider-skills + дрейф toolset локального Rider → отчёт | — |
+| 7 | `rider-update` | мейнтейнер | точечный репорт по отчёту `rider-check`: дифф SKILL.md → адаптация, пересъёмка `toolset.json`, бамп SHA/версии | — |
+
+`rider-finding-tests` отдельно, а не влит в `unity-test-runner`:
+маппинг 1:1 upstream↔порт нужен `/rider-check` для чистого диффа;
+триггеры не пересекаются («найди тесты» vs «напиши/прогони»).
+
+Не скиллы: `post_edit_quality_check` + `lint_files` + `reformat_file` —
+ветка в `csharp-format.sh`; `build_solution_*` + `get_project_problems`
+— compile-гейт в verify/test-runner; `open_file_in_editor` — строка в
+правилах плагина; VCS/changelist — закрыто `commit`; dotTrace,
+UE-asset-, cmake-, `spec_*`/`air_*`-инструменты — не берём.
+
+## Синхронизация с апстримом: `/rider-check` + `/rider-update`
+
+Принято решение держать пару мейнтейнер-скиллов в `.devin/skills/`
+по образцу `mirror-check`/`mirror-update`. Отличие от mirror-пары:
+`/rider-update` не регенерирует целиком — портирование адаптированное
+(русские description, убранные UE-части и `analyze_calls`, наш
+frontmatter), поэтому обновляет точечно по отчёту `/rider-check`.
+
+### `/rider-check` — проверка дрейфа
+
+Источники дрейфа два, проверяет оба:
+
+1. **Апстрим JetBrains/rider-skills.** В `plugins/ide-rider/SOURCE.md`
+   фиксируются: URL репо, SHA коммита портирования, дата.
+   Проверка: `git ls-remote` → сравнение HEAD; выкачка upstream
+   `skills/*/metadata.json` → сравнение `version`/`sha256` с нашими
+   записями → список изменившихся скиллов.
+2. **Локальный Rider.** Снапшот контракта лежит в
+   `plugins/ide-rider/references/toolset.json`: список из 97
+   инструментов + `serverInfo.version` (initialize отдаёт
+   `2026.3.0.1`). Проверка: версия `Rider.app` из `Info.plist`; при
+   живом MCP — `tools/list` → diff против снапшота (новые/пропавшие/
+   переименованные инструменты).
+
+Выход — отчёт: какие скиллы изменились в апстриме, какие инструменты
+приехали/ушли в новом Rider, что требует репорта.
+
+### `/rider-update` — применение по отчёту
+
+Вход — вывод `/rider-check`. Действия:
+
+- По изменённым upstream-скиллам: дифф `SKILL.md`/`reference/` →
+  ручной репорт в нашу адаптацию (description на русском,
+  `mcp__rider__*` вместо `execute_tool`, минус UE/analyze_calls).
+- По изменённому toolset: переснять `tools/list` → обновить
+  `references/toolset.json` и `serverInfo.version` в `SOURCE.md`;
+  инструменты, ушедшие из сервера, вычеркнуть из скиллов.
+- Бамп SHA в `SOURCE.md`, версия плагина в `.devin-plugin/plugin.json`.
+
+### Периодичность
+
+- rider-skills: при заметных апдейтах харнесса или раз в 1–2 месяца
+  (репо молодой, темп ~33 коммита).
+- toolset: после каждого обновления Rider — `tools/list` + diff,
+  одна команда.
+
+### Отключаемость (зафиксированное решение)
+
+Три уровня: чекбокс каталога в DevinConfigWindow; `disabled`/`devin
+mcp disable rider` на уровне MCP (плюс `disabledTools` для точечного
+сокрытия); runtime-вилка «`execute_tool` есть?» в каждом скилле —
+graceful degradation к grep/Edit по дизайну rider-skills.
+
+### Открытые пункты интеграции
+
+- `catalog.json` `mcpServers` умеет только `command`+`args`; Rider
+  отдаёт `url` — расширить схему полем `url` и генерацию в
+  `Editor/DevinConfigIO.cs` (Devin поддерживает `url`+`transport`)
+  либо проверить stdio-режим `intellij.mcpserver.stdio.jar`.
+- Порт в URL: рекомендация зафиксировать порт в Settings и
+  положить его в project-scope `mcp_config.json`.
+- Permissions: `mcp__rider__*` в allow-секцию каталога, иначе каждый
+  вызов — approval-промпт.
+- Коллизии триггеров: `unity-debugging`↔`rider-debugging` — ветка
+  «если Rider MCP жив» внутри unity-debugging;
+  `unity-test-runner`↔`rider-finding-tests` — разные триггеры
+  («напиши/прогони» vs «найди существующие»), держать раздельно.
+- Формат `allowed-tools` под `mcp__rider__*` — проверить на
+  реальном скилле.
+
+## Факты для воспроизведения
+
+- Сессия MCP: POST `initialize` → заголовок `mcp-session-id`,
+  затем `notifications/initialized`, далее `tools/list`, `tools/call`.
+- Без `rootFolder` вызов возвращает isError + список открытых
+  проектов — контракт повторяет rider-skills.
+- Версия-потолок для старого набора: 2026.1.1 (нет роутера/xdebug);
+  полный набор подтверждён с 2026.3.0.1; нижняя граница по докам —
+  2026.2 (router mode), 2026.1.3 (xdebug для IntelliJ).
