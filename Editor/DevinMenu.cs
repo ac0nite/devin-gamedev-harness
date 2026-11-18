@@ -99,7 +99,7 @@ namespace DevinHarness.EditorTools
                     ? ".devin/config.json (requiredPlugins, permissions)"
                     : ".devin/config.json (requiredPlugins)");
             }
-            if (File.Exists(DevinConfigIO.McpLocalPath)) items.Add(".devin/mcp_config.local.json (unity)");
+            if (File.Exists(DevinConfigIO.McpLocalPath)) items.Add(".devin/mcp_config.local.json");
             var agents = Path.Combine(DevinConfigIO.ProjectRoot, "AGENTS.md");
             if (File.Exists(agents) && File.ReadAllText(agents).Contains(DevinConfigIO.AgentsBlockBegin))
             {
@@ -119,7 +119,15 @@ namespace DevinHarness.EditorTools
             }
             DevinConfigIO.CleanManagedPermissions(managed);
             DevinConfigIO.CleanConfig();
-            DevinConfigIO.RemoveUnityMcpServer();
+            var catalog = DevinConfigWindow.LoadCatalog();
+            if (catalog != null && catalog.McpServers.Count > 0)
+            {
+                foreach (var m in catalog.McpServers) DevinConfigIO.RemoveMcpServer(m.Id);
+            }
+            else
+            {
+                DevinConfigIO.RemoveMcpServer(DevinConfigIO.ManagedMcpServerId);
+            }
             DevinConfigIO.RemoveAgentsBlock();
             DevinConfigIO.RemoveMaterializedArtifacts(artifacts);
             DevinConfigIO.CleanPluginHooks(pluginDirs);

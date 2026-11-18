@@ -253,44 +253,56 @@ namespace DevinHarness.EditorTools
             }
         }
 
-        public static void WriteUnityMcpServer(string unityProjectPath, string command = "unity")
+        public static void WriteUnityMcpServer(
+            string unityProjectPath, string command = "unity",
+            IList<string> args = null, string envKey = null)
         {
-            Directory.CreateDirectory(DevinDir);
-            JsonValue root;
-            if (File.Exists(McpLocalPath))
-            {
-                root = JsonParser.Parse(File.ReadAllText(McpLocalPath));
-            }
-            else
-            {
-                root = JsonValue.NewObject();
-            }
-            var servers = root["mcpServers"];
-            if (servers == null || servers.Type != JsonValue.Kind.Object)
-            {
-                servers = JsonValue.NewObject();
-                root.Set("mcpServers", servers);
-            }
             var server = JsonValue.NewObject();
             server.Set("command", JsonValue.FromString(command));
-            var args = JsonValue.NewArray();
-            args.ArrayItems.Add(JsonValue.FromString("mcp"));
-            server.Set("args", args);
+            var arr = JsonValue.NewArray();
+            foreach (var a in (args != null && args.Count > 0) ? args : new List<string> { "mcp" })
+            {
+                arr.ArrayItems.Add(JsonValue.FromString(a));
+            }
+            server.Set("args", arr);
             var env = JsonValue.NewObject();
-            env.Set("UNITY_PROJECT_PATH", JsonValue.FromString(unityProjectPath));
+            env.Set(envKey ?? "UNITY_PROJECT_PATH", JsonValue.FromString(unityProjectPath));
             server.Set("env", env);
-            servers.Set(ManagedMcpServerId, server);
-            WriteFile(McpLocalPath, root);
+            WriteMcpServerEntry(ManagedMcpServerId, server);
         }
 
-        public static void RemoveUnityMcpServer()
+        /// <summary>
+        /// Write a remote (HTTP) catalog MCP server into mcp_config.local.json.
+        /// An existing entry with its own url is preserved: url is machine-local
+        /// (Rider MCP port is per-machine), so Apply never clobbers a local
+        /// override. Remove the entry (or toggle the server off/on) to reset it
+        /// back to the catalog default.
+        /// </summary>
+        public static void WriteUrlMcpServer(string id, string url, string transport = null)
+        {
+            JsonValue root;
+            JsonValue servers;
+            ReadMcpConfig(out root, out servers);
+            var existing = servers != null ? servers[id] : null;
+            if (existing != null && existing.Type == JsonValue.Kind.Object &&
+                existing["url"] != null && existing["url"].Type == JsonValue.Kind.String)
+            {
+                return;
+            }
+            var server = JsonValue.NewObject();
+            server.Set("url", JsonValue.FromString(url));
+            server.Set("transport", JsonValue.FromString(transport ?? "http"));
+            WriteMcpServerEntry(id, server);
+        }
+
+        public static void RemoveMcpServer(string id)
         {
             if (!File.Exists(McpLocalPath)) return;
             var root = JsonParser.Parse(File.ReadAllText(McpLocalPath));
             var servers = root["mcpServers"];
             if (servers != null && servers.Type == JsonValue.Kind.Object)
             {
-                servers.Remove(ManagedMcpServerId);
+                servers.Remove(id);
                 if (servers.ObjectItems.Count == 0)
                 {
                     root.Remove("mcpServers");
@@ -303,6 +315,29 @@ namespace DevinHarness.EditorTools
             else
             {
                 WriteFile(McpLocalPath, root);
+            }
+        }
+
+        private static void WriteMcpServerEntry(string id, JsonValue server)
+        {
+            JsonValue root;
+            JsonValue servers;
+            ReadMcpConfig(out root, out servers);
+            servers.Set(id, server);
+            WriteFile(McpLocalPath, root);
+        }
+
+        private static void ReadMcpConfig(out JsonValue root, out JsonValue servers)
+        {
+            Directory.CreateDirectory(DevinDir);
+            root = File.Exists(McpLocalPath)
+                ? JsonParser.Parse(File.ReadAllText(McpLocalPath))
+                : JsonValue.NewObject();
+            servers = root["mcpServers"];
+            if (servers == null || servers.Type != JsonValue.Kind.Object)
+            {
+                servers = JsonValue.NewObject();
+                root.Set("mcpServers", servers);
             }
         }
 

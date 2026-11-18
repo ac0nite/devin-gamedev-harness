@@ -42,7 +42,12 @@ namespace DevinHarness.EditorTools
             public string Description;
             public string Command;
             public readonly List<string> Args = new List<string>();
+            /// <summary>Имя env-переменной, в которую пишется путь к Unity-проекту (stdio-серверы).</summary>
             public string EnvKey;
+            /// <summary>URL эндпоинта (HTTP-серверы); при заданном url command/args игнорируются.</summary>
+            public string Url;
+            /// <summary>"http" (Streamable HTTP) или "sse"; дефолт — "http".</summary>
+            public string Transport;
         }
 
         /// <summary>Permission-rule lists of one toggleable catalog entry (allow/ask/deny).</summary>
@@ -170,7 +175,9 @@ namespace DevinHarness.EditorTools
                         Label = Str(m, "label") ?? Str(m, "id"),
                         Description = Str(m, "description"),
                         Command = Str(m, "command"),
-                        EnvKey = Str(m, "envKey")
+                        EnvKey = Str(m, "envKey"),
+                        Url = Str(m, "url"),
+                        Transport = Str(m, "transport")
                     };
                     var args = m["args"];
                     if (args != null && args.Type == JsonValue.Kind.Array)
@@ -307,11 +314,11 @@ namespace DevinHarness.EditorTools
             {
                 _checked[p.PluginPath] = active.Contains(p.PluginPath);
             }
-            var unityDir = DevinConfigIO.FindUnityProjectDir();
+            var mcpLocalExists = File.Exists(DevinConfigIO.McpLocalPath);
+            var mcpLocal = mcpLocalExists ? File.ReadAllText(DevinConfigIO.McpLocalPath) : null;
             foreach (var m in _catalog.McpServers)
             {
-                _mcpChecked[m.Id] = unityDir != null && File.Exists(DevinConfigIO.McpLocalPath) &&
-                    File.ReadAllText(DevinConfigIO.McpLocalPath).Contains("\"" + m.Id + "\"");
+                _mcpChecked[m.Id] = mcpLocal != null && mcpLocal.Contains("\"" + m.Id + "\"");
             }
             _choiceSelected.Clear();
             foreach (var g in _catalog.ExclusiveGroups)
@@ -497,7 +504,7 @@ namespace DevinHarness.EditorTools
                 var now = EditorGUILayout.ToggleLeft(m.Label, value, GUILayout.Width(200));
                 _mcpChecked[m.Id] = now;
                 EditorGUILayout.LabelField((m.Description ?? string.Empty) +
-                    (unityDir == null ? "  (Unity-проект не найден)" : string.Empty),
+                    (unityDir == null && m.EnvKey != null ? "  (Unity-проект не найден)" : string.Empty),
                     EditorStyles.miniLabel);
                 EditorGUILayout.EndHorizontal();
             }
@@ -635,13 +642,17 @@ namespace DevinHarness.EditorTools
             {
                 bool on;
                 _mcpChecked.TryGetValue(m.Id, out on);
-                if (on && unityDir != null)
+                if (!on)
                 {
-                    DevinConfigIO.WriteUnityMcpServer(unityDir, m.Command);
+                    DevinConfigIO.RemoveMcpServer(m.Id);
                 }
-                else if (!on)
+                else if (!string.IsNullOrEmpty(m.Url))
                 {
-                    DevinConfigIO.RemoveUnityMcpServer();
+                    DevinConfigIO.WriteUrlMcpServer(m.Id, m.Url, m.Transport);
+                }
+                else if (unityDir != null)
+                {
+                    DevinConfigIO.WriteUnityMcpServer(unityDir, m.Command, m.Args, m.EnvKey);
                 }
             }
 

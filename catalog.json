@@ -316,6 +316,13 @@
         "mcp"
       ],
       "envKey": "UNITY_PROJECT_PATH"
+    },
+    {
+      "id": "rider",
+      "label": "Rider (JetBrains MCP)",
+      "description": "Rider MCP по HTTP; порт должен совпадать с Rider Settings → AI → MCP Server (при другом порте правьте url в .devin/mcp_config.local.json — Apply его не затирает)",
+      "url": "http://127.0.0.1:64482/stream",
+      "transport": "http"
     }
   ]
 }

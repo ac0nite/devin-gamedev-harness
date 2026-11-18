@@ -91,16 +91,16 @@ namespace DevinHarness.EditorTools.Tests
         }
 
         [Test]
-        public void RemoveUnityMcpServer_Deletes_File_When_Only_Server()
+        public void RemoveMcpServer_Deletes_File_When_Only_Server()
         {
             DevinConfigIO.WriteUnityMcpServer(_root);
             Assert.True(File.Exists(DevinConfigIO.McpLocalPath));
-            DevinConfigIO.RemoveUnityMcpServer();
+            DevinConfigIO.RemoveMcpServer("unity");
             Assert.False(File.Exists(DevinConfigIO.McpLocalPath));
         }
 
         [Test]
-        public void RemoveUnityMcpServer_Keeps_Foreign_Servers()
+        public void RemoveMcpServer_Keeps_Foreign_Servers()
         {
             var root = JsonValue.NewObject();
             var servers = JsonValue.NewObject();
@@ -111,11 +111,57 @@ namespace DevinHarness.EditorTools.Tests
             DevinConfigIO.WriteFile(DevinConfigIO.McpLocalPath, root);
             DevinConfigIO.WriteUnityMcpServer(_root);
 
-            DevinConfigIO.RemoveUnityMcpServer();
+            DevinConfigIO.RemoveMcpServer("unity");
 
             var result = JsonParser.Parse(File.ReadAllText(DevinConfigIO.McpLocalPath));
             Assert.NotNull(result["mcpServers"]["other-server"]);
             Assert.Null(result["mcpServers"]["unity"]);
+        }
+
+        [Test]
+        public void WriteUrlMcpServer_Writes_Url_And_Transport()
+        {
+            DevinConfigIO.WriteUrlMcpServer("rider", "http://127.0.0.1:64482/stream", "http");
+
+            var result = JsonParser.Parse(File.ReadAllText(DevinConfigIO.McpLocalPath));
+            var server = result["mcpServers"]["rider"];
+            Assert.AreEqual("http://127.0.0.1:64482/stream", server["url"].StringValue);
+            Assert.AreEqual("http", server["transport"].StringValue);
+        }
+
+        [Test]
+        public void WriteUrlMcpServer_Preserves_User_Overridden_Url()
+        {
+            DevinConfigIO.WriteUrlMcpServer("rider", "http://127.0.0.1:64482/stream", "http");
+            DevinConfigIO.WriteUrlMcpServer("rider", "http://127.0.0.1:63342/stream", "http");
+
+            var result = JsonParser.Parse(File.ReadAllText(DevinConfigIO.McpLocalPath));
+            var server = result["mcpServers"]["rider"];
+            Assert.AreEqual("http://127.0.0.1:64482/stream", server["url"].StringValue);
+        }
+
+        [Test]
+        public void WriteUrlMcpServer_Rewrites_After_Remove()
+        {
+            DevinConfigIO.WriteUrlMcpServer("rider", "http://127.0.0.1:64482/stream", "http");
+            DevinConfigIO.RemoveMcpServer("rider");
+            DevinConfigIO.WriteUrlMcpServer("rider", "http://127.0.0.1:63342/stream", "sse");
+
+            var result = JsonParser.Parse(File.ReadAllText(DevinConfigIO.McpLocalPath));
+            var server = result["mcpServers"]["rider"];
+            Assert.AreEqual("http://127.0.0.1:63342/stream", server["url"].StringValue);
+            Assert.AreEqual("sse", server["transport"].StringValue);
+        }
+
+        [Test]
+        public void WriteMcpServers_Keep_Each_Other()
+        {
+            DevinConfigIO.WriteUnityMcpServer(_root);
+            DevinConfigIO.WriteUrlMcpServer("rider", "http://127.0.0.1:64482/stream", "http");
+
+            var result = JsonParser.Parse(File.ReadAllText(DevinConfigIO.McpLocalPath));
+            Assert.NotNull(result["mcpServers"]["unity"]);
+            Assert.NotNull(result["mcpServers"]["rider"]);
         }
 
         [Test]
