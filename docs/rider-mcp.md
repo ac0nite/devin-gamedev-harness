@@ -235,10 +235,11 @@ graceful degradation к grep/Edit по дизайну rider-skills.
   `transport: http`; генератор `WriteUrlMcpServer` существующий url
   в `mcp_config.local.json` не затирает — порт машинно-локальный,
   правится руками или сбросом записи.
-- Порт в URL: рекомендация зафиксировать порт в Settings — остаётся
-  инструкцией в description записи каталога. Проверено: запись
-  подхватывается `devin mcp list` (enabled, transport http), живой
-  `tools/list` — 97 инструментов.
+- ~~Порт в URL~~ — автоматизировано (коммит f6ca58c): Apply пробует
+  записанный url → `mcpServerPort` из `mcpServer.xml` → дефолт 64482,
+  пишет первый живой endpoint; тот же путь у скилла `rider-connect`.
+  Проверено: запись подхватывается `devin mcp list` (enabled,
+  transport http), живой `tools/list` — 97 инструментов.
 - ~~Permissions: `mcp__rider__*` в allow-секцию каталога~~ — запись
   `rider-mcp` в `permissions` (allow + denyWhenOff) сделана.
 - ~~Коллизии триггеров~~ — ветки «если Rider MCP жив» добавлены:
