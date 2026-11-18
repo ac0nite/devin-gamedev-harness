@@ -219,9 +219,13 @@ Nuances:
 
 - Requires `devin` CLI (PATH or the Devin.app bundle path) and a logged-in
   account — the child run bills like a normal session.
-- The child runs with `--permission-mode accept-edits`: file writes are
-  auto-approved so the run never stalls on prompts, and the benchmark
-  prompt forbids terminal/exec use.
+- The child runs with `--permission-mode smart`: workspace edits
+  auto-approve and MCP tool calls can run unattended — `accept-edits`
+  would block MCP prompts and neuter the A/B comparison. `smart` still
+  blocks high-risk commands (`rm`, `sudo`, mutating `git`, installs). If
+  `smart` is unavailable on the account, the run falls back to
+  `accept-edits` and the report flags the distortion. The benchmark
+  prompt additionally forbids terminal/exec use.
 - Token/model metrics come from the `--export` ATIF transcript, whose
   field names are not a documented contract — the skill inspects the real
   schema and reports `n/a` rather than inventing numbers. Wall time and

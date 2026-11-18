@@ -12,9 +12,7 @@ triggers:
 allowed-tools:
   - exec
   - read
-  - write
   - grep
-  - glob
 ---
 
 # /harness-test — замер ресурсов дочерней сессии
@@ -61,6 +59,8 @@ namespace и навигация). Включённый MCP добавляет о
   `devin auth login`.
 - Сними список сессий ДО прогона: `devin list --format json` → множество
   id (по нему найдёшь дочернюю сессию после прогона).
+- Сними `git status --porcelain` ДО прогона — понадобится на шаге 5,
+  чтобы отличить файлы дочерней сессии от чужих изменений.
 - Зафиксируй состояние тестируемого плагина/MCP (см. выше).
 
 ## 2. Scratch
@@ -78,13 +78,26 @@ mkdir -p "$SCRATCH"
 
 ```bash
 START=$(date +%s)
-"$DEVIN" -p --permission-mode accept-edits \
+"$DEVIN" -p --permission-mode smart \
   --export "$SCRATCH/transcript.json" \
   -- "$BENCH_PROMPT"
 EXIT=$?
 END=$(date +%s)
 WALL=$((END - START))
 ```
+
+`--permission-mode smart` — единственный режим, где прогон не встаёт
+на промптах и при этом способен вызывать MCP-инструменты тестируемого
+плагина: `accept-edits` одобряет только запись файлов, MCP-вызовы в нём
+требуют подтверждения, которое в `-p` режиме получить нельзя. `smart`
+блокирует высокорисковые команды (`rm`, `sudo`, мутирующий `git`,
+установки пакетов) независимо от судьи-модели. `dangerous`/`bypass`
+не используй — он одобряет всё подряд.
+
+Фолбэк: если `smart` недоступен в аккаунте (режим скрыт/ошибка
+запуска), повтори с `accept-edits` и явно отметь в отчёте:
+`permission mode: accept-edits — MCP-инструменты могли быть
+заблокированы, A/B-дельта искажена`.
 
 `$BENCH_PROMPT` — дословно этот текст (не менять между прогонами):
 
@@ -101,9 +114,10 @@ WALL=$((END - START))
    `HarnessBenchUsage` (тот же namespace) с методом `string Demo()`,
    вызывающим все четыре метода `HarnessBench` и склеивающим результаты
    через "|".
-3. Создай файл `.harness-test-scratch/HarnessBenchTests.cs`: NUnit-тесты
-   (`[TestFixture]` класс `HarnessBenchTests`, namespace `HarnessTest.Tests`)
-   со `[Test]`-методами, проверяющими:
+3. Создай файл `.harness-test-scratch/HarnessBenchTests.cs`: NUnit-тесты.
+   Директивы: `using NUnit.Framework;`, `using System.Text.RegularExpressions;`.
+   Класс `HarnessBenchTests` с `[TestFixture]` (namespace `HarnessTest.Tests`)
+   и `[Test]`-методами на `Assert.AreEqual`/`Assert.IsTrue`, проверяющими:
    - `IsPrime`: -1 → false, 0 → false, 1 → false, 2 → true, 7 → true,
      9 → false, 97 → true;
    - `SumPrimesUpTo(10)` → 17;
@@ -112,6 +126,10 @@ WALL=$((END - START))
 4. Переименуй метод `SumPrimesUpTo` в `TotalPrimesBelow` во всех трёх файлах.
 5. Перенеси класс `HarnessBench` в namespace `HarnessTest.Core` и обнови все
    ссылки и using-директивы в `HarnessBenchUsage` и `HarnessBenchTests`.
+
+Если в этой сессии доступны инструменты IDE (например Rider MCP —
+rename_refactoring, move_type_to_namespace), используй их для шагов 4–5;
+иначе — read/write/edit/grep.
 6. Перечитай все три файла: строки `SumPrimesUpTo` не должно остаться;
    `HarnessBench` объявлен в `HarnessTest.Core`; все ссылки и тесты
    используют новые имена.
@@ -123,13 +141,11 @@ WALL=$((END - START))
 Задача версии `harness-bench v2`: генерация + NUnit-тесты + два
 рефакторинга (rename метода, move класса в новый namespace с правкой
 usings). Тесты только пишутся — не запускаются: exec в дочерней сессии
-запрещён. Ожидаемые значения выбраны выводимыми рассуждением (простые
-≤ 10 = 17, сумма цифр), у `Sha8` проверяется формат — литерал хеша модель
-бы сфабриковала.
-
-`--permission-mode accept-edits` автоматически одобряет запись файлов —
-прогон не встаёт на промптах. Не используй `dangerous`: задача и так
-ограничена scratch-каталогом.
+запрещён промптом. Ожидаемые значения выбраны выводимыми рассуждением
+(простые ≤ 10 = 17, сумма цифр), у `Sha8` проверяется формат — литерал
+хеша модель бы сфабриковала. Файлы используют `NUnit.Framework`
+для стиля, но не компилируются — цель прогона измерить генерацию
+и рефакторинг, а не сборку.
 
 ## 4. Метрики
 
@@ -143,27 +159,48 @@ usings). Тесты только пишутся — не запускаются:
 ```bash
 python3 - "$SCRATCH/transcript.json" <<'PY'
 import json, re, sys
-d = json.load(open(sys.argv[1]))
-found = {}
-def walk(o, path=''):
+try:
+    d = json.load(open(sys.argv[1]))
+except Exception as e:
+    print(f'transcript unreadable: {e}')
+    sys.exit(0)
+model, usage, durations, steps = None, {}, [], 0
+def walk(o):
+    global model, steps
     if isinstance(o, dict):
         for k, v in o.items():
-            p = f'{path}.{k}' if path else k
-            if re.search(r'token|usage|model|duration|elapsed|cost|credit|acu|latency|turn', k, re.I):
-                found[p] = v
-            walk(v, p)
+            kl = k.lower()
+            if kl == 'model' and isinstance(v, str):
+                model = model or v
+            if 'input_tokens' in kl and isinstance(v, (int, float)):
+                usage['input'] = usage.get('input', 0) + int(v)
+            if 'output_tokens' in kl and isinstance(v, (int, float)):
+                usage['output'] = usage.get('output', 0) + int(v)
+            if 'total_tokens' in kl and isinstance(v, (int, float)):
+                usage['total'] = usage.get('total', 0) + int(v)
+            if re.search(r'duration|elapsed|latency', kl) and isinstance(v, (int, float)):
+                durations.append(v)
+            if kl in ('turn', 'step') and isinstance(v, int):
+                steps += v
+            walk(v)
     elif isinstance(o, list):
-        for i, v in enumerate(o):
-            walk(v, f'{path}[{i}]')
+        for v in o:
+            walk(v)
 walk(d)
-for k, v in found.items():
-    print(f'{k} = {v}')
+print(f"model={model or 'n/a'} input={usage.get('input','n/a')} "
+      f"output={usage.get('output','n/a')} total={usage.get('total','n/a')} "
+      f"durations={durations} steps={steps}")
 PY
 ```
 
-- Если полей в transcript нет — честно `n/a` в отчёте; ничего не выдумывай.
-- Найди id дочерней сессии: `devin list --format json` ПОСЛЕ прогона,
-  diff против списка из шага 1 → новый id.
+- Если полей в transcript нет или файл не читается — честно `n/a` в
+  отчёте; ничего не выдумывай. Число шагов после первого прогона лучше
+  брать из реального массива в transcript (`len(turns|steps|conversation)`),
+  эвристика выше — только как fallback.
+- Найди id дочерней сессии: `devin list --format json` ПОСЛЕ прогона →
+  кандидаты с `id` вне списка из шага 1 и не равным текущей сессии;
+  из них — самый свежий по `last_activity_at`. Кандидатов ноль или
+  несколько → не удаляй ничего, отметь в отчёте `session id: ambiguous`.
 
 ## Отчёт
 
@@ -175,6 +212,7 @@ PY
 | Метрика | Значение |
 |---|---|
 | Задача | harness-bench v2 (фиксированная) |
+| Permission mode | smart (или accept-edits fallback) |
 | Тестируемый плагин | <id>: enabled / disabled (источник: `devin mcp list` / config.json) |
 | Модель | <из transcript или n/a> |
 | Токены | in N / out N / total N (или n/a) |
@@ -189,10 +227,24 @@ PY
 
 ## 5. Очистка (обязательна, даже при FAIL)
 
-1. `devin rm --force <child-session-id>` — удалить запись дочерней сессии.
-2. `rm -rf "$SCRATCH"` — transcript и созданные .cs-файлы.
-3. `git status --porcelain` — если дочерняя сессия оставила файлы вне
-   scratch, перечисли их в отчёте и удали (это тестовые артефакты).
-   Чужие изменения не трогай.
+1. `devin rm --force <child-session-id>` — удалить запись дочерней
+   сессии. Только если id определён однозначно (см. шаг 4).
+2. Удали scratch с проверкой пути:
+
+```bash
+if [[ "$SCRATCH" != */.harness-test-scratch ]]; then
+    echo "refusing unsafe scratch path: $SCRATCH" >&2
+else
+    rm -rf "$SCRATCH"
+fi
+```
+
+3. `git status --porcelain` → diff против снимка из шага 1:
+   - новые **untracked** файлы вне scratch — перечисли в отчёте и удали
+     (это тестовые артефакты дочерней сессии);
+   - **modified/deleted tracked** — перечисли в отчёте, но НЕ
+     восстанавливай без подтверждения пользователя (возможны чужие
+     правки);
+   - записи, бывшие в снимке ДО прогона, — чужие, не трогай.
 
 После очистки в рабочем дереве не должно остаться ничего от прогона.
