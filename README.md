@@ -196,6 +196,43 @@ repository only — consuming projects don't get it.
 - Slash command: `/harness-check [validate|meta|freshness|claims|all]`
   prefers MCP, falls back to the CLI.
 
+## harness-test (session benchmark)
+
+`plugins/harness-test` ships `/harness-test [label]` to consuming
+projects. One run = one child `devin -p` session inside the project that
+executes a fixed task (`harness-bench v1`): create two C# files under
+`.harness-test-scratch/` — a utility class and its consumer — then rename
+one method across both and re-verify. The task is plugin-neutral and
+identical on every run; the plugin under test does not matter to it.
+
+A/B usage: run twice with the plugin/MCP toggled in between —
+`devin mcp disable rider` / `devin mcp enable rider` or the Devin →
+menu — e.g. `/harness-test rider-off` then `/harness-test rider-on`, and
+compare the report lines. Each report is a table: serving model, token
+usage, wall time, step/tool-call count, exit code.
+
+Nuances:
+
+- Requires `devin` CLI (PATH or the Devin.app bundle path) and a logged-in
+  account — the child run bills like a normal session.
+- The child runs with `--permission-mode accept-edits`: file writes are
+  auto-approved so the run never stalls on prompts, and the benchmark
+  prompt forbids terminal/exec use.
+- Token/model metrics come from the `--export` ATIF transcript, whose
+  field names are not a documented contract — the skill inspects the real
+  schema and reports `n/a` rather than inventing numbers. Wall time and
+  exit code are always measured.
+- Cleanup is mandatory even on failure: the scratch directory is deleted,
+  the child session record removed via `devin rm --force`, and
+  `git status` is checked for stray files.
+
+What the result means: the test *measures* the delta, it does not promise
+one. A plugin helps only where the task exercises what it provides — for
+Rider that is the rename/navigation steps. On a task this small, enabling
+an MCP also adds tool definitions to the context, so an honest result can
+be a gain, parity, or slight overhead; that delta is exactly what the
+A/B pair is for.
+
 ## Validation
 
 - `python3 scripts/audit.py validate` — manifests, catalog↔filesystem,
