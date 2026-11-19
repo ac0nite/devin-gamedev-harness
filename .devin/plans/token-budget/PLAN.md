@@ -26,6 +26,10 @@
 2. Реализация маленькими шагами; после каждого — узкая проверка.
 3. Done-гейт:
    - `python3 scripts/audit.py validate` — 0 errors;
+   - задача переносит/сокращает правила (T03, T04, T05, T07) — сверка R1:
+     `python3 scripts/audit.py claims > Logs/claims-<Txx>.txt`, сравнение с
+     `Logs/claims-base.txt`, каждое пропавшее правило найдено в целевом
+     скилле; список в RESULTS.md «Сверка правил»;
    - AC задачи проверены фактическим запуском, вывод в `Logs/`;
    - замеры (если есть в задаче) — в RESULTS.md;
    - запись в `.devin/workflow-log.md`: дата, задача, команды, ловушки, итог;
@@ -67,8 +71,13 @@
     с пометкой `~` по правилу из SPEC.md.
   - `scripts/harness_check_mcp.py`: инструмент `budget`.
   - `.devin/skills/harness-check/SKILL.md`: строка `budget` в таблицу.
-- AC: AC-1. `unity-baseline/AGENTS.md` = 10 021 байт, сумма `description`
-  по всем = 25 705 символов, max = 869 (`unity-dod-architecture`).
+  - Нормализация `description`: значение поля (включая `>`/`|`-блоки),
+    пробельные последовательности → один пробел, trim. Именно так сняты
+    исходные цифры.
+- AC: AC-1 — прогон `budget` в `git worktree` на `8e1bff5` (скрипт
+  скопировать во временный worktree, worktree удалить после).
+  `unity-baseline/AGENTS.md` = 10 021 байт, 93 описания, Σ 25 705
+  символов, max = 869 (`unity-dod-architecture`), > 500 — 11.
 - Не делать: проверки-ошибки в `validate` (это T05).
 
 ### T02. Исходный замер
@@ -83,12 +92,21 @@
   process-verify, harness-guide, lib-input-system. Ветка `feature/token-budget`
   не запушена — через git её содержимое проект не увидит.
 - Подключение к ветке (механизм уже есть в `Editor/DevinConfigIO.cs`,
-  `ResolvePluginPin` → `PluginPin.Local`): убрать git-зависимость harness
-  из `manifest.json`, положить symlink
-  `UnityProject/Packages/com.ac0nite.devin-harness` →
-  `/Users/andrey.sachuk/!/devin-gamedev-harness-project`, нажать Apply в меню
-  `Devin →` — `requiredPlugins` станут `source: local` на рабочую копию ветки.
-  Возврат после T10 — обратная замена.
+  `ResolvePluginPin` → `PluginPin.Local`), по шагам:
+  1. Закрыть Unity Editor проекта.
+  2. Удалить строку `com.ac0nite.devin-harness` из
+     `UnityProject/Packages/manifest.json` и запись из `packages-lock.json`.
+  3. Создать symlink `UnityProject/Packages/com.ac0nite.devin-harness` →
+     `/Users/andrey.sachuk/!/devin-gamedev-harness-project`.
+  4. Открыть проект (`unity open UnityProject`), дождаться `unity status`
+     `ready`; в Package Manager пакет должен быть `Embedded`/`Local`, а не
+     `Git`. Если подтянулась старая копия из `Library/PackageCache` —
+     сообщить пользователю; `Library/` не чистить без его согласия.
+  5. Apply в меню `Devin →`; проверить, что в `.devin/config.json` все
+     `requiredPlugins` — `source: local` с путями в рабочую копию ветки.
+  6. Изменения `manifest.json`/`packages-lock.json`/`.devin/config.json`
+     ZooWorld на время работ не коммитить; после T10 — `git restore` этих
+     файлов и удаление symlink.
 - Предусловие выполнено 2026-11-19: незакоммиченные изменения ZooWorld
   закоммичены по решению пользователя (`210957f`), дерево чистое.
   Переключение на ветку (symlink + Apply) — первый шаг T02.
@@ -164,9 +182,11 @@
 
 - `plugins/process-verify/agents/reviewer.md`, `plan-reviewer.md`:
   `model: swe` во frontmatter (поддержка `model:` в custom subagent —
-  `docs/subagents.mdx` Devin CLI, строки 71, 233).
+  документация Devin CLI `subagents.mdx`, разделы «Influencing the Model»
+  и «Custom Subagents → Frontmatter Fields»).
 - Проверить: `swe` разрешён в организации (иначе Devin молча берёт
-  дефолт команды — см. `subagents.mdx`, строка 83). Запустить
+  дефолт команды — `subagents.mdx`, «Influencing the Model» /
+  «Enterprise Controls»). Запустить
   `/process-verify:review-gate` на маленьком диффе, модель видна в
   `/session-stats` или транскрипте.
 - Раздел «Экономия токенов» в `plugins/harness-guide` (скилл — выяснить
@@ -185,8 +205,8 @@
     проекта;
   - добавить в схему `catalog.json` `mcpServers[].disabledTools: string[]`,
     проверку в `audit.py validate` (массив строк) и проброс поля в конфиг
-    сервера (`disabledTools` — `docs/extensibility/mcp/configuration.mdx`,
-    строка 135);
+    сервера (`disabledTools` — `extensibility/mcp/configuration.mdx`,
+    раздел «Server Configuration Options»);
   - кандидаты на скрытие — инструменты, на которые не ссылается ни один
     скилл/правило harness (grep по `mcp__rider__<name>`, `mcp__unity__<name>`);
     список Rider — из `toolset.json` в `plugins/ide-rider`, Unity — из
@@ -201,7 +221,10 @@
     не из `catalog.json`).
   Сделать: сократить `rules/*.md` (дубли с `AGENTS.md` и скиллами), правку
   внести и в `.devin/skills/mirror-update/SKILL.md`, иначе `/mirror-update`
-  её откатит; в `mirror-docs` — рекомендация `disabledTools` для DeepWiki.
+  её откатит. DeepWiki harness не настраивает (сервер в пользовательском
+  конфиге, не в `catalog.json`): в `mirror-docs/SKILL.md` — абзац с готовым
+  фрагментом `disabledTools` для `~/.config/devin/config.json`, применяет
+  пользователь сам; автоматически пользовательский конфиг не правится.
 - Списки скрываемых инструментов согласовать с пользователем до коммита.
 - Замер: `/harness-test` ×3 `P-rider`. Для Mirror — `budget` до/после;
   динамический замер нужен проект с Mirror (ZooWorld его не использует) —
@@ -212,6 +235,10 @@
 
 Решение пользователя 2026-11-19: максимально автоматизировать установку
 и подключение rtk.
+
+Первый шаг T08: перепроверить пин — взять последний стабильный тег
+`rtk-ai/rtk` не моложе 7 дней на дату T08 (сейчас `v1.2.0`), обновить
+версию во всех местах ниже.
 
 Факты (проверено 2026-11-19 по `rtk-ai/rtk`):
 - Devin нет среди 18 агентов `rtk init` — хук пишем сами.
@@ -235,9 +262,12 @@
    rtk-oss v1.2.0 в ~/.local/bin, с проверкой SHA-256?».
 3. Установка без участия пользователя, лог — в `Logs/` проекта:
    - macOS/Linux: вендоренный `install.sh` из тега `v1.2.0` (копия в
-     плагине, `SOURCE.md` + лицензия) с `RTK_VERSION=v1.2.0
-     RTK_EDITION=oss`; скрипт из сети не скачивается, скачиваются только
-     ассет и `checksums.txt` релиза;
+     плагине) с `RTK_VERSION=v1.2.0 RTK_EDITION=oss`; скрипт из сети не
+     скачивается, скачиваются только ассет и `checksums.txt` релиза.
+     `SOURCE.md` (по образцу `plugins/process-story/skills/design-docs/SOURCE.md`):
+     URL, тег, SHA-256 исходного файла апстрима и список локальных правок —
+     чтобы мейнтейнер мог сверить копию с апстримом; лицензия Apache-2.0
+     рядом;
    - Windows: C# скачивает `rtk-oss-x86_64-pc-windows-msvc.zip` и
      `checksums.txt`, сверяет SHA-256, распаковывает в
      `%LOCALAPPDATA%/devin-harness/bin`. Хук на Windows (Git Bash + jq) —
@@ -245,11 +275,14 @@
 4. Проверка: `rtk --version` = 1.2.0; `rtk gain` работает (на crates.io
    есть другой проект `rtk`); `rtk rewrite "git status"` → код 0.
    Телеметрию не включать.
-5. Плагин попадает в `requiredPlugins` как остальные. Меню показывает
-   строку статуса: путь, версия, «доступно обновление» (пин в
-   `catalog.json` новее установленного).
-6. Обновление пина — мейнтейнер меняет версию в `catalog.json`;
-   `audit.py freshness` сверяет её с тегами `rtk-ai/rtk`.
+5. После установки Apply записывает плагин в `requiredPlugins` проекта —
+   только потому, что пользователь сам отметил его в меню (R5: в профиль
+   `default` не входит). Меню показывает строку статуса: путь, версия,
+   «доступно обновление» (пин в `catalog.json` новее установленного).
+6. Обновление пина — мейнтейнер меняет версию в `catalog.json`. Сейчас
+   `check_freshness` смотрит только `libraries[].upstream`: расширить его
+   на записи `plugins[]` с полями `upstream` (`rtk-ai/rtk`) и
+   `pinnedVersion`, с тем же форматом отчёта.
 7. Выключение — плагин убирается из `requiredPlugins`; бинарь остаётся,
    отдельная кнопка «Удалить rtk».
 
@@ -266,9 +299,15 @@
 `permissions` проекта (в ZooWorld — `deny: Exec(git push)`,
 `Exec(git commit)` и др.) могут сверяться с уже подменённой командой
 `rtk git push` и перестать срабатывать. Тест: в ZooWorld с включённым хуком
-попросить агента выполнить `git commit --dry-run --allow-empty -m test`
-(без побочного эффекта, но совпадает с `Exec(git commit)`) — должен быть
-отказ по deny. Если deny обходится — хук подменяет только команды из
+попросить агента выполнить по очереди команды без побочного эффекта,
+каждая совпадает с deny ZooWorld — на каждую должен быть отказ:
+- `git commit --dry-run --allow-empty -m test` (`Exec(git commit)`);
+- `git push --dry-run` (`Exec(git push)`);
+- `git push --force --dry-run` (`Exec(git push --force)`);
+- `git stash list` (`Exec(git stash)`).
+Отдельно — проверить разрешённую `git status` (allow): подменяется и
+выполняется без запроса. Если в проекте появятся `ask`-правила — та же
+проверка для них. Если deny обходится — хук подменяет только команды из
 белого списка read-only (`git status/diff/log/show`, `ls`, `tree`, `grep`,
 `find`, `dotnet test`) и не трогает команды из `deny`/`ask` проекта.
 
@@ -276,7 +315,9 @@
 - Замер: `harness-bench v2` запрещает exec — нужна отдельная бенч-задача с
   exec (`git log`, `git diff`, длинный вывод). Текст согласовать с
   пользователем до прогонов; метки `rtk-off-1..3` / `rtk-on-1..3`;
-  дополнительно `rtk gain --format json` после `rtk-on`.
+  дополнительно `rtk gain --format json` после `rtk-on` (в RESULTS.md —
+  только числа; формат вывода снять при первом запуске, рекламная строка
+  RTK Pro из обычного `rtk gain` в JSON не ожидается — проверить).
 - AC: AC-7; deny-тест выше пройден; установка с нуля на macOS — одно
   подтверждение, без ручных команд; AC-8.
 
@@ -285,8 +326,9 @@
 - `plugins/style-terse/`: `AGENTS.md` на русском, ≤ 1 500 байт: ответ
   первым, без вводных и пересказа, код/команды/ошибки дословно, без
   собственных правил коммитов. Основа — правила `skills/caveman/SKILL.md`
-  из `JuliusBrussee/caveman` (Apache-2.0): `LICENSE`/`SOURCE.md` с
-  указанием авторства, как в `process-story/skills/design-docs`.
+  из `JuliusBrussee/caveman` (Apache-2.0): `LICENSE` + `SOURCE.md` по
+  образцу `plugins/process-story/skills/design-docs/SOURCE.md` (URL, тег
+  или коммит, что взято, что изменено).
 - Запись в `catalog.json`, не в `default`.
 - Замер: `/harness-test` ×3 `P-default` с плагином и без; смотреть
   output-токены.
@@ -297,7 +339,11 @@
 - `budget` + `/harness-test` ×3 на `P-default`, `P-rider`, `P-full`.
 - RESULTS.md: сводная таблица «исходно → итог» по каждому профилю,
   вердикт по каждой задаче (эффект / шум / откат).
-- `/process-verify:review-gate` по диффу `main...feature/token-budget`.
+- Независимое ревью диффа `main...feature/token-budget` — отдельной
+  сессией Devin на сильной модели (`opus`), по инструкции
+  `plugins/process-verify/agents/reviewer.md`. Не через субагент
+  `reviewer`: после T06 он закреплён на `swe`, а финальный гейт важнее
+  экономии.
 - При merge в `main` — один раз поднять patch-версию в `package.json`.
 - AC: AC-9, AC-10. Решение о merge и о судьбе `tool-rtk`/`style-terse` —
   пользователь.
