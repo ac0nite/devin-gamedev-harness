@@ -266,7 +266,8 @@
 `permissions` проекта (в ZooWorld — `deny: Exec(git push)`,
 `Exec(git commit)` и др.) могут сверяться с уже подменённой командой
 `rtk git push` и перестать срабатывать. Тест: в ZooWorld с включённым хуком
-попросить агента выполнить `git commit --allow-empty -m test` — должен быть
+попросить агента выполнить `git commit --dry-run --allow-empty -m test`
+(без побочного эффекта, но совпадает с `Exec(git commit)`) — должен быть
 отказ по deny. Если deny обходится — хук подменяет только команды из
 белого списка read-only (`git status/diff/log/show`, `ls`, `tree`, `grep`,
 `find`, `dotnet test`) и не трогает команды из `deny`/`ask` проекта.
