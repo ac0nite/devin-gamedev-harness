@@ -41,12 +41,12 @@
 | ID | Задача | Зависит от | Статус |
 |---|---|---|---|
 | T01 | `audit.py budget` | — | TODO |
-| T02 | Исходный замер | T01, тестовый проект | TODO |
+| T02 | Исходный замер | T01, решение по ZooWorld | TODO |
 | T03 | Сократить `unity-baseline/AGENTS.md` | T02 | TODO |
 | T04 | Сократить `ide-rider`, `lib-mirror`, `process-story` AGENTS.md | T03 | TODO |
 | T05 | Лимит `description` + переписать длинные | T04 | TODO |
 | T06 | `model: swe` для ревьюеров + раздел об экономии | T05 | TODO |
-| T07 | `disabledTools` для MCP | T06 | TODO |
+| T07 | MCP (Rider, Unity) и Mirror | T06 | TODO |
 | T08 | Плагин `tool-rtk` (эксперимент) | T07 | TODO |
 | T09 | Плагин `style-terse` (эксперимент) | T08 | TODO |
 | T10 | Итоговый замер, ревью, решение о merge | T09 | TODO |
@@ -73,16 +73,38 @@
 
 ### T02. Исходный замер
 
-- Предусловия (от пользователя): путь к тестовому Unity-проекту; способ,
-  которым он подключает harness из этой ветки (local package / git
-  `#feature/token-budget`); Rider с MCP для `P-rider`.
+- Тестовый проект: `/Users/andrey.sachuk/ZooWorldPrototype` (Unity-проект
+  в `UnityProject/`, Unity 6000.6.2f1).
+- Как он подключает harness сейчас (проверено 2026-11-19):
+  `Packages/manifest.json` → `com.ac0nite.devin-harness` из git
+  (`git@github.com:ac0nite/devin-gamedev-harness.git`, ветка по умолчанию);
+  `.devin/config.json` → 9 `requiredPlugins` типа `git-subdir`: unity-baseline,
+  unity-mcp, unity-knowledge, unity-workflow, game-patterns, process-story,
+  process-verify, harness-guide, lib-input-system. Ветка `feature/token-budget`
+  не запушена — через git её содержимое проект не увидит.
+- Подключение к ветке (механизм уже есть в `Editor/DevinConfigIO.cs`,
+  `ResolvePluginPin` → `PluginPin.Local`): убрать git-зависимость harness
+  из `manifest.json`, положить symlink
+  `UnityProject/Packages/com.ac0nite.devin-harness` →
+  `/Users/andrey.sachuk/!/devin-gamedev-harness-project`, нажать Apply в меню
+  `Devin →` — `requiredPlugins` станут `source: local` на рабочую копию ветки.
+  Возврат после T10 — обратная замена.
+- Предусловие (решение пользователя): в ZooWorldPrototype сейчас
+  незакоммиченные изменения `UnityProject/Packages/manifest.json`,
+  `packages-lock.json` и удалён
+  `ProjectSettings/Packages/com.unity.pipeline/EditorPipelineConfig.json`.
+  Без согласия пользователя эти файлы не трогать.
+- Профили замера: `P-default`, `P-rider`, `P-full` (SPEC) и `P-zoo` — текущие
+  9 плагинов ZooWorld (реальный сценарий).
+- Постоянная часть, не относящаяся к harness: `ZooWorldPrototype/AGENTS.md`
+  больше 16 384 байт и обрезается Devin при загрузке. Не менять, но
+  записать в RESULTS.md как фон для всех прогонов.
 - Сделать:
   - `audit.py budget` на текущем HEAD → RESULTS.md «Статика: исходно».
-  - `/harness-test` ×3 на каждом профиле: `P-default`, `P-rider`,
-    `P-full` (метки `base-default-1..3` и т.д.).
+  - `/harness-test` ×3 на каждом профиле (метки `base-<профиль>-1..3`).
   - Записать модель, режим прав, версию Devin.
   - `python3 scripts/audit.py claims > Logs/claims-base.txt` — для R1.
-- AC: 9 прогонов в RESULTS.md (или `pending` с причиной); медиана и
+- AC: 12 прогонов в RESULTS.md (или `pending` с причиной); медиана и
   размах посчитаны.
 
 ### T03. Сократить `unity-baseline/AGENTS.md`
@@ -156,24 +178,46 @@
   Только факты из документации Devin с ссылками на разделы.
 - AC: AC-5.
 
-### T07. `disabledTools` для MCP
+### T07. MCP и Mirror
 
-- Выяснить, как меню Unity Editor (`Editor/`) пишет `mcpServers` из
-  `catalog.json` в конфиг проекта.
-- Добавить в схему `catalog.json` `mcpServers[].disabledTools: string[]`;
-  проверка в `audit.py validate` (массив строк); Editor пробрасывает поле
-  в конфиг сервера (`disabledTools` — `docs/extensibility/mcp/configuration.mdx`,
-  строка 135).
-- Список для Rider — из `plugins/ide-rider/.../toolset.json`: скрыть
-  инструменты, на которые не ссылается ни один скилл/правило `ide-rider`
-  (проверка grep по `mcp__rider__<name>`). Для Unity MCP — аналогично.
-  Список согласовать с пользователем до коммита.
+Объём (решение пользователя 2026-11-19): Rider MCP, Unity MCP, Mirror.
+
+- Rider и Unity (`catalog.json` `mcpServers`):
+  - выяснить, как меню Unity Editor (`Editor/`) пишет `mcpServers` в конфиг
+    проекта;
+  - добавить в схему `catalog.json` `mcpServers[].disabledTools: string[]`,
+    проверку в `audit.py validate` (массив строк) и проброс поля в конфиг
+    сервера (`disabledTools` — `docs/extensibility/mcp/configuration.mdx`,
+    строка 135);
+  - кандидаты на скрытие — инструменты, на которые не ссылается ни один
+    скилл/правило harness (grep по `mcp__rider__<name>`, `mcp__unity__<name>`);
+    список Rider — из `toolset.json` в `plugins/ide-rider`, Unity — из
+    живого `unity mcp` (снять список инструментов).
+- Mirror: своего MCP-сервера у Mirror нет. Расход идёт из трёх мест:
+  - `lib-mirror/rules/*.md` — 10 378 байт с `trigger: glob` на `**/*.cs`,
+    подгружаются при работе с любым `.cs`;
+  - хук `SessionStart` `mirror-session-context.sh` (на harness-репозитории
+    выводит 0 байт — замерить в проекте с Mirror);
+  - DeepWiki MCP для `mirror-docs` (используются только
+    `ask_wiki_question`, `read_wiki_structure`; сервер пользовательский,
+    не из `catalog.json`).
+  Сделать: сократить `rules/*.md` (дубли с `AGENTS.md` и скиллами), правку
+  внести и в `.devin/skills/mirror-update/SKILL.md`, иначе `/mirror-update`
+  её откатит; в `mirror-docs` — рекомендация `disabledTools` для DeepWiki.
+- Списки скрываемых инструментов согласовать с пользователем до коммита.
+- Замер: `/harness-test` ×3 `P-rider`. Для Mirror — `budget` до/после;
+  динамический замер нужен проект с Mirror (ZooWorld его не использует) —
+  иначе `pending`.
 - AC: AC-6.
-- Замер: `/harness-test` ×3 `P-rider`.
 
 ### T08. Плагин `tool-rtk` (эксперимент)
 
-- Предусловие: решение пользователя ставить `rtk` локально.
+- Поставка (предложение, ждёт подтверждения пользователя): хук и скрипт —
+  плагин `tool-rtk` в harness; бинарь `rtk` в Unity-пакет не кладётся
+  (бинарники под каждую платформу, обновления и ответственность за
+  поставку чужого кода). Установка — одна команда пользователя
+  `brew install rtk-ai/tap/rtk-oss`; меню `Devin →` показывает статус
+  (`rtk --version`) и команду установки. Без `rtk` хук ничего не делает.
 - Факты (README `rtk-ai/rtk`, 2026-11-19): Devin нет среди 18 агентов,
   которых настраивает `rtk init` — хук пишем сами. Ставить редакцию
   `rtk-oss` (Apache-2.0; полная `rtk` — Apache-2.0 + BUSL-1.1). Фильтры

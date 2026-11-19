@@ -32,7 +32,8 @@
 4. Лимит длины `description` скиллов + переписывание длинных.
 5. `model: swe` для субагентов-ревьюеров `process-verify`; раздел об
    экономии (модель, сессии, `/compact`, `/usage`, explore-субагенты).
-6. `disabledTools` для MCP-серверов из `catalog.json` (Rider, Unity).
+6. `disabledTools` для MCP-серверов из `catalog.json` (Rider, Unity) и
+   сокращение контекста `lib-mirror` (glob-правила, хук, DeepWiki).
 7. Экспериментальный плагин `tool-rtk` (хук PreToolUse → `rtk`).
 8. Опциональный плагин `style-terse` (короткие ответы, русский).
 
@@ -79,6 +80,7 @@
   - `P-default` — `unity-baseline` + `unity-mcp`;
   - `P-rider` — `P-default` + `ide-rider` (Rider MCP включён);
   - `P-full` — все плагины и библиотеки из `catalog.json`.
+  - `P-zoo` — 9 плагинов тестового проекта ZooWorldPrototype (реальный сценарий).
 
 ## Критерии приёмки
 
