@@ -41,7 +41,7 @@
 | ID | Задача | Зависит от | Статус |
 |---|---|---|---|
 | T01 | `audit.py budget` | — | TODO |
-| T02 | Исходный замер | T01, решение по ZooWorld | TODO |
+| T02 | Исходный замер | T01 | TODO |
 | T03 | Сократить `unity-baseline/AGENTS.md` | T02 | TODO |
 | T04 | Сократить `ide-rider`, `lib-mirror`, `process-story` AGENTS.md | T03 | TODO |
 | T05 | Лимит `description` + переписать длинные | T04 | TODO |
@@ -89,11 +89,9 @@
   `/Users/andrey.sachuk/!/devin-gamedev-harness-project`, нажать Apply в меню
   `Devin →` — `requiredPlugins` станут `source: local` на рабочую копию ветки.
   Возврат после T10 — обратная замена.
-- Предусловие (решение пользователя): в ZooWorldPrototype сейчас
-  незакоммиченные изменения `UnityProject/Packages/manifest.json`,
-  `packages-lock.json` и удалён
-  `ProjectSettings/Packages/com.unity.pipeline/EditorPipelineConfig.json`.
-  Без согласия пользователя эти файлы не трогать.
+- Предусловие выполнено 2026-11-19: незакоммиченные изменения ZooWorld
+  закоммичены по решению пользователя (`210957f`), дерево чистое.
+  Переключение на ветку (symlink + Apply) — первый шаг T02.
 - Профили замера: `P-default`, `P-rider`, `P-full` (SPEC) и `P-zoo` — текущие
   9 плагинов ZooWorld (реальный сценарий).
 - Постоянная часть, не относящаяся к harness: `ZooWorldPrototype/AGENTS.md`
