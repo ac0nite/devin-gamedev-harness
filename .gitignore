@@ -24,3 +24,8 @@
 .devin/*.local.json
 .devin/config.local.json
 .devin/mcp_config.local.json
+
+# Process-story local logs
+.devin/workflow-log.md
+.devin/stage-log.md
+CHECKPOINT.md

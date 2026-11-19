@@ -1,0 +1,209 @@
+# План: снижение расхода токенов harness
+
+ТЗ: [SPEC.md](SPEC.md). Замеры: [RESULTS.md](RESULTS.md).
+Ветка: `feature/token-budget`. Merge в `main` — только по решению
+пользователя после T10.
+
+## Workflow
+
+Одна задача = одна новая сессия Devin. Задачи выполняются строго по
+порядку (каждый коммит повышает версию в `package.json`, параллельные
+ветки дадут конфликт).
+
+Старт сессии — промпт:
+
+```text
+Работаем по .devin/plans/token-budget/PLAN.md, задача Txx.
+Прочитай SPEC.md, PLAN.md, RESULTS.md и .devin/workflow-log.md.
+Проверь, что ветка feature/token-budget и дерево чистое.
+Выполни задачу по /process-story:story-loop, закрой по её Done-гейту,
+обнови статус задачи в PLAN.md, закоммить и остановись.
+```
+
+Цикл задачи:
+
+1. Readiness: проверить «Зависит от» и «Предусловия»; не выполнено —
+   статус `BLOCKED`, причина в таблицу, стоп.
+2. Реализация маленькими шагами; после каждого — узкая проверка.
+3. Done-гейт:
+   - `python3 scripts/audit.py validate` — 0 errors;
+   - AC задачи проверены фактическим запуском, вывод в `Logs/`;
+   - замеры (если есть в задаче) — в RESULTS.md;
+   - запись в `.devin/workflow-log.md`: дата, задача, команды, ловушки, итог;
+   - статус задачи в PLAN.md → `DONE` (или `PENDING: <что не проверено>`).
+4. Коммит: patch-версия в `package.json` +1, сообщение на русском без
+   трейлеров, одна задача — один коммит (плюс отдельный коммит замеров,
+   если прогоны шли после кода).
+5. Прерывание посреди задачи — `/process-story:checkpoint`; продолжение
+   в новой сессии — `/process-story:restore`.
+
+## Статус
+
+| ID | Задача | Зависит от | Статус |
+|---|---|---|---|
+| T01 | `audit.py budget` | — | TODO |
+| T02 | Исходный замер | T01, тестовый проект | TODO |
+| T03 | Сократить `unity-baseline/AGENTS.md` | T02 | TODO |
+| T04 | Сократить `ide-rider`, `lib-mirror`, `process-story` AGENTS.md | T03 | TODO |
+| T05 | Лимит `description` + переписать длинные | T04 | TODO |
+| T06 | `model: swe` для ревьюеров + раздел об экономии | T05 | TODO |
+| T07 | `disabledTools` для MCP | T06 | TODO |
+| T08 | Плагин `tool-rtk` (эксперимент) | T07 | TODO |
+| T09 | Плагин `style-terse` (эксперимент) | T08 | TODO |
+| T10 | Итоговый замер, ревью, решение о merge | T09 | TODO |
+
+## Задачи
+
+### T01. `audit.py budget`
+
+- Цель: статический отчёт «что всегда попадает в контекст».
+- Сделать:
+  - `scripts/audit.py`: функция `check_budget()` и команда `budget`.
+    По каждому плагину: байты `AGENTS.md`; число и байты правил
+    `trigger: always_on` в `rules/`; число скиллов/субагентов и сумма
+    длин `description` (нормализованный текст, без переносов); топ-5
+    самых длинных `description`. По профилям: `P-default` (из
+    `catalog.json` `profiles[default]`), `P-full` (все `plugins` +
+    `libraries`), `P-rider` (`P-default` + `ide-rider`). Оценка токенов
+    с пометкой `~` по правилу из SPEC.md.
+  - `scripts/harness_check_mcp.py`: инструмент `budget`.
+  - `.devin/skills/harness-check/SKILL.md`: строка `budget` в таблицу.
+- AC: AC-1. `unity-baseline/AGENTS.md` = 10 021 байт, сумма `description`
+  по всем = 25 705 символов, max = 869 (`unity-dod-architecture`).
+- Не делать: проверки-ошибки в `validate` (это T05).
+
+### T02. Исходный замер
+
+- Предусловия (от пользователя): путь к тестовому Unity-проекту; способ,
+  которым он подключает harness из этой ветки (local package / git
+  `#feature/token-budget`); Rider с MCP для `P-rider`.
+- Сделать:
+  - `audit.py budget` на текущем HEAD → RESULTS.md «Статика: исходно».
+  - `/harness-test` ×3 на каждом профиле: `P-default`, `P-rider`,
+    `P-full` (метки `base-default-1..3` и т.д.).
+  - Записать модель, режим прав, версию Devin.
+  - `python3 scripts/audit.py claims > Logs/claims-base.txt` — для R1.
+- AC: 9 прогонов в RESULTS.md (или `pending` с причиной); медиана и
+  размах посчитаны.
+
+### T03. Сократить `unity-baseline/AGENTS.md`
+
+- Цель: always-on ядро ≤ 3 000 байт.
+- В ядре остаются: контекст сессии, Unity CLI (кратко), обязательные
+  Unity-правила, `.meta`, Git, «не заявлять без проверки», метки
+  `[VERIFIED]/[UNVERIFIED]` — по одной строке на правило.
+- Переносится в новый скилл `unity-baseline/skills/unity-csharp-style`
+  (триггер: написание/правка C#): разделы «Стиль C#», «Форматирование»,
+  «Syntax style», «Naming», «Отклонения от дефолтов Rider»,
+  «Unity-ограничения поверх правила», «Прочие правила». В ядре — одна
+  строка-ссылка: «C#-стиль — скилл `unity-csharp-style`, читать перед
+  записью `.cs`».
+- «Конфигурация» (SO вместо const) — в существующий скилл
+  `unity-baseline` по смыслу (проверить, какой подходит), ссылка в ядре.
+- Новые файлы — с `.meta`.
+- AC: AC-2 (часть `unity-baseline`), AC-4, R1 (сверка `claims` с
+  `Logs/claims-base.txt`, расхождения — список в RESULTS.md).
+- Замер: `budget` + `/harness-test` ×3 `P-default`.
+- Риск: правило стиля из скилла может не подгружаться при записи `.cs`.
+  Проверка: в тестовом проекте попросить создать класс с
+  `[SerializeField]`-полем и проверить `_camelCase`, block-scoped
+  namespace, `{}` у одиночных операторов. Не соблюдено — вернуть
+  минимальный набор naming-правил в ядро.
+
+### T04. Сократить остальные AGENTS.md
+
+- `ide-rider/AGENTS.md` (4 354): оставить таблицу «задача → скилл» и
+  жёсткие запреты; подробности — в `rider-connect` или профильные скиллы.
+  Перед правкой: выяснить по `.devin/skills/rider-check/SKILL.md`, сверяется
+  ли этот файл с апстримом; если да — учесть R4.
+- `lib-mirror/AGENTS.md` (2 154): таблица уже ссылается на скиллы;
+  убрать дубли с `rules/*.md`. Учесть, что `/mirror-update` регенерирует
+  `plugins/lib-mirror/` — правку внести и в скилл `/mirror-update`
+  (`.devin/skills/mirror-update/SKILL.md`), иначе следующая регенерация
+  её откатит.
+- `process-story/AGENTS.md` (1 802): проверить дубли со `story-loop`.
+- AC: R1; `budget` показывает уменьшение по каждому файлу.
+- Замер: `/harness-test` ×3 `P-rider`.
+
+### T05. Лимит `description`
+
+- Решение по лимиту (из распределения: медиана 284, p90 521):
+  `validate` выдаёт WARN при `description` > 500 символов. Ошибкой не
+  делать — апстрим-синхронизации (`ide-rider`, `lib-mirror`) не должны
+  ломать `validate`.
+- Переписать 11 описаний > 500 до ≤ 400: формат «что делает (1 строка) +
+  когда вызывать + триггер-фразы». Список — из `audit.py budget` топа.
+- Апстрим-скиллы `ide-rider` (`rider-*`, `unity-profiler`): выяснить, как
+  `/rider-check` сравнивает frontmatter. Если сравнивает — завести
+  механизм локального переопределения `description` (например, пометка в
+  `/rider-update`, что `description` — локальный) и описать его в
+  `.devin/skills/rider-update/SKILL.md`.
+- AC: AC-3; R4; `budget` до/после в RESULTS.md.
+- Замер: `/harness-test` ×3 `P-full`.
+
+### T06. Модели и раздел об экономии
+
+- `plugins/process-verify/agents/reviewer.md`, `plan-reviewer.md`:
+  `model: swe` во frontmatter (поддержка `model:` в custom subagent —
+  `docs/subagents.mdx` Devin CLI, строки 71, 233).
+- Проверить: `swe` разрешён в организации (иначе Devin молча берёт
+  дефолт команды — см. `subagents.mdx`, строка 83). Запустить
+  `/process-verify:review-gate` на маленьком диффе, модель видна в
+  `/session-stats` или транскрипте.
+- Раздел «Экономия токенов» в `plugins/harness-guide` (скилл — выяснить
+  подходящий) и строка в `COOKBOOK.md`: выбор модели (Fusion / `swe` /
+  `opus`), одна задача — одна сессия, `/context`, `/compact`, `/usage`,
+  `/session-stats`, `subagent_explore` вместо `subagent_general`.
+  Только факты из документации Devin с ссылками на разделы.
+- AC: AC-5.
+
+### T07. `disabledTools` для MCP
+
+- Выяснить, как меню Unity Editor (`Editor/`) пишет `mcpServers` из
+  `catalog.json` в конфиг проекта.
+- Добавить в схему `catalog.json` `mcpServers[].disabledTools: string[]`;
+  проверка в `audit.py validate` (массив строк); Editor пробрасывает поле
+  в конфиг сервера (`disabledTools` — `docs/extensibility/mcp/configuration.mdx`,
+  строка 135).
+- Список для Rider — из `plugins/ide-rider/.../toolset.json`: скрыть
+  инструменты, на которые не ссылается ни один скилл/правило `ide-rider`
+  (проверка grep по `mcp__rider__<name>`). Для Unity MCP — аналогично.
+  Список согласовать с пользователем до коммита.
+- AC: AC-6.
+- Замер: `/harness-test` ×3 `P-rider`.
+
+### T08. Плагин `tool-rtk` (эксперимент)
+
+- Предусловие: решение пользователя ставить `rtk` локально.
+- `plugins/tool-rtk/`: `.devin-plugin/plugin.json`, `hooks.json`
+  (PreToolUse, matcher `exec`), `hooks/rtk-wrap.sh`: если `rtk` нет в
+  PATH или команда не из поддерживаемых — выход без вывода; иначе
+  `updatedInput.command = "rtk <cmd>"`. Хук читает stdin до первого
+  JSON-объекта и никогда не блокирует сессию.
+- Запись в `catalog.json` (`plugins`), не в профиль `default`.
+- Замер: `harness-bench v2` запрещает exec — эффекта rtk он не покажет.
+  Нужна отдельная бенч-задача с exec (`git log`, `git diff`, вывод
+  длинного лога). Текст задачи согласовать с пользователем до прогонов,
+  метки `rtk-off-1..3` / `rtk-on-1..3`.
+- AC: AC-7, AC-8.
+
+### T09. Плагин `style-terse` (эксперимент)
+
+- `plugins/style-terse/`: `AGENTS.md` на русском, ≤ 1 500 байт: ответ
+  первым, без вводных и пересказа, код/команды/ошибки дословно, без
+  собственных правил коммитов. Основа — правила `skills/caveman/SKILL.md`
+  из `JuliusBrussee/caveman` (Apache-2.0): `LICENSE`/`SOURCE.md` с
+  указанием авторства, как в `process-story/skills/design-docs`.
+- Запись в `catalog.json`, не в `default`.
+- Замер: `/harness-test` ×3 `P-default` с плагином и без; смотреть
+  output-токены.
+- AC: AC-8.
+
+### T10. Итог
+
+- `budget` + `/harness-test` ×3 на `P-default`, `P-rider`, `P-full`.
+- RESULTS.md: сводная таблица «исходно → итог» по каждому профилю,
+  вердикт по каждой задаче (эффект / шум / откат).
+- `/process-verify:review-gate` по диффу `main...feature/token-budget`.
+- AC: AC-9, AC-10. Решение о merge и о судьбе `tool-rtk`/`style-terse` —
+  пользователь.
