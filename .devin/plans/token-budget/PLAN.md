@@ -90,7 +90,7 @@
   `.devin/config.json` → 9 `requiredPlugins` типа `git-subdir`: unity-baseline,
   unity-mcp, unity-knowledge, unity-workflow, game-patterns, process-story,
   process-verify, harness-guide, lib-input-system. Ветка `feature/token-budget`
-  не запушена — через git её содержимое проект не увидит.
+  запушена 2026-11-20 — но symlink ниже проще: не требует push каждой правки.
 - Подключение к ветке (механизм уже есть в `Editor/DevinConfigIO.cs`,
   `ResolvePluginPin` → `PluginPin.Local`), по шагам:
   1. Закрыть Unity Editor проекта.
@@ -336,11 +336,10 @@
   «ключевой», «является», «позволяет»); грузится по ссылке из
   `AGENTS.md`, в always-on не попадает. Стоп-лист — переформулировка
   общих признаков AI-текста, не цитирование Wikipedia.
-- Источники — один `SOURCE.md` (заголовок `# Sources`, подраздел на
-  каждый upstream; поля — по образцу
-  `plugins/process-story/skills/design-docs/SOURCE.md`: URL, тег/коммит,
+- Источник — `SOURCE.md` по образцу
+  `plugins/process-story/skills/design-docs/SOURCE.md` (URL, тег/коммит,
   что взято, что изменено):
-  - `softaworks/agent-toolkit` → `skills/writing-clearly-and-concisely`
+  `softaworks/agent-toolkit` → `skills/writing-clearly-and-concisely`
     (MIT, © Leonardo Flores 2026; оригинал `joshuadavidthomas/agent-skills`,
     MIT, © Josh Thomas 2025). Берём: правила Странка и структуру
     таксономии AI-паттернов. Не берём: раздел *Elementary Rules of
