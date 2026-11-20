@@ -1,132 +1,46 @@
 # Unity Gamedev — базовые правила (devin-gamedev-harness)
 
 Общие правила для Unity-проектов. Проектные правила (`AGENTS.md` проекта)
-дополняют, а не заменяют этот файл.
+дополняют, а не заменяют его.
 
 ## Контекст сессии
 
-- В начале работы читать проектную конфигурацию, если есть:
-  `docs/ProjectConfig.yaml` (версия движка, pipeline, UI-система,
-  architecture_pattern, dev mode), `AGENTS.md` и design-доки проекта.
-  Отсутствие файла — норма: спросить пользователя или принять дефолты
-  из skills, не блокироваться.
+- В начале работы читать `docs/ProjectConfig.yaml`, `AGENTS.md` и
+  design-доки, если есть; отсутствие — не блокер.
 
 ## Unity CLI
 
-- Всегда сначала `unity status`: при `ready` изменения сцен/объектов — через
-  `unity command`/`unity command script eval` против запущенного Editor, а не правкой
-  YAML сцен. Editor не запущен — batch-режим (`unity run`/`unity build`),
-  затем проверка в живом Editor.
-- Целевая папка Unity-проекта определяется автоматически (каталог с
-  `ProjectSettings/ProjectVersion.txt`); при неоднозначности —
-  `--project-path`.
+- Сначала `unity status`: при `ready` сцены/объекты — через
+  `unity command` против живого Editor, не правкой YAML; нет Editor —
+  batch (`unity run`/`unity build`). Скиллы: `unity-cli`,
+  `unity-cli-live-workflow`.
+- Проект определяется по `ProjectSettings/ProjectVersion.txt`; при
+  неоднозначности — `--project-path`.
 
-## Стиль C#
+## C# и конфигурация
 
-Эталон — код после прогона Rider Code Cleanup с дефолтными настройками
-(схема "Default" + профиль "Built-in: Full Cleanup"): новый файл пишется
-так, будто cleanup по нему уже прошёл, и повторный прогон не даёт diff
-(с учётом отклонений ниже). Основа — Microsoft C# Coding Conventions;
-правила применяются к runtime-коду и тестам, сторонние пакеты и шаблонные
-Unity-скрипты не переписываются.
-
-- Если в корне проекта нет `.editorconfig` — предложить установить шаблон
-  `unity-baseline/templates/.editorconfig`: он фиксирует отклонения от
-  дефолтов Rider для Rider/VS/`dotnet format`; остальное совпадает с
-  дефолтами Rider и в файле не дублируется. Опционально — полный экспорт
-  схемы Rider в `.editorconfig` из настроек IDE.
-- CSharpier `.editorconfig` не читает — рядом кладётся шаблон
-  `unity-baseline/templates/.csharpierrc` (`printWidth: 120`); без него
-  `csharp-format.sh` форматирует с `--print-width 120`.
-
-### Форматирование
-
-- Отступы — 4 пробела без табов; Allman-скобки (открывающая на новой
-  строке) для типов, членов и блоков.
-- Не более одной пустой строки подряд; перенос длинных строк, margin 120.
-- Usings: `System.*` первыми по алфавиту со второго слова, затем остальные
-  по алфавиту; неиспользуемые удалить. File header не добавлять.
-
-### Syntax style (Full Cleanup применяет массово)
-
-- `var` — когда тип очевиден из инициализатора, иначе явный тип;
-  target-typed `new()` — когда тип очевиден.
-- Явные модификаторы доступа везде, включая `private`/`internal`; члены
-  интерфейсов — `public`; дефолтный порядок модификаторов Rider.
-- Без `this.`; встроенные типы через keyword (`int`/`string`, не
-  `Int32`/`String`); expression-bodied члены — по дефолтному стилю Rider.
-- Без избыточного, которое cleanup удаляет: лишние скобки, квалификаторы,
-  `else` после return, касты, недостижимый код, redundant `set` у
-  авто-свойств.
-- `readonly` на полях, которые только читаются; тривиальная пара
-  property+backing field — авто-свойство; авто-свойство без записи —
-  get-only.
-- Порядок членов — дефолтный file layout Rider: поля, конструкторы,
-  свойства, методы, вложенные типы.
-
-### Naming (в cleanup не входит, но обязательно)
-
-- `PascalCase`: типы, методы, свойства, события, публичные поля,
-  константы, enum-члены; `IPascalCase` — интерфейсы, `TPascalCase` —
-  generic-параметры.
-- Приватные instance-поля — `_camelCase` (включая `[SerializeField]`);
-  параметры и локальные — `camelCase`.
-
-### Отклонения от дефолтов Rider (осознанные)
-
-- Namespaces — block-scoped. Дефолт Rider предпочитает file-scoped; Unity
-  генерирует код блоковым стилем, проекты держат block-scoped.
-- Одиночные вложенные операторы — всегда в `{}` (if/else, циклы, using и
-  т.п.); дефолт Rider их не трогает, харнесс требует.
-
-### Unity-ограничения поверх правила
-
-- `[SerializeField]`-поля остаются полями, `readonly` на них не ставить —
-  сериализация Unity зависит от полей.
-- Vendored код (`Assets/Mirror` и подобное) не переформатировывать и не
-  считать образцом стиля.
-
-### Прочие правила
-
-- Не использовать `[FormerlySerializedAs]`; при переименовании
-  сериализованных полей переносить данные через Editor API.
-- Один публичный тип — один файл; namespace проекта — `<Project>.<подсистема>`.
-- `ArgumentNullException.ThrowIfNull` не использовать — его нет в профиле
-  .NET Standard 2.1; `?? throw new ArgumentNullException(...)`.
-- Namespace не называть как типы `UnityEngine.*` (`X.Physics`, `X.Debug`):
-  коллизия заставляет писать полный квалификатор повсюду.
+- C#-стиль — скилл `unity-csharp-style`, читать перед записью `.cs`.
+- Настраиваемые константы поведения — в SO-настройки, не `const`
+  (скилл `unity-so-architecture`); структурные — `const`.
 
 ## Unity — обязательные правила
 
-Типичные ошибки агента в Unity; нарушение — баг, а не стиль:
+Нарушение — баг, а не стиль:
 
 - Поля для Inspector — только `[SerializeField] private` (+ public
-  read-only property при необходимости); публичные поля не выставлять.
-- Ссылки на компоненты кэшировать в `Awake`/`Start`; `GetComponent`,
-  `FindObjectOfType`, `GameObject.Find` внутри `Update`/`FixedUpdate`/
-  `LateUpdate` запрещены.
+  read-only property); публичные поля не выставлять.
+- `GetComponent`, `FindObjectOfType`, `GameObject.Find` внутри
+  `Update`/`FixedUpdate`/`LateUpdate` запрещены — ссылки кэшировать в
+  `Awake`/`Start`.
 - Только New Input System (`InputAction`, `PlayerInput`); legacy
   `Input.GetKey*`/`Input.GetAxis*` не использовать.
-- Фиче-код живёт внутри `.asmdef` (см. skill `unity-feature-scaffold`);
-  на ScriptableObject — `[CreateAssetMenu]`.
+- Фиче-код — внутри `.asmdef` (скилл `unity-feature-scaffold`); на
+  ScriptableObject — `[CreateAssetMenu]`.
 - `.meta`-файлы не создавать, не править и не удалять — генерирует Unity.
-- Unity API — только из main thread; обращения из фоновых потоков
-  запрещены.
-- Async: Unity 6 `Awaitable` по умолчанию; при подключённом
-  `lib-unitask` — `UniTask`.
-- Visual Scripting для логики не использовать; Shader Graph и
-  VFX Graph — допустимы.
-
-## Конфигурация
-
-- Настраиваемые константы поведения (пороги, тайминги, коэффициенты) не
-  живут `const` в классах — выносятся в SO-настройки. Скоуп по контексту:
-  параметр одной сущности — в её профиль; общий для нескольких
-  профилей/стратегий — в общий SO; правила всей симуляции — в настройки
-  проекта. Дефолты полей повторяют извлечённые значения; без назначенной
-  ссылки — встроенные дефолты, не исключение.
-- Структурные константы (форматы строк, ключи, эпсилоны сравнений) — не
-  настройки, остаются `const`.
+- Unity API — только из main thread.
+- Async: Unity 6 `Awaitable`; при `lib-unitask` — `UniTask`.
+- Visual Scripting для логики не использовать; Shader/VFX Graph —
+  допустимы.
 
 ## Git
 
@@ -135,13 +49,10 @@ Unity-скрипты не переписываются.
 
 ## Проверки
 
-- Не заявлять о тестах/проверках без реального выполнения; вывод команд
-  сохранять в `Logs/` (gitignored) при длительных прогонах.
-- Физика/коллизии проверяются в PlayMode с включённым движением; EditMode —
-  чистая логика.
+- Не заявлять о проверках без реального выполнения; вывод длительных
+  прогонов — в `Logs/` (gitignored).
 - `Debug.isDebugBuild` истинно и в Editor — для player-only диагностики
-  добавлять `&& !Application.isEditor`.
-- Рекомендуя внешний инструмент, пакет, репозиторий или факт, помечать
-  источник: `[VERIFIED: источник]` — проверено в этой сессии;
-  `[UNVERIFIED: training data]` — из памяти модели, требует проверки.
-  Непроверенное не выдавать за факт.
+  `&& !Application.isEditor`.
+- Внешние инструменты/факты помечать источником:
+  `[VERIFIED: источник]` / `[UNVERIFIED: training data]`; непроверенное
+  — не факт.
