@@ -340,8 +340,6 @@
   каждый upstream; поля — по образцу
   `plugins/process-story/skills/design-docs/SOURCE.md`: URL, тег/коммит,
   что взято, что изменено):
-  - `JuliusBrussee/caveman` → `skills/caveman/SKILL.md` (Apache-2.0) —
-    правила «ответ первым»; `LICENSE` рядом;
   - `softaworks/agent-toolkit` → `skills/writing-clearly-and-concisely`
     (MIT, © Leonardo Flores 2026; оригинал `joshuadavidthomas/agent-skills`,
     MIT, © Josh Thomas 2025). Берём: правила Странка и структуру
