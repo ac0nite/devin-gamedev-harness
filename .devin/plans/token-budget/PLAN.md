@@ -46,7 +46,7 @@
 |---|---|---|---|
 | T01 | `audit.py budget` | — | DONE |
 | T02 | Исходный замер | T01 | DONE |
-| T03 | Сократить `unity-baseline/AGENTS.md` | T02 | TODO |
+| T03 | Сократить `unity-baseline/AGENTS.md` | T02 | DONE |
 | T04 | Сократить `ide-rider`, `lib-mirror`, `process-story` AGENTS.md | T03 | TODO |
 | T05 | Лимит `description` + переписать длинные | T04 | TODO |
 | T06 | `model: swe` для ревьюеров + раздел об экономии | T05 | TODO |
