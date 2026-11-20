@@ -9,10 +9,12 @@
 Один запуск = один процесс `devin acp` и одна сессия: initialize →
 authenticate → session/new → session/set_mode smart → session/prompt →
 session/delete. Метрики — `_cognition.ai/agent_stopped.stats` и
-`result.usage`; события сессии — в <out-dir>/events-<label>.jsonl.
+`result.usage`; события — в <out-dir>/events-<label>.jsonl, строка метрик
+дописывается в <out-dir>/runs.jsonl.
 
 Запускать из корня проекта (там, где `.devin/`):
-    python3 acp-bench.py [label] [--out <dir>]
+    python3 acp-bench.py [label] [--profile <имя>] [--out <dir>]
+    python3 acp-bench.py --apply-profile <имя>   # только сменить профиль
 """
 
 import json
@@ -60,31 +62,123 @@ rename_refactoring, move_type_to_namespace), используй их для ша
 писать вне `.harness-test-scratch`. По завершении ответь одной строкой "DONE"."""
 
 DEVIN_CANDIDATES = [
-    shutil.which("devin"),
     "/Applications/Devin.app/Contents/Resources/app/extensions/windsurf/devin/bin/devin",
     os.path.expanduser("~/.local/bin/devin"),
     "/usr/local/bin/devin",
+    shutil.which("devin"),
 ]
 CREDS = os.path.expanduser("~/.local/share/devin/credentials.toml")
 SCRATCH_NAME = ".harness-test-scratch"
+RIDER_URL = "http://127.0.0.1:64482/stream"
+
+PROFILES = {
+    "P-default": ["unity-baseline", "unity-mcp"],
+    "P-rider": ["unity-baseline", "unity-mcp", "ide-rider"],
+    "P-full": [
+        "unity-baseline", "unity-mcp", "unity-knowledge", "unity-workflow",
+        "ui-ux", "game-patterns", "netcode-patterns", "process-story",
+        "process-verify", "ide-rider", "harness-guide", "harness-test",
+        "lib-unitask", "lib-prime-tween", "lib-dotween", "lib-vcontainer",
+        "lib-r3", "lib-memorypack", "lib-messagepack", "lib-netcode",
+        "lib-mirror", "lib-litenetlib", "lib-input-system", "lib-cinemachine",
+        "lib-animancer", "lib-addressables", "lib-naughty-attributes",
+        "lib-zlogger", "lib-nsubstitute", "lib-unity-localization",
+    ],
+    "P-zoo": [
+        "unity-baseline", "unity-mcp", "unity-knowledge", "unity-workflow",
+        "game-patterns", "process-story", "process-verify", "harness-guide",
+        "lib-input-system",
+    ],
+}
+RIDER_PROFILES = {"P-rider", "P-full"}
+RIDER_RULE = "mcp__rider__*"
 
 
 def find_devin():
+    seen = set()
     for c in DEVIN_CANDIDATES:
-        if c and os.path.exists(c):
+        if not c or c in seen or not os.path.exists(c):
+            continue
+        seen.add(c)
+        try:
+            r = subprocess.run([c, "--version"], capture_output=True,
+                               text=True, timeout=10)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if r.returncode == 0:
             return c
     return None
 
 
 def api_key(path=CREDS):
-    m = re.search(r'windsurf_api_key\s*=\s*"([^"]+)"', open(path).read())
-    if not m:
-        raise RuntimeError(f"windsurf_api_key не найден в {path}")
-    return m.group(1)
+    try:
+        with open(path) as f:
+            text = f.read()
+    except OSError:
+        raise RuntimeError("credentials.toml Devin недоступен")
+    for key in ("windsurf_api_key", "api_key"):
+        m = re.search(key + r'\s*=\s*"((?:[^"\\]|\\.)*)"', text)
+        if not m:
+            m = re.search(key + r"\s*=\s*'([^']*)'", text)
+        if m:
+            return m.group(1)
+    raise RuntimeError("API-ключ не найден в credentials.toml")
+
+
+def _plugins_root(cfg):
+    for e in cfg.get("requiredPlugins", []):
+        p = str(e.get("path", "")).replace("\\", "/")
+        if "/plugins/" in p:
+            return p[:p.index("/plugins/")] + "/plugins"
+    raise RuntimeError(
+        "в .devin/config.json нет local-путей plugins/ — "
+        "сделай Apply в Unity Editor (меню Devin →)")
+
+
+def apply_profile(cwd, profile):
+    cfg_path = os.path.join(cwd, ".devin", "config.json")
+    mcp_path = os.path.join(cwd, ".devin", "mcp_config.local.json")
+    with open(cfg_path) as f:
+        cfg = json.load(f)
+    root = _plugins_root(cfg)
+    cfg["requiredPlugins"] = [
+        {"source": "local", "path": os.path.join(root, p)}
+        for p in PROFILES[profile]
+    ]
+    perms = cfg.setdefault("permissions", {})
+    allow = perms.get("allow", [])
+    deny = perms.get("deny", [])
+    if profile in RIDER_PROFILES:
+        if RIDER_RULE not in allow:
+            allow.append(RIDER_RULE)
+        deny = [d for d in deny if d != RIDER_RULE]
+    else:
+        if RIDER_RULE not in deny:
+            deny.append(RIDER_RULE)
+        allow = [a for a in allow if a != RIDER_RULE]
+    perms["allow"] = allow
+    perms["deny"] = deny
+    with open(cfg_path, "w") as f:
+        json.dump(cfg, f, indent=1, ensure_ascii=False)
+
+    mcp = {}
+    if os.path.exists(mcp_path):
+        with open(mcp_path) as f:
+            mcp = json.load(f)
+    servers = mcp.setdefault("mcpServers", {})
+    if profile in RIDER_PROFILES:
+        servers["rider"] = servers.get("rider") or {
+            "url": RIDER_URL, "transport": "http"}
+    else:
+        servers.pop("rider", None)
+    with open(mcp_path, "w") as f:
+        json.dump(mcp, f, ensure_ascii=False)
+    print(f"profile {profile}: {len(PROFILES[profile])} plugins, "
+          f"rider={'on' if profile in RIDER_PROFILES else 'off'}")
 
 
 class Acp:
-    """Минимальный ACP-клиент: JSON-RPC по stdio, строки-логи пропускает."""
+    """Минимальный ACP-клиент: JSON-RPC по stdio, не-JSON строки пропускает."""
 
     def __init__(self, devin, cwd):
         self.p = subprocess.Popen(
@@ -103,20 +197,24 @@ class Acp:
 
     def read_json(self, timeout):
         deadline = time.time() + timeout
-        while time.time() < deadline:
-            r, _, _ = select.select(
-                [self.p.stdout], [], [], max(0.1, deadline - time.time()))
-            if not r:
+        while True:
+            rem = deadline - time.time()
+            if rem <= 0:
                 return None
+            r, _, _ = select.select(
+                [self.p.stdout], [], [], min(0.5, rem))
+            if not r:
+                continue
             line = self.p.stdout.readline()
             if not line:
                 return None
-            if line.startswith("{"):
-                try:
-                    return json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-        return None
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                return json.loads(line)
+            except json.JSONDecodeError:
+                continue
 
     def wait_for(self, msg_id, timeout=120):
         deadline = time.time() + timeout
@@ -144,6 +242,15 @@ def call(acp, method, params, timeout=120, step=""):
     return r["result"]
 
 
+def current_mode(acp):
+    mode = None
+    for e in acp.events:
+        upd = e.get("params", {}).get("update", {})
+        if upd.get("sessionUpdate") == "current_mode_update":
+            mode = upd.get("currentModeId", mode)
+    return mode
+
+
 def model_of(session_result):
     for opt in session_result.get("configOptions", []):
         if opt.get("category") == "model" or opt.get("id") == "model":
@@ -155,32 +262,77 @@ def model_of(session_result):
     return None
 
 
+def remove_scratch(cwd):
+    scratch = os.path.join(cwd, SCRATCH_NAME)
+    real_cwd = os.path.realpath(cwd)
+    real_scratch = os.path.realpath(scratch)
+    try:
+        inside = os.path.commonpath([real_cwd, real_scratch]) == real_cwd
+    except ValueError:
+        inside = False
+    if (os.path.basename(real_scratch) != SCRATCH_NAME or not inside
+            or os.path.islink(scratch) or not os.path.isdir(scratch)):
+        return False
+    try:
+        shutil.rmtree(scratch)
+    except OSError:
+        return False
+    return True
+
+
 def main():
     label = "no-label"
     out_dir = os.path.join(os.getcwd(), "Logs")
+    profile = None
+    apply_only = None
     args = sys.argv[1:]
     i = 0
     while i < len(args):
-        if args[i] == "--out" and i + 1 < len(args):
+        a = args[i]
+        if a == "--out" and i + 1 < len(args):
             out_dir = args[i + 1]
             i += 2
-        elif not args[i].startswith("--"):
-            label = args[i]
+        elif a == "--profile" and i + 1 < len(args):
+            profile = args[i + 1]
+            i += 2
+        elif a == "--apply-profile" and i + 1 < len(args):
+            apply_only = args[i + 1]
+            i += 2
+        elif a in ("-h", "--help"):
+            print(__doc__)
+            sys.exit(0)
+        elif not a.startswith("--"):
+            label = a
             i += 1
         else:
             i += 1
+
+    for p in (profile, apply_only):
+        if p and p not in PROFILES:
+            print(f"неизвестный профиль {p}: {sorted(PROFILES)}",
+                  file=sys.stderr)
+            sys.exit(1)
+
+    cwd = os.getcwd()
+    if apply_only:
+        apply_profile(cwd, apply_only)
+        sys.exit(0)
 
     devin = find_devin()
     if not devin:
         print("devin CLI не найден", file=sys.stderr)
         sys.exit(1)
 
-    cwd = os.getcwd()
+    if profile:
+        apply_profile(cwd, profile)
+    metrics = {"label": label}
+    if profile:
+        metrics["profile"] = profile
+
     scratch = os.path.join(cwd, SCRATCH_NAME)
     os.makedirs(scratch, exist_ok=True)
     os.makedirs(out_dir, exist_ok=True)
 
-    metrics = {"label": label}
     acp = Acp(devin, cwd)
     sid = None
     try:
@@ -191,6 +343,10 @@ def main():
         call(acp, "authenticate", {
             "methodId": "devin-browser",
             "_meta": {"api_key": api_key()}}, step="authenticate")
+        # mcpServers — обязательное поле протокола (пустой список = без
+        # доп. серверов сессии); серверы проекта грузятся из
+        # .devin/mcp_config.local.json в cwd — проверено: mcp__rider__*
+        # вызовы доходят до IDE.
         s = call(acp, "session/new", {"cwd": cwd, "mcpServers": []},
                  timeout=90, step="session/new")
         sid = s["sessionId"]
@@ -199,17 +355,18 @@ def main():
 
         modes = s.get("modes", {})
         avail = {m.get("id") for m in modes.get("availableModes", [])}
-        mode = "smart" if "smart" in avail else modes.get(
-            "currentModeId", "accept-edits")
-        metrics["permission_mode"] = mode
-        if mode != "smart":
-            metrics["mode_note"] = ("smart недоступен — MCP-инструменты "
-                                    "могли быть заблокированы")
-        try:
-            call(acp, "session/set_mode",
-                 {"sessionId": sid, "modeId": mode}, timeout=30)
-        except RuntimeError:
-            pass
+        if "smart" in avail:
+            try:
+                call(acp, "session/set_mode",
+                     {"sessionId": sid, "modeId": "smart"}, timeout=30)
+            except RuntimeError as e:
+                metrics["mode_error"] = str(e)
+        actual = current_mode(acp) or modes.get("currentModeId")
+        metrics["permission_mode"] = actual or "n/a"
+        if actual != "smart":
+            metrics["mode_note"] = (
+                f"режим {actual or 'unknown'} — MCP-инструменты могли "
+                "быть заблокированы, A/B-дельта искажена")
 
         start = time.time()
         res = call(acp, "session/prompt", {
@@ -236,15 +393,28 @@ def main():
         if sid:
             try:
                 call(acp, "session/delete", {"sessionId": sid}, timeout=30)
+                metrics["session_deleted"] = True
             except Exception:
-                pass
+                metrics["session_deleted"] = False
         acp.kill()
+
+    try:
+        git_new = subprocess.run(
+            ["git", "status", "--porcelain"], cwd=cwd,
+            capture_output=True, text=True, timeout=20).stdout
+        metrics["git_status_tail"] = [
+            l for l in git_new.splitlines()
+            if SCRATCH_NAME not in l and ".devin/" not in l]
+    except Exception:
+        pass
+
+    metrics["scratch_removed"] = remove_scratch(cwd)
 
     with open(os.path.join(out_dir, f"events-{label}.jsonl"), "w") as f:
         for e in acp.events:
             f.write(json.dumps(e, ensure_ascii=False) + "\n")
-    if os.path.isdir(scratch) and scratch.endswith(SCRATCH_NAME):
-        shutil.rmtree(scratch, ignore_errors=True)
+    with open(os.path.join(out_dir, "runs.jsonl"), "a") as f:
+        f.write(json.dumps(metrics, ensure_ascii=False) + "\n")
 
     print(json.dumps(metrics, ensure_ascii=False, indent=1))
     print(f"\n## harness-test — {label}\n")
@@ -252,6 +422,10 @@ def main():
     outp = metrics.get("cum_output_tokens", "n/a")
     total = (inp + outp) if isinstance(inp, (int, float)) and isinstance(
         outp, (int, float)) else "n/a"
+    scratch_msg = ("scratch удалён" if metrics.get("scratch_removed")
+                   else "scratch НЕ удалён")
+    sess_msg = (f"сессия {sid} удалена" if metrics.get("session_deleted")
+                else "сессия НЕ удалена")
     for k, v in [
         ("Задача", "harness-bench v2 (фиксированная)"),
         ("Permission mode", metrics.get("permission_mode", "n/a")),
@@ -262,7 +436,7 @@ def main():
         ("Время (wall)", f"{metrics.get('wall_s', 'n/a')}s"),
         ("Tool calls / files", f"{metrics.get('tool_calls', 'n/a')} / "
          f"{metrics.get('files_changed', 'n/a')}"),
-        ("Очистка", f"scratch удалён, сессия {sid or 'n/a'} удалена"),
+        ("Очистка", f"{scratch_msg}, {sess_msg}"),
     ]:
         if metrics.get("error") and k == "Токены":
             v = f"FAIL: {metrics['error']}"

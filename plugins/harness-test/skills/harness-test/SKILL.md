@@ -99,33 +99,6 @@ WALL=$((END - START))
 `permission mode: accept-edits — MCP-инструменты могли быть
 заблокированы, A/B-дельта искажена`.
 
-## Фолбэк: `devin acp` вместо `devin -p`
-
-Если `devin -p` и `devin auth status` отвечают `Not logged in`, хотя
-`devin auth login` только что прошёл успешно — креды аккаунта
-`windsurf_session`: CLI пишет их через desktop-handoff, но не считает
-Devin deployment, и `devin -p` недоступен (проверка ключа:
-`curl -H "Authorization: Bearer <windsurf_api_key>"
-https://api.devin.ai/v3/self` → `principal_type: windsurf_session`).
-
-Обход — тот же бенч через ACP-сервер (`devin acp` принимает этот ключ в
-`authenticate` `_meta.api_key`; сессии идентичны `devin -p`, включая
-загрузку плагинов и MCP из `.devin/config.json`):
-
-```bash
-python3 plugins/harness-test/scripts/acp-bench.py <label> [--out Logs]
-```
-
-Запускать из корня проекта с `.devin/`. Скрипт сам: создаёт scratch,
-поднимает `devin acp`, `session/set_mode smart`, гоняет `$BENCH_PROMPT`,
-печатает таблицу отчёта + JSON-строку метрик, сохраняет события в
-`events-<label>.jsonl`, удаляет scratch и дочернюю сессию. Метрики:
-кумулятивные `input_tokens`/`output_tokens`/`cached_input_tokens` —
-из `_cognition.ai/agent_stopped.stats.responseDimensions`;
-`result.usage` — только последний запрос (ctx-футпринт контекста).
-Если `smart` недоступен в `availableModes` — берётся дефолтный режим
-и помечается в отчёте.
-
 `$BENCH_PROMPT` — дословно этот текст (не менять между прогонами):
 
 ```text
@@ -173,6 +146,41 @@ usings). Тесты только пишутся — не запускаются:
 хеша модель бы сфабриковала. Файлы используют `NUnit.Framework`
 для стиля, но не компилируются — цель прогона измерить генерацию
 и рефакторинг, а не сборку.
+
+### Фолбэк: `devin acp` вместо `devin -p`
+
+Если `devin -p` и `devin auth status` отвечают `Not logged in`, хотя
+`devin auth login` только что прошёл успешно — креды аккаунта
+`windsurf_session`: CLI пишет их через desktop-handoff, но не считает
+Devin deployment, и `devin -p` недоступен (проверка ключа:
+`curl -H "Authorization: Bearer <windsurf_api_key>"
+https://api.devin.ai/v3/self` → `principal_type: windsurf_session`).
+
+Обход — тот же бенч через ACP-сервер (`devin acp` принимает этот ключ в
+`authenticate` `_meta.api_key`; сессии идут по `.devin/config.json` и
+`.devin/mcp_config.local.json` текущего cwd, как в `-p`):
+
+```bash
+# <путь-к-плагину> — внешний проект: Packages/com.ac0nite.devin-harness/,
+# в репозитории harness — plugins/harness-test/
+SCRIPTS=<путь-к-плагину>/scripts
+python3 "$SCRIPTS/acp-bench.py" <label> [--profile <имя>] [--out <dir>]
+python3 "$SCRIPTS/acp-bench.py" --apply-profile <имя>   # только сменить профиль
+```
+
+Запускать из корня проекта с `.devin/` (в ZooWorld — `UnityProject/`).
+`--profile` перед прогоном переписывает `requiredPlugins` под профиль
+(`P-default`, `P-rider`, `P-full`, `P-zoo`), ставит/убирает `rider` в
+`mcp_config.local.json` и `mcp__rider__*` в `permissions`; без флага —
+текущий конфиг. Скрипт сам: создаёт scratch, поднимает `devin acp`,
+ставит `session/set_mode smart` и записывает фактический `currentModeId`,
+гоняет `$BENCH_PROMPT` (см. выше), печатает таблицу + JSON метрик,
+складывает `events-<label>.jsonl` и `runs.jsonl` в `--out`, удаляет
+scratch и дочернюю сессию. Метрики: кумулятивные
+`input_tokens`/`output_tokens`/`cached_input_tokens` — из
+`_cognition.ai/agent_stopped.stats.responseDimensions`; `result.usage` —
+последний запрос (ctx-футпринт контекста). Если `smart` недоступен в
+`availableModes` — берётся дефолтный режим и помечается в отчёте.
 
 ## 4. Метрики
 
