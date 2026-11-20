@@ -323,16 +323,38 @@
 
 ### T09. Плагин `style-terse` (эксперимент)
 
-- `plugins/style-terse/`: `AGENTS.md` на русском, ≤ 1 500 байт: ответ
-  первым, без вводных и пересказа, код/команды/ошибки дословно, без
-  собственных правил коммитов. Основа — правила `skills/caveman/SKILL.md`
-  из `JuliusBrussee/caveman` (Apache-2.0): `LICENSE` + `SOURCE.md` по
-  образцу `plugins/process-story/skills/design-docs/SOURCE.md` (URL, тег
-  или коммит, что взято, что изменено).
+- `plugins/style-terse/`: `AGENTS.md` на русском, ≤ 1 500 байт — только
+  ядро: ответ первым, без вводных и пересказа, код/команды/ошибки
+  дословно; четыре правила Странка (действительный залог, утвердительная
+  форма, конкретный язык, удаление лишних слов); ссылка на `references/`.
+  Без собственных правил коммитов — `process-verify:commit` их уже несёт;
+  стоп-лист не пересекается с запретами других плагинов harness.
+- `plugins/style-terse/references/anti-slop.md` (по образцу
+  `plugins/ide-rider/references/`) — таксономия AI-паттернов (громкие
+  эпитеты, пустые обороты, промо-прилагательные, заезженная лексика,
+  формат-мусор) с коротким русским стоп-листом («важно отметить»,
+  «ключевой», «является», «позволяет»); грузится по ссылке из
+  `AGENTS.md`, в always-on не попадает. Стоп-лист — переформулировка
+  общих признаков AI-текста, не цитирование Wikipedia.
+- Источники — один `SOURCE.md` (заголовок `# Sources`, подраздел на
+  каждый upstream; поля — по образцу
+  `plugins/process-story/skills/design-docs/SOURCE.md`: URL, тег/коммит,
+  что взято, что изменено):
+  - `JuliusBrussee/caveman` → `skills/caveman/SKILL.md` (Apache-2.0) —
+    правила «ответ первым»; `LICENSE` рядом;
+  - `softaworks/agent-toolkit` → `skills/writing-clearly-and-concisely`
+    (MIT, © Leonardo Flores 2026; оригинал `joshuadavidthomas/agent-skills`,
+    MIT, © Josh Thomas 2025). Берём: правила Странка и структуру
+    таксономии AI-паттернов. Не берём: раздел *Elementary Rules of
+    Usage* (английская грамматика и пунктуация, правила 1–7), словарь
+    часто злоупотребляемых слов, US-конвенции формы, текст
+    `signs-of-ai-writing.md` (Wikipedia, CC BY-SA).
+- Все новые файлы плагина — с `.meta`, GUID уникальны.
 - Запись в `catalog.json`, не в `default`.
 - Замер: `/harness-test` ×3 `P-default` с плагином и без; смотреть
   output-токены.
-- AC: AC-8.
+- AC: AC-8; фактический размер `AGENTS.md` ≤ 1 500 байт;
+  `audit.py validate` — 0 errors.
 
 ### T10. Итог
 
