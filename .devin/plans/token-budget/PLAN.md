@@ -44,7 +44,7 @@
 
 | ID | Задача | Зависит от | Статус |
 |---|---|---|---|
-| T01 | `audit.py budget` | — | TODO |
+| T01 | `audit.py budget` | — | DONE |
 | T02 | Исходный замер | T01 | TODO |
 | T03 | Сократить `unity-baseline/AGENTS.md` | T02 | TODO |
 | T04 | Сократить `ide-rider`, `lib-mirror`, `process-story` AGENTS.md | T03 | TODO |
