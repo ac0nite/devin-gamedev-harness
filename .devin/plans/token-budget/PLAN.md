@@ -189,8 +189,9 @@
   «Enterprise Controls»). Запустить
   `/process-verify:review-gate` на маленьком диффе, модель видна в
   `/session-stats` или транскрипте.
-- Раздел «Экономия токенов» в `plugins/harness-guide` (скилл — выяснить
-  подходящий) и строка в `COOKBOOK.md`: выбор модели (Fusion / `swe` /
+- Раздел «Экономия токенов» в
+  `plugins/harness-guide/skills/general-guideline/SKILL.md` и строка в
+  `COOKBOOK.md`: выбор модели (Fusion / `swe` /
   `opus`), одна задача — одна сессия, `/context`, `/compact`, `/usage`,
   `/session-stats`, `subagent_explore` вместо `subagent_general`.
   Только факты из документации Devin с ссылками на разделы.

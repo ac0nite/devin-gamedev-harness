@@ -97,7 +97,8 @@ allowed-tools:
 
 Этот раздел включай в гайд всегда — факты про Devin CLI, не зависят
 от подключённых плагинов. Формулировки бери дословно из списка ниже
-(источники — разделы https://docs.devin.ai/cli/…, проверять по ним):
+(источники — `docs.devin.ai/cli/models`, `docs.devin.ai/cli/reference/commands`,
+`docs.devin.ai/cli/subagents`; сверять по ним):
 
 - **Модель под задачу.** `/model` — смена модели внутри сессии;
   короткие имена (`opus`, `swe`, `codex`…) резолвятся в последнюю
@@ -118,9 +119,12 @@ allowed-tools:
   (`subagent_explore` — на модели subagent-роутера). `model:` во
   frontmatter кастомного субагента — единственный способ пустить
   write-capable субагента не на модели родителя. Ревьюеры
-  `process-verify` (`reviewer`, `plan-reviewer`) закреплены на
-  `model: swe`. Источник: subagents → «Which Model Does a Subagent
-  Use?», «Influencing the Model».
+  `process-verify` (`reviewer`, `plan-reviewer`) закреплены на `model:`
+  из frontmatter — фактическое значение бери из
+  `process-verify/agents/{reviewer,plan-reviewer}.md`, если файлы
+  плагина доступны (сейчас `swe`); не доступны — пиши «модель из
+  frontmatter агента» без угадывания. Источник: subagents → «Which
+  Model Does a Subagent Use?», «Influencing the Model».
 
 ## Формат
 
