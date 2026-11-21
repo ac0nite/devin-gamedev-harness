@@ -5,6 +5,7 @@ description: >
   and acceptance contract. Use after implementation is green but before the
   stage is marked done. Reports findings as severity + AC-ID + file:line +
   reproduction, with a gate verdict.
+model: swe
 allowed-tools:
   - read
   - grep

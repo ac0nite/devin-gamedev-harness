@@ -38,6 +38,7 @@
 | Профилирование Unity через Rider | `/ide-rider:unity-profiler` |
 | Rider MCP недоступен / сменился порт | `/ide-rider:rider-connect` |
 | Гайд «что вызывать» под подключённые плагины | `/harness-guide:general-guideline` |
+| Тратить меньше токенов | раздел «Экономия токенов» в гайде `general-guideline` (модель под задачу, сессии, `/compact`, `/usage`, субагенты) |
 | Гайд по liveops-ритму под подключённые плагины | `/harness-guide:liveops-guidelines` |
 | Замер ресурсов сессии (A/B: плагин вкл/выкл) | `/harness-test` |
 

@@ -49,7 +49,7 @@
 | T03 | Сократить `unity-baseline/AGENTS.md` | T02 | DONE |
 | T04 | Сократить `ide-rider`, `lib-mirror`, `process-story` AGENTS.md | T03 | DONE |
 | T05 | Лимит `description` + переписать длинные | T04 | DONE |
-| T06 | `model: swe` для ревьюеров + раздел об экономии | T05 | TODO |
+| T06 | `model: swe` для ревьюеров + раздел об экономии | T05 | DONE |
 | T07 | MCP (Rider, Unity) и Mirror | T06 | TODO |
 | T08 | Плагин `tool-rtk` (эксперимент) | T07 | TODO |
 | T09 | Плагин `style-terse` (эксперимент) | T08 | TODO |

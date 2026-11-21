@@ -5,6 +5,7 @@ description: >
   that produced it. Use after a stage implemented via story-loop or a
   documented plan is complete, before it is called done. Reports
   CRITICAL/HIGH/MEDIUM findings with file:line and a verdict.
+model: swe
 allowed-tools:
   - read
   - grep
