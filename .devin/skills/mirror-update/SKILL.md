@@ -86,7 +86,9 @@ Mirror Networking. Выполняй ПОЛНУЮ регенерацию арте
   Asset Store build (v96.0.1) отстаёт от GitHub-релизов на месяцы — без
   пометки запрет будет ложно срабатывать на стор-установках.
 - `AGENTS.md` — < 40 строк: таблица «сценарий → `/lib-mirror:<skill>`/rule»
-  + жёсткие запреты.
+  + только те жёсткие запреты, которых нет в `rules/*.md` и скиллах
+  (rules грузятся glob-триггером сами, процедуры — по ссылке из таблицы;
+  дублирование запрещено).
 - `hooks.json` — PostToolUse matcher `"^(edit|write)$"` (regex по tool_name!):
   grep по deprecated API в `*.cs`, вывод `additionalContext` с заменами.
   Паттерны — scoped: для общих имён вроде `clientAuthority` обязателен
