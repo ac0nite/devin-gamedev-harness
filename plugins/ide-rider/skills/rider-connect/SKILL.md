@@ -4,9 +4,8 @@ description: >
   Подключение к живому Rider MCP: найти реальный порт, прописать в
   .devin/mcp_config.local.json, проверить ответ endpoint'а. Использовать, когда
   mcp__rider__* недоступны, MCP не подключается, сменился порт или MCP только
-  что включён. Триггер: «rider
-  mcp не работает», «синхронизируй порт», «tools not appearing», «Unable to
-  determine the target project».
+  что включён. Триггер: «rider mcp не работает», «синхронизируй порт»,
+  «tools not appearing», «Unable to determine the target project».
 triggers:
   - user
   - model

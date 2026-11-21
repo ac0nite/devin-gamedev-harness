@@ -3,7 +3,7 @@ name: unity-dod-architecture
 description: >
   Гайд по DOD-архитектуре книги «High Performance Unity Game Development» Nitzan Wilnai.
   Использовать при работе по DOD-книге: генерация DOD-кода, скаффолд фичи, проверка на
-  DOD-нарушения, ядерные классы (Balance, GameData, Logic, Board, Singleton). Триггер:
+  DOD-нарушения, ядерные классы (Balance, GameData, Logic, Board, Game) и Singleton. Триггер:
   «balance data», «static logic functions», «tooltime parsing», «DOTS», «ECS», «Jobs»,
   «Burst» и другие концепции книги.
 triggers:
