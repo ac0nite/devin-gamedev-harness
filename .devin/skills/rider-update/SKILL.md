@@ -10,7 +10,10 @@ argument-hint: "[url MCP-endpoint Rider — опционально]"
 Обновление ТОЧЕЧНОЕ, не регенерация: порт несёт стабильный дифф
 против upstream, зафиксированный в `plugins/ide-rider/SOURCE.md`:
 
-- `description` на русском, frontmatter по конвенции репо
+- `description` на русском, ≤ 400 символов (WARN `validate` при > 500):
+  что делает + когда вызывать + триггер-фразы; поле локальное —
+  `/rider-check` сверяет только `metadata.json`, upstream-текст не
+  возвращать; frontmatter по конвенции репо
   (`triggers`, `allowed-tools` с `mcp__rider__*`);
 - прямые вызовы `mcp__rider__<tool>` вместо роутера `execute_tool`:
   `--flag`-аргументы становятся JSON-свойствами с тем же именем;

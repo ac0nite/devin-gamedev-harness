@@ -75,7 +75,9 @@ Mirror Networking. Выполняй ПОЛНУЮ регенерацию арте
 ## КОНТРАКТ ВЫХОДА
 
 - `skills/<name>/SKILL.md` — frontmatter: `name` (== имени каталога — проверяет
-  валидатор), `description`, `argument-hint`, `triggers`, `allowed-tools`.
+  валидатор), `description` ≤ 400 символов — что делает + когда вызывать +
+  триггер-фразы (WARN `validate` при > 500), `argument-hint`, `triggers`,
+  `allowed-tools`.
   Тело: пошаговая процедура + примеры кода из документации с полным URL-источником.
 - `skills/mirror/SKILL.md` — карточка-хаб: короткое описание, минимальный
   сниппет, таблица скиллов пакета, строка `Upstream: …, upstream-version:`.

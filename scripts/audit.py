@@ -476,9 +476,38 @@ def fmt_version(v):
     return '.'.join(map(str, v)) if v else '?'
 
 
+DESC_WARN_LIMIT = 500
+
+
+def check_descriptions():
+    """WARN for skill/agent `description` over the soft budget; not an error —
+    upstream-synced plugins (ide-rider, lib-mirror) may regrow past it."""
+    warnings = []
+    for d in plugin_dirs():
+        pdir = os.path.join(PLUGINS, d)
+        sdir = os.path.join(pdir, 'skills')
+        if os.path.isdir(sdir):
+            for s in sorted(os.listdir(sdir)):
+                sf = os.path.join(sdir, s, 'SKILL.md')
+                if os.path.isfile(sf):
+                    n = len(description_of(sf))
+                    if n > DESC_WARN_LIMIT:
+                        warnings.append(f'{rel(sf)}: description {n} chars > {DESC_WARN_LIMIT}')
+        adir = os.path.join(pdir, 'agents')
+        if os.path.isdir(adir):
+            for f in sorted(os.listdir(adir)):
+                p = os.path.join(adir, f)
+                if f.endswith('.md') and os.path.isfile(p):
+                    n = len(description_of(p))
+                    if n > DESC_WARN_LIMIT:
+                        warnings.append(f'{rel(p)}: description {n} chars > {DESC_WARN_LIMIT}')
+    return warnings
+
+
 def run_validate():
     e1, w1 = check_meta()
-    return {'errors': e1 + check_structure(), 'warnings': w1}
+    return {'errors': e1 + check_structure(),
+            'warnings': w1 + check_descriptions()}
 
 
 def run_freshness():
