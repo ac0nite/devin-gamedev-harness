@@ -23,6 +23,8 @@
   для фолбэка на grep.
 - Идентификаторы — через `mcp__rider__*`, не grep. grep — fallback:
   инструмента нет в сессии, таймаут, файл вне солюшена, язык вне Rider.
+- Строки, комментарии, конфиги и сообщения логов — через
+  `mcp__rider__search_text` / `search_regex`; grep — fallback.
 - «Ноль usages» не доказывает мёртвый код: рефлексия, сериализация,
   Unity-сообщения и ассеты вне индекса.
 - Rename `[SerializeField]`-поля ломает сериализованные данные — запрет
@@ -30,10 +32,11 @@
   IDE-рефакторинга.
 - Доступность инструмента в Ask/read-only — по `readOnlyHint` в
   `references/toolset.json`; без хинта нужен Code-режим.
-- `Unable to determine the target project` при проверенном `rootFolder`
-  и явных аргументах — сбой эмита аргументов клиента, не сервера: один
-  повтор, дальше сообщить пользователю; grep-фолбэк не поможет
-  (`/ide-rider:rider-connect`).
+- `Unable to determine the target project`: если `rootFolder` не был
+  передан — повторить один раз с каталогом открытого солюшена; если
+  `rootFolder` проверен и аргументы явны — сбой эмита аргументов
+  клиента, не сервера: один повтор, дальше сообщить пользователю;
+  grep-фолбэк не поможет (`/ide-rider:rider-connect`).
 - Компиляционная проверка без Unity: `build_solution_start` →
   `build_solution_state`; проблемы — `get_project_problems` /
   `get_file_problems`. Не заменяет прогон тестов и игры.
