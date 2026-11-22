@@ -44,7 +44,7 @@ Answer the user's Mirror Networking question from official sources. Do not guess
 - Answer the question concisely, then cite the source URL(s).
 - If the docs contradict what the user assumed, say so explicitly.
 - Flag deprecated APIs mentioned in the user's code and point to the replacement
-  (see `skills/mirror-migrate/references/deprecated-api.md`).
+  (see `../mirror-migrate/references/deprecated-api.md`).
 - Docs describe master and may include unreleased changes — check version
   annotations `(≥96.x)`/`unreleased` before presenting an API as available;
   the user's installed version comes from the SessionStart context or manifest.

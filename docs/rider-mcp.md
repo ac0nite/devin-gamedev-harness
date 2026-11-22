@@ -224,6 +224,12 @@ mcp disable rider` на уровне MCP (плюс `disabledTools` для точ
 сокрытия); runtime-вилка «`execute_tool` есть?» в каждом скилле —
 graceful degradation к grep/Edit по дизайну rider-skills.
 
+`disabledTools` управляется каталогом: Apply перезаписывает поле в
+`mcp_config.local.json` значением из `catalog.json`, локальные правки
+массива не переживают Apply. Точечную настройку делать в каталоге
+(`disabledTools: null` — поле в локальном конфиге не трогается) или
+отключать сервер целиком.
+
 ### Открытые пункты интеграции — статус на 2026-11-18
 
 - ~~`catalog.json` `mcpServers` умеет только `command`+`args`~~ —
@@ -257,7 +263,11 @@ graceful degradation к grep/Edit по дизайну rider-skills.
   (UE/CMake/dotTrace, VCS-in-IDE, низкоуровневая отладка, роутер
   `execute_tool`, дубли встроенных инструментов); живой список —
   48 инструментов, вызов скрытого отклоняется
-  (`Tool '…' is disabled on server 'rider'`).
+  (`Tool '…' is disabled on server 'rider'`). Поле управляется
+  каталогом: Apply перезаписывает `disabledTools` в
+  `.devin/mcp_config.local.json` значением из `catalog.json` —
+  локальные правки списка не сохраняются (в отличие от `url`,
+  который Apply не трогает).
 - Синхронизация: `/rider-check` + `/rider-update` в `.devin/skills/`
   реализованы по спецификации выше.
 - End-to-end на BattleCity (Rider 2026.3.0.1, живой): `find_usages`

@@ -438,8 +438,10 @@ namespace DevinHarness.EditorTools
         private static JsonValue StringArray(IEnumerable<string> items)
         {
             var arr = JsonValue.NewArray();
+            var seen = new HashSet<string>();
             foreach (var s in items)
             {
+                if (string.IsNullOrEmpty(s) || !seen.Add(s)) continue;
                 arr.ArrayItems.Add(JsonValue.FromString(s));
             }
             return arr;

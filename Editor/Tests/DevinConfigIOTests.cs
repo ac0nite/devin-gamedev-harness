@@ -428,6 +428,31 @@ namespace DevinHarness.EditorTools.Tests
         }
 
         [Test]
+        public void WriteUrlMcpServer_DisabledTools_Skips_Empty_And_Duplicates()
+        {
+            DevinConfigIO.WriteUrlMcpServer("rider", "http://127.0.0.1:64482/stream", "http",
+                disabledTools: new List<string> { "execute_tool", "", null, "execute_tool", "git_status" });
+
+            var dt = JsonParser.Parse(File.ReadAllText(DevinConfigIO.McpLocalPath))
+                ["mcpServers"]["rider"]["disabledTools"];
+            Assert.AreEqual(2, dt.ArrayItems.Count);
+            Assert.AreEqual("execute_tool", dt.ArrayItems[0].StringValue);
+            Assert.AreEqual("git_status", dt.ArrayItems[1].StringValue);
+        }
+
+        [Test]
+        public void WriteUnityMcpServer_DisabledTools_Skips_Empty_And_Duplicates()
+        {
+            DevinConfigIO.WriteUnityMcpServer(_root,
+                disabledTools: new List<string> { "editor_quit", "", "editor_quit" });
+
+            var dt = JsonParser.Parse(File.ReadAllText(DevinConfigIO.McpLocalPath))
+                ["mcpServers"]["unity"]["disabledTools"];
+            Assert.AreEqual(1, dt.ArrayItems.Count);
+            Assert.AreEqual("editor_quit", dt.ArrayItems[0].StringValue);
+        }
+
+        [Test]
         public void ProbeMcpServerName_Dead_Port_Returns_Null()
         {
             Assert.Null(DevinConfigIO.ProbeMcpServerName("http://127.0.0.1:1/stream", 500));
