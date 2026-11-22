@@ -121,6 +121,13 @@ T09: новый плагин `style-terse` (эксперимент, не в `def
 изменились; `P-full` вырос до 13 376 Б (с `tool-rtk` и `style-terse`),
 вывод `audit.py budget` — `Logs/budget-t09-head.txt`.
 
+Правки по ревью bf16fa7: `P-full` в `acp-bench.py` собирается из
+`catalog.json` (plugins + libraries) — определение совпадает с
+`audit.py budget`; до правки список был захардкожен без `tool-rtk`
+и `style-terse`. Добавлена метрика `first_req_input` (`inputTokens`
+первого `usage_update`) — в сводке прогона строка «ctx первого
+запроса»; прогонов после правки не было, цифры точек не менялись.
+
 ## Динамика (`/harness-test`, медиана [min–max])
 
 input/output/total — кумулятивные токены сессии без кэша

@@ -8,9 +8,10 @@
 
 Один запуск = один процесс `devin acp` и одна сессия: initialize →
 authenticate → session/new → session/set_mode smart → session/prompt →
-session/delete. Метрики — `_cognition.ai/agent_stopped.stats` и
-`result.usage`; события — в <out-dir>/events-<label>.jsonl, строка метрик
-дописывается в <out-dir>/runs.jsonl.
+session/delete. Метрики — `_cognition.ai/agent_stopped.stats`,
+`result.usage` и первый `usage_update` (`cognition.ai/inputTokens` лежит
+в `_meta`, не в `usage`); события — в <out-dir>/events-<label>.jsonl,
+строка метрик дописывается в <out-dir>/runs.jsonl.
 
 Запускать из корня проекта (там, где `.devin/`):
     python3 acp-bench.py [label] [--profile <имя>] [--out <dir>]
@@ -95,16 +96,9 @@ PROFILES = {
     "P-rtk": ["unity-baseline", "unity-mcp", "tool-rtk"],
     "P-terse": ["unity-baseline", "unity-mcp", "style-terse"],
     "P-rider": ["unity-baseline", "unity-mcp", "ide-rider"],
-    "P-full": [
-        "unity-baseline", "unity-mcp", "unity-knowledge", "unity-workflow",
-        "ui-ux", "game-patterns", "netcode-patterns", "process-story",
-        "process-verify", "ide-rider", "harness-guide", "harness-test",
-        "lib-unitask", "lib-prime-tween", "lib-dotween", "lib-vcontainer",
-        "lib-r3", "lib-memorypack", "lib-messagepack", "lib-netcode",
-        "lib-mirror", "lib-litenetlib", "lib-input-system", "lib-cinemachine",
-        "lib-animancer", "lib-addressables", "lib-naughty-attributes",
-        "lib-zlogger", "lib-nsubstitute", "lib-unity-localization",
-    ],
+    # P-full — все plugins + libraries из catalog.json (как в
+    # audit.py budget); список собирается в apply_profile, None — метка.
+    "P-full": None,
     "P-zoo": [
         "unity-baseline", "unity-mcp", "unity-knowledge", "unity-workflow",
         "game-patterns", "process-story", "process-verify", "harness-guide",
@@ -162,9 +156,18 @@ def apply_profile(cwd, profile):
     with open(cfg_path) as f:
         cfg = json.load(f)
     root = _plugins_root(cfg)
+    plugins = PROFILES[profile]
+    if plugins is None:
+        cat_path = os.path.join(os.path.dirname(root), "catalog.json")
+        with open(cat_path) as f:
+            cat = json.load(f)
+        entries = cat.get("plugins", []) + cat.get("libraries", [])
+        plugins = list(dict.fromkeys(
+            os.path.basename(e.get("pluginPath", ""))
+            for e in entries if e.get("pluginPath")))
     cfg["requiredPlugins"] = [
         {"source": "local", "path": os.path.join(root, p)}
-        for p in PROFILES[profile]
+        for p in plugins
     ]
     perms = cfg.setdefault("permissions", {})
     allow = perms.get("allow", [])
@@ -194,7 +197,7 @@ def apply_profile(cwd, profile):
         servers.pop("rider", None)
     with open(mcp_path, "w") as f:
         json.dump(mcp, f, ensure_ascii=False)
-    print(f"profile {profile}: {len(PROFILES[profile])} plugins, "
+    print(f"profile {profile}: {len(plugins)} plugins, "
           f"rider={'on' if profile in RIDER_PROFILES else 'off'}")
 
 
@@ -407,6 +410,13 @@ def main():
         metrics["last_req_input"] = res.get("usage", {}).get("inputTokens")
 
         for e in acp.events:
+            upd = e.get("params", {}).get("update", {})
+            if ("first_req_input" not in metrics
+                    and e.get("method") == "session/update"
+                    and upd.get("sessionUpdate") == "usage_update"):
+                tok = upd.get("_meta", {}).get("cognition.ai/inputTokens")
+                if tok is not None:
+                    metrics["first_req_input"] = tok
             if e.get("method") == "_cognition.ai/agent_stopped":
                 st = e.get("params", {}).get("stats", {})
                 metrics["tool_calls"] = st.get("toolCalls")
@@ -461,6 +471,7 @@ def main():
         ("Модель", metrics.get("model_label") or metrics.get("model", "n/a")),
         ("Токены", f"in {inp} / out {outp} / total {total}"),
         ("ctx последнего запроса", metrics.get("last_req_input", "n/a")),
+        ("ctx первого запроса", metrics.get("first_req_input", "n/a")),
         ("cached input", metrics.get("cum_cached_input_tokens", "n/a")),
         ("Время (wall)", f"{metrics.get('wall_s', 'n/a')}s"),
         ("Tool calls / files", f"{metrics.get('tool_calls', 'n/a')} / "
