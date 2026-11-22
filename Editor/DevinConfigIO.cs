@@ -438,7 +438,8 @@ namespace DevinHarness.EditorTools
         private static JsonValue StringArray(IEnumerable<string> items)
         {
             var arr = JsonValue.NewArray();
-            var seen = new HashSet<string>();
+            if (items == null) return arr;
+            var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var s in items)
             {
                 if (string.IsNullOrEmpty(s) || !seen.Add(s)) continue;
@@ -650,7 +651,9 @@ namespace DevinHarness.EditorTools
             if (existing != null && existing.Type == JsonValue.Kind.Object)
             {
                 // Merge onto the stored object: foreign fields the menu does
-                // not manage (disabled, disabledTools, user keys) survive.
+                // not manage (disabled, user keys) survive. disabledTools is
+                // catalog-managed — WriteUrl/WriteUnityMcpServer overwrite it
+                // whenever they supply the key.
                 foreach (var kv in server.ObjectItems)
                 {
                     existing.Set(kv.Key, kv.Value);
