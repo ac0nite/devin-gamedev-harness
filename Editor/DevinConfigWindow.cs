@@ -506,7 +506,9 @@ namespace DevinHarness.EditorTools
                     GUILayout.Space(20);
                     if (_rtkPath != null)
                     {
-                        var note = "rtk " + (_rtkVersion ?? "?") + " — " + _rtkPath;
+                        var note = _rtkVersion != null
+                            ? "rtk " + _rtkVersion + " — " + _rtkPath
+                            : "rtk найден, но --version не сработал — " + _rtkPath;
                         if (!string.IsNullOrEmpty(p.PinnedVersion) &&
                             !string.IsNullOrEmpty(_rtkVersion) &&
                             DevinRtk.CompareVersions(_rtkVersion, p.PinnedVersion) < 0)
@@ -514,7 +516,8 @@ namespace DevinHarness.EditorTools
                             note += "  (доступно обновление до " + p.PinnedVersion + ")";
                         }
                         EditorGUILayout.LabelField(note, EditorStyles.miniLabel);
-                        if (GUILayout.Button("Удалить rtk", GUILayout.Width(100)))
+                        if (RtkInInstallDir(_rtkPath) &&
+                            GUILayout.Button("Удалить rtk", GUILayout.Width(100)))
                         {
                             RemoveRtk();
                         }
@@ -824,12 +827,26 @@ namespace DevinHarness.EditorTools
                 return "rtk " + _rtkVersion + " уже установлен: " + _rtkPath;
             }
             var want = pinned ?? "?";
-            var ask = _rtkPath != null
-                ? "Установлен rtk " + (_rtkVersion ?? "?") + " (" + _rtkPath + "), пин — " + want +
-                  ". Установить rtk-oss " + want + " в " + DevinRtk.InstallDir() +
-                  ", с проверкой SHA-256 ассета релиза?"
-                : "Установить rtk-oss " + want + " в " + DevinRtk.InstallDir() +
-                  ", с проверкой SHA-256 ассета релиза?";
+            string ask;
+            if (_rtkPath == null)
+            {
+                ask = "Установить rtk-oss " + want + " в " + DevinRtk.InstallDir() +
+                      ", с проверкой SHA-256 ассета релиза?";
+            }
+            else if (!string.IsNullOrEmpty(pinned) &&
+                     DevinRtk.CompareVersions(_rtkVersion, pinned) > 0)
+            {
+                // Установленное новее пина — это downgrade, не обновление.
+                ask = "Установлен rtk " + _rtkVersion + " (" + _rtkPath + "), пин — " + want +
+                      ". Переустановить на " + want +
+                      ", с проверкой SHA-256 ассета релиза?";
+            }
+            else
+            {
+                ask = "Установлен rtk " + (_rtkVersion ?? "?") + " (" + _rtkPath + "), пин — " + want +
+                      ". Установить rtk-oss " + want + " в " + DevinRtk.InstallDir() +
+                      ", с проверкой SHA-256 ассета релиза?";
+            }
             if (!EditorUtility.DisplayDialog("tool-rtk", ask, "Установить", "Пропустить"))
             {
                 return "rtk не установлен — хук оставляет команды без изменений (плагин безопасен и без бинаря).";
@@ -850,8 +867,31 @@ namespace DevinHarness.EditorTools
             return "rtk установлен: " + bin + " (лог " + logPath + ")";
         }
 
+        /// <summary>Бинарь лежит в каталоге установки пакета, а не в PATH/homebrew?</summary>
+        internal static bool RtkInInstallDir(string binPath)
+        {
+            if (string.IsNullOrEmpty(binPath)) return false;
+            try
+            {
+                var dir = Path.GetDirectoryName(Path.GetFullPath(binPath));
+                var inst = Path.GetFullPath(DevinRtk.InstallDir());
+                return string.Equals(
+                    (dir ?? string.Empty).TrimEnd(Path.DirectorySeparatorChar),
+                    inst.TrimEnd(Path.DirectorySeparatorChar),
+                    StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
+        }
+
         private void RemoveRtk()
         {
+            if (_rtkPath == null) return;
+            if (!RtkInInstallDir(_rtkPath))
+            {
+                _status = "rtk установлен вне " + DevinRtk.InstallDir() +
+                    " — бинарь из PATH/homebrew не трогаем; удалите вручную: " + _rtkPath;
+                return;
+            }
             if (EditorUtility.DisplayDialog("Удалить rtk",
                     "Удалить бинарь " + _rtkPath + "?", "Удалить", "Отмена") &&
                 DevinRtk.Remove(_rtkPath))

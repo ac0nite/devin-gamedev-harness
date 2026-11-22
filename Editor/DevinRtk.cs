@@ -3,7 +3,10 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
+using UnityEditor;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -141,16 +144,22 @@ namespace DevinHarness.EditorTools
                 };
                 psi.Environment["RTK_VERSION"] = "v" + version;
                 psi.Environment["RTK_EDITION"] = "oss";
+                psi.Environment["RTK_INSTALL_DIR"] = InstallDir();
                 using (var p = Process.Start(psi))
                 {
                     if (p == null) return "failed to start sh";
-                    var outp = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
+                    var sb = new StringBuilder();
+                    p.OutputDataReceived += (s, e) => { if (e.Data != null) sb.AppendLine(e.Data); };
+                    p.ErrorDataReceived += (s, e) => { if (e.Data != null) sb.AppendLine(e.Data); };
+                    p.BeginOutputReadLine();
+                    p.BeginErrorReadLine();
                     if (!p.WaitForExit(120000))
                     {
                         try { p.Kill(); } catch { }
-                        return outp + "\ninstall timed out";
+                        return sb.ToString() + "\ninstall timed out";
                     }
-                    return outp + "\nexit=" + p.ExitCode;
+                    p.WaitForExit();
+                    return sb.ToString() + "\nexit=" + p.ExitCode;
                 }
             }
             catch (Exception e) { return "install failed: " + e.Message; }
@@ -205,12 +214,22 @@ namespace DevinHarness.EditorTools
                 {
                     req.downloadHandler = new DownloadHandlerFile(path);
                     req.timeout = 60;
+                    req.SetRequestHeader("User-Agent", "devin-harness");
                     var op = req.SendWebRequest();
-                    while (!op.isDone) { }
+                    try
+                    {
+                        while (!op.isDone)
+                        {
+                            EditorUtility.DisplayProgressBar(
+                                "devin-harness", "Скачивание " + Path.GetFileName(path), op.progress);
+                            Thread.Sleep(10);
+                        }
+                    }
+                    finally { EditorUtility.ClearProgressBar(); }
                     return req.result == UnityWebRequest.Result.Success;
                 }
             }
-            catch { return false; }
+            catch { EditorUtility.ClearProgressBar(); return false; }
         }
 
         private static string ExpectedSha(string sumsPath, string asset)
@@ -218,7 +237,9 @@ namespace DevinHarness.EditorTools
             foreach (var line in File.ReadAllLines(sumsPath))
             {
                 var parts = line.Trim().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-                if (parts.Length == 2 && parts[1] == asset) return parts[0];
+                // sha256sum -b пишет "hash  *name" — снимаем '*', имя сравниваем без регистра.
+                if (parts.Length == 2 && string.Equals(parts[1].TrimStart('*'), asset,
+                        StringComparison.OrdinalIgnoreCase)) return parts[0];
             }
             return null;
         }
@@ -267,13 +288,20 @@ namespace DevinHarness.EditorTools
                 using (var p = Process.Start(psi))
                 {
                     if (p == null) return -1;
+                    var sb = new StringBuilder();
+                    p.OutputDataReceived += (s, e) => { if (e.Data != null) sb.AppendLine(e.Data); };
+                    p.ErrorDataReceived += (s, e) => { if (e.Data != null) sb.AppendLine(e.Data); };
+                    p.BeginOutputReadLine();
+                    p.BeginErrorReadLine();
                     p.StandardInput.Close();
-                    output = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
                     if (!p.WaitForExit(timeoutMs))
                     {
                         try { p.Kill(); } catch { }
+                        output = sb.ToString();
                         return -1;
                     }
+                    p.WaitForExit();  // дожидается сброса асинхронных stdout/stderr
+                    output = sb.ToString();
                     return p.ExitCode;
                 }
             }

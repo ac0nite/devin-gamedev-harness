@@ -30,10 +30,13 @@ fi
 cmd="$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2>/dev/null)"
 [ -n "$cmd" ] || exit 0
 
-# Подстановки и многострочность не разбираем — сегмент внутри $( )/` `
-# скрыл бы от проверки не-read-only вызов.
+# Подстановки, перенаправления и многострочность не разбираем: сегмент
+# внутри $( )/` ` скрыл бы от проверки не-read-only вызов, а любой
+# редирект (>, >>, >&, <, <<, <&, <(, >() — пишет в файл или подаёт
+# подстановку на вход) ломает гарантию read-only сегмента.
+# `|`, `&&`, `;` не трогаем — это сегментаторы, не редиректы.
 case "$cmd" in
-  *'$('*|*\`*|*$'\n'*) exit 0 ;;
+  *'$('*|*\`*|*$'\n'*|*'<'*|*'>'*) exit 0 ;;
 esac
 
 # Сегмент безусловно read-only?
@@ -49,7 +52,7 @@ seg_ok() {
       local a
       for a in "$@"; do
         case "$a" in
-          -exec|-execdir|-ok|-okdir|-delete|-fprint|-fprintf) return 1 ;;
+          -exec|-execdir|-ok|-okdir|-delete|-fls|-fprint|-fprint0|-fprintf) return 1 ;;
         esac
       done
       return 0 ;;
@@ -67,6 +70,13 @@ seg_ok() {
             shift ;;
           *)
             break ;;
+        esac
+      done
+      # git log/diff -o|--output[=*] пишет в файл — сегмент не read-only.
+      local a
+      for a in "$@"; do
+        case "$a" in
+          -o|--output|--output=*) return 1 ;;
         esac
       done
       case "$1" in
@@ -98,7 +108,9 @@ rc=$?
 
 # В каждом переписанном сегменте `rtk ...` заменяем на абсолютный путь —
 # иначе подменённая команда не найдётся в shell Devin без rtk в PATH.
-RTK_Q="$(printf '%s' "$RTK" | sed 's/[&#\\]/\\&/g')"
+# Путь может содержать пробелы — вставляем shell-quoted форму (%q), при
+# этом экранируем её саму под sed-замену (\ & и разделитель #).
+RTK_Q="$(printf '%q' "$RTK" | sed 's/[&#\\]/\\&/g')"
 rewritten="$(printf '%s' "$rewritten" | \
   sed -E "s#(^|&&|\|\||[;|&])[[:space:]]*rtk #\\1 ${RTK_Q} #g")"
 rewritten="${rewritten#"${rewritten%%[![:space:]]*}"}"

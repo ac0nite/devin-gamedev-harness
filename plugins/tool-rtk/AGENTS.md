@@ -6,12 +6,19 @@ PreToolUse-хук переписывает read-only exec-команды чер�
 (одно подтверждение, проверка SHA-256 ассета релиза).
 
 - Подменяются только команды из белого списка read-only — `git status/diff/
-  log/show/blame/rev-parse/describe/ls-files`, `ls`, `tree`, `grep`, `rg`,
-  `cat`, `head`, `tail`, `wc`, `jq`, `find` (без `-exec`/`-delete`),
-  `dotnet test`, `cd`, `pwd`, `echo`, `printf`, `true`, `date`, `uname` —
-  и только если КАЖДЫЙ сегмент цепочки (`&&`, `||`, `;`, `|`) в списке.
-  Белый список обязателен: Devin проверяет права по уже подменённой команде
-  (`Exec` — prefix match), и `rtk git push` обходил бы deny `Exec(git push)`.
+  log/show/blame/rev-parse/describe/ls-files` (без `-o`/`--output[=*]`),
+  `ls`, `tree`, `grep`, `rg`, `cat`, `head`, `tail`, `wc`, `jq`, `find`
+  (без `-exec`/`-execdir`/`-ok`/`-okdir`/`-delete`/`-fls`/`-fprint`/`-fprint0`/
+  `-fprintf` — они пишут в файл), `dotnet test`, `cd`, `pwd`, `echo`,
+  `printf`, `true`, `date`, `uname` — и только если КАЖДЫЙ сегмент цепочки
+  (`&&`, `||`, `;`, `|`) в списке. Белый список обязателен: Devin проверяет
+  права по уже подменённой команде (`Exec` — prefix match), и `rtk git push`
+  обходил бы deny `Exec(git push)`.
+- Команды с перенаправлениями (`>`, `>>`, `>&`, `<`, `<<`, `<&`) и подстановками
+  процесса (`<(`, `>(`) не подменяются вообще — редирект пишет в файл и ломает
+  read-only-гарантию сегмента. Принятое ограничение: аргументы с пробелами
+  в кавычках могут не переписываться (наивный разбор по словам режет в
+  сторону отказа — безопасное направление).
 - Хук не выставляет `permissionDecision` — allow/ask/deny проекта работают
   как обычно.
 - Нет `rtk`/`jq` или ошибка — команда выполняется как есть; хук никогда
