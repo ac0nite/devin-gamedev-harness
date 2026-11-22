@@ -717,4 +717,27 @@ namespace DevinHarness.EditorTools.Tests
             File.WriteAllText(path, content);
         }
     }
+
+    public sealed class DevinRtkTests
+    {
+        [Test]
+        public void ParseVersion_Handles_Tag_And_Banner()
+        {
+            Assert.AreEqual("1.2.0", DevinRtk.ParseVersion("v1.2.0"));
+            Assert.AreEqual("1.2.0", DevinRtk.ParseVersion("rtk 1.2.0"));
+            Assert.AreEqual("1.2.0", DevinRtk.ParseVersion("  rtk 1.2.0\n"));
+            Assert.AreEqual("1.2", DevinRtk.ParseVersion("1.2"));
+            Assert.IsNull(DevinRtk.ParseVersion(""));
+            Assert.IsNull(DevinRtk.ParseVersion("no version"));
+        }
+
+        [Test]
+        public void CompareVersions_Orders_Semver()
+        {
+            Assert.AreEqual(0, DevinRtk.CompareVersions("1.2.0", "v1.2.0"));
+            Assert.Less(DevinRtk.CompareVersions("1.1.9", "1.2.0"), 0);
+            Assert.Greater(DevinRtk.CompareVersions("1.2.1", "1.2.0"), 0);
+            Assert.Less(DevinRtk.CompareVersions(null, "1.2.0"), 0);
+        }
+    }
 }

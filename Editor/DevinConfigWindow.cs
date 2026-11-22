@@ -25,6 +25,10 @@ namespace DevinHarness.EditorTools
             public string Label;
             public string Description;
             public string PluginPath;
+            /// <summary>owner/repo апстрима для freshness-проверок (catalog: upstream).</summary>
+            public string Upstream;
+            /// <summary>Пин версии внешнего артефакта вида "vX.Y.Z" (catalog: pinnedVersion).</summary>
+            public string PinnedVersion;
         }
 
         public sealed class ProfileEntry
@@ -123,7 +127,9 @@ namespace DevinHarness.EditorTools
                         Id = Str(p, "id"),
                         Label = Str(p, "label") ?? Str(p, "id"),
                         Description = Str(p, "description"),
-                        PluginPath = Str(p, "pluginPath")
+                        PluginPath = Str(p, "pluginPath"),
+                        Upstream = Str(p, "upstream"),
+                        PinnedVersion = Str(p, "pinnedVersion")
                     });
                 }
             }
@@ -289,6 +295,9 @@ namespace DevinHarness.EditorTools
         private readonly Dictionary<string, string> _choiceSelected = new Dictionary<string, string>();
         private string _status = string.Empty;
         private Vector2 _scroll;
+        private bool _rtkChecked;
+        private string _rtkPath;
+        private string _rtkVersion;
 
         public static void ShowWindow()
         {
@@ -338,6 +347,7 @@ namespace DevinHarness.EditorTools
                 _choiceSelected[g.Id] = IsValidOption(g, saved) ? saved : DefaultOption(g);
             }
             _permChecked.Clear();
+            RefreshRtkStatus();
             var allowSet = DevinConfigIO.GetPermissionRules(config, "allow");
             var askSet = DevinConfigIO.GetPermissionRules(config, "ask");
             var denySet = DevinConfigIO.GetPermissionRules(config, "deny");
@@ -348,6 +358,14 @@ namespace DevinHarness.EditorTools
                     p.Ask.TrueForAll(askSet.Contains) &&
                     p.Deny.TrueForAll(denySet.Contains);
             }
+        }
+
+        /// <summary>Разовый поиск установленного rtk — процессы не гоняем на каждый OnGUI.</summary>
+        private void RefreshRtkStatus()
+        {
+            _rtkChecked = true;
+            _rtkPath = DevinRtk.FindBinary();
+            _rtkVersion = _rtkPath != null ? DevinRtk.InstalledVersion(_rtkPath) : null;
         }
 
         internal static bool IsValidOption(HarnessCatalog.ExclusiveGroup g, string id)
@@ -482,6 +500,32 @@ namespace DevinHarness.EditorTools
                     RevealPlugin(p.PluginPath);
                 }
                 EditorGUILayout.EndHorizontal();
+                if (p.Id == DevinRtk.PluginId && _rtkChecked)
+                {
+                    EditorGUILayout.BeginHorizontal();
+                    GUILayout.Space(20);
+                    if (_rtkPath != null)
+                    {
+                        var note = "rtk " + (_rtkVersion ?? "?") + " — " + _rtkPath;
+                        if (!string.IsNullOrEmpty(p.PinnedVersion) &&
+                            !string.IsNullOrEmpty(_rtkVersion) &&
+                            DevinRtk.CompareVersions(_rtkVersion, p.PinnedVersion) < 0)
+                        {
+                            note += "  (доступно обновление до " + p.PinnedVersion + ")";
+                        }
+                        EditorGUILayout.LabelField(note, EditorStyles.miniLabel);
+                        if (GUILayout.Button("Удалить rtk", GUILayout.Width(100)))
+                        {
+                            RemoveRtk();
+                        }
+                    }
+                    else
+                    {
+                        EditorGUILayout.LabelField("rtk не найден — установится при «Применить» (вкл. плагин)",
+                            EditorStyles.miniLabel);
+                    }
+                    EditorGUILayout.EndHorizontal();
+                }
             }
 
             if (_catalog.Libraries.Count > 0)
@@ -656,6 +700,8 @@ namespace DevinHarness.EditorTools
             DevinConfigIO.WritePlugins(selected, _catalog.RepoUrl);
             var pin = DevinConfigIO.ResolvePluginPin(out var pinSha);
 
+            var rtkNote = EnsureRtkIfEnabled();
+
             var unityDir = DevinConfigIO.FindUnityProjectDir();
             var mcpNotes = new List<string>();
             foreach (var m in _catalog.McpServers)
@@ -752,7 +798,67 @@ namespace DevinHarness.EditorTools
                         ? " (local, embedded-пакет)"
                         : " (без пина)") +
                 "." +
-                (mcpNotes.Count > 0 ? "\n" + string.Join("\n", mcpNotes) : string.Empty);
+                (mcpNotes.Count > 0 ? "\n" + string.Join("\n", mcpNotes) : string.Empty) +
+                (rtkNote != null ? "\n" + rtkNote : string.Empty);
+        }
+
+        /// <summary>Плагин tool-rtk включён → проверить бинарь и при необходимости
+        /// предложить установку пина из catalog (одно подтверждение).</summary>
+        private string EnsureRtkIfEnabled()
+        {
+            HarnessCatalog.PluginEntry entry = null;
+            foreach (var p in _catalog.Plugins)
+            {
+                if (p.Id == DevinRtk.PluginId) entry = p;
+            }
+            bool on;
+            if (entry == null || !_checked.TryGetValue(entry.PluginPath, out on) || !on)
+            {
+                return null;
+            }
+            if (!_rtkChecked) RefreshRtkStatus();
+            var pinned = entry.PinnedVersion;
+            if (_rtkPath != null && (string.IsNullOrEmpty(pinned) ||
+                    DevinRtk.CompareVersions(_rtkVersion, pinned) == 0))
+            {
+                return "rtk " + _rtkVersion + " уже установлен: " + _rtkPath;
+            }
+            var want = pinned ?? "?";
+            var ask = _rtkPath != null
+                ? "Установлен rtk " + (_rtkVersion ?? "?") + " (" + _rtkPath + "), пин — " + want +
+                  ". Установить rtk-oss " + want + " в " + DevinRtk.InstallDir() +
+                  ", с проверкой SHA-256 ассета релиза?"
+                : "Установить rtk-oss " + want + " в " + DevinRtk.InstallDir() +
+                  ", с проверкой SHA-256 ассета релиза?";
+            if (!EditorUtility.DisplayDialog("tool-rtk", ask, "Установить", "Пропустить"))
+            {
+                return "rtk не установлен — хук оставляет команды без изменений (плагин безопасен и без бинаря).";
+            }
+            string root, name;
+            if (!TryGetPackage(out root, out name))
+            {
+                return "пакет harness не найден — установка rtk невозможна.";
+            }
+            string logPath;
+            var bin = DevinRtk.Install(root, pinned, out logPath);
+            RefreshRtkStatus();
+            if (bin == null)
+            {
+                return "установка rtk не удалась — лог " + (logPath ?? "не записан") +
+                    "; плагин включён, но команды не подменяются.";
+            }
+            return "rtk установлен: " + bin + " (лог " + logPath + ")";
+        }
+
+        private void RemoveRtk()
+        {
+            if (EditorUtility.DisplayDialog("Удалить rtk",
+                    "Удалить бинарь " + _rtkPath + "?", "Удалить", "Отмена") &&
+                DevinRtk.Remove(_rtkPath))
+            {
+                _status = "rtk удалён: " + _rtkPath;
+            }
+            RefreshRtkStatus();
         }
     }
 }

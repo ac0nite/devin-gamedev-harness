@@ -1,0 +1,14 @@
+{
+  "PreToolUse": [
+    {
+      "matcher": "exec",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "bash \"$CLAUDE_PLUGIN_ROOT/hooks/rtk-wrap.sh\" || bash \"$PLUGIN_ROOT/hooks/rtk-wrap.sh\" || bash ./hooks/rtk-wrap.sh || true",
+          "timeout": 10
+        }
+      ]
+    }
+  ]
+}

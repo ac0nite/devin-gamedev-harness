@@ -316,6 +316,9 @@ def check_structure():
         pp = p.get('pluginPath', '')
         if not os.path.isdir(os.path.join(ROOT, pp)):
             errors.append(f'catalog.json: path does not exist {pp!r}')
+        pv = p.get('pinnedVersion')
+        if pv is not None and not (isinstance(pv, str) and PINNED_VERSION_RE.match(pv)):
+            errors.append(f'catalog.json: {p.get("id")} pinnedVersion must be "vX.Y.Z", got {pv!r}')
     if len(ids) != len(cat.get('plugins', []) + cat.get('libraries', [])):
         errors.append('catalog.json: duplicate ids')
 
@@ -423,17 +426,31 @@ def _documented_version(skill_text):
     return max(versions) if versions else None
 
 
-def check_freshness():
-    """Upstream tags for catalog libraries vs versions pinned in SKILL.md.
+PINNED_VERSION_RE = re.compile(r'^v?(\d+)\.(\d+)(?:\.(\d+))?$')
 
-    catalog.json libraries carry an `upstream` ("owner/repo") field. Entries
-    without it (Unity-internal packages) are counted as unchecked.
+
+def _pinned_version(entry):
+    """`pinnedVersion` ("vX.Y.Z") on a catalog plugins[] entry, or None."""
+    m = PINNED_VERSION_RE.match(entry.get('pinnedVersion') or '')
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0)) if m else None
+
+
+def check_freshness():
+    """Upstream tags for catalog libraries/plugins vs pinned versions.
+
+    catalog.json libraries carry an `upstream` ("owner/repo") field; their
+    documented version is parsed from SKILL.md files. plugins[] entries take
+    part only when they have `upstream` and pin via `pinnedVersion`
+    (falling back to the SKILL.md scan when absent). Libraries without
+    `upstream` (Unity-internal packages) are counted as unchecked.
     """
     cat = json.load(open(os.path.join(ROOT, 'catalog.json')))
     rows = []
-    for lib in cat.get('libraries', []):
-        lib_id = lib.get('id', '?')
-        repo = lib.get('upstream')
+    entries = [(e, True) for e in cat.get('libraries', [])]
+    entries += [(e, False) for e in cat.get('plugins', []) if e.get('upstream')]
+    for entry, is_lib in entries:
+        lib_id = entry.get('id', '?')
+        repo = entry.get('upstream')
         if not repo:
             rows.append((lib_id, 'NONE', None, None, None))
             continue
@@ -441,12 +458,13 @@ def check_freshness():
         if err or latest is None:
             rows.append((lib_id, 'SKIP', f'{repo}: {err or "no semver tags"}', None, None))
             continue
-        sdir = os.path.join(ROOT, lib.get('pluginPath', ''), 'skills')
-        documented = None
-        for dirpath, _, files in os.walk(sdir) if os.path.isdir(sdir) else []:
-            for f in files:
-                if f == 'SKILL.md':
-                    documented = _documented_version(open(os.path.join(dirpath, f), encoding='utf8').read())
+        documented = _pinned_version(entry)
+        if documented is None:
+            sdir = os.path.join(ROOT, entry.get('pluginPath', ''), 'skills')
+            for dirpath, _, files in os.walk(sdir) if os.path.isdir(sdir) else []:
+                for f in files:
+                    if f == 'SKILL.md':
+                        documented = _documented_version(open(os.path.join(dirpath, f), encoding='utf8').read())
         if documented is None:
             rows.append((lib_id, 'INFO', 'no version pinned', latest, None))
         elif documented >= latest:

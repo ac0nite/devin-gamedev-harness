@@ -83,6 +83,14 @@
       "label": "Harness Test",
       "description": "/harness-test — контрольный прогон фиксированной задачи в дочерней devin -p сессии с отчётом ресурсов (модель, токены, время) для A/B-сравнения плагин вкл/выкл; артефакты удаляются",
       "pluginPath": "plugins/harness-test"
+    },
+    {
+      "id": "tool-rtk",
+      "label": "Tool: rtk",
+      "description": "Эксперимент: PreToolUse-хук переписывает shell-команды через rtk для экономии output-токенов; требует бинарь rtk-oss — ставится из меню с проверкой SHA-256",
+      "pluginPath": "plugins/tool-rtk",
+      "upstream": "rtk-ai/rtk",
+      "pinnedVersion": "v1.2.0"
     }
   ],
   "libraries": [
