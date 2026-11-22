@@ -56,7 +56,7 @@
 | T07 | MCP (Rider, Unity) и Mirror | T06 | DONE |
 | T08 | Плагин `tool-rtk` (эксперимент) | T07 | DONE |
 | T09 | Плагин `style-terse` (эксперимент) | T08 | DONE |
-| T10 | Итоговый замер, ревью, решение о merge | T09 | TODO |
+| T10 | Итоговый замер, ревью, решение о merge | T09 | PENDING: замеры и сводка закрыты, ревью диффа — gate failed (Major-находки по `rtk-wrap.sh`: обход deny/ask при подмене, белый список не read-only); решения merge/`tool-rtk`/`style-terse` — за пользователем |
 
 ## Задачи
 
