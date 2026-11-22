@@ -1,0 +1,7 @@
+{
+  "name": "style-terse",
+  "version": "0.1.0",
+  "description": "Terse reply and prose style: answer first, no filler, Strunk rules and an AI-pattern stop-list (experimental)",
+  "license": "MIT",
+  "keywords": ["devin", "style", "tokens", "writing"]
+}

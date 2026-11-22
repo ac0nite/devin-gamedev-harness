@@ -93,6 +93,7 @@ RIDER_URL = "http://127.0.0.1:64482/stream"
 PROFILES = {
     "P-default": ["unity-baseline", "unity-mcp"],
     "P-rtk": ["unity-baseline", "unity-mcp", "tool-rtk"],
+    "P-terse": ["unity-baseline", "unity-mcp", "style-terse"],
     "P-rider": ["unity-baseline", "unity-mcp", "ide-rider"],
     "P-full": [
         "unity-baseline", "unity-mcp", "unity-knowledge", "unity-workflow",

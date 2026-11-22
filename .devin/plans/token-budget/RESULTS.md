@@ -109,6 +109,18 @@ glob-правила в `skills/mirror-migrate/references/deprecated-api.md` —
 `audit.py budget` — `Logs/budget-t07-head.txt`; glob-правила budget
 не считает (метрика — прямые байты файлов выше).
 
+T09: новый плагин `style-terse` (эксперимент, не в `default`) —
+`AGENTS.md` 1 488 Б (лимит ≤ 1 500), `references/anti-slop.md`
+(таксономия AI-паттернов + стоп-лист, по ссылке из AGENTS.md),
+`SOURCE.md` (источник — `softaworks/agent-toolkit` @ 3027f20, MIT,
+скилл `writing-clearly-and-concisely`; взяты правила Странка §10–13 и
+структура таксономии, стоп-лист написан заново на русском —
+`signs-of-ai-writing.md` под CC BY-SA не брали). Запись в
+`catalog.json`; профиль `P-terse` = `P-default` + `style-terse`
+добавлен в `acp-bench.py`. Always-on `P-default`/`P-rider` не
+изменились; `P-full` вырос до 13 376 Б (с `tool-rtk` и `style-terse`),
+вывод `audit.py budget` — `Logs/budget-t09-head.txt`.
+
 ## Динамика (`/harness-test`, медиана [min–max])
 
 input/output/total — кумулятивные токены сессии без кэша
@@ -128,6 +140,8 @@ input/output/total — кумулятивные токены сессии без
 | t05 | P-full | 41 786 [17 164–111 356] | 7 522 [6 697–7 660] | 49 308 [23 861–119 016] | 53 [36–54] | 25 [23–26] |
 | t08 rtk-off | P-default | 24 162 [14 081–33 490] | 1 056 [840–1 192] | 25 218 [15 273–34 330] | 9 [9–11] | 6 [6–6] |
 | t08 rtk-on | P-rtk | 13 243 [6 220–23 731] | 1 059 [1 051–1 701] | 14 302 [7 921–24 782] | 21 [12–30] | 5 [5–9] |
+| t09 style-off | P-default | 16 429 [13 655–38 851] | 3 814 [3 600–6 242] | 22 671 [17 469–42 451] | 31 [26–49] | 14 [13–15] |
+| t09 style-on | P-terse | 7 135 [6 824–23 681] | 2 845 [2 500–3 545] | 10 680 [9 669–26 181] | 19 [18–22] | 14 [13–14] |
 
 Дополнительные метрики (медиана [min–max]):
 
@@ -142,6 +156,8 @@ input/output/total — кумулятивные токены сессии без
 | t05 | P-full | 54 770 [54 680–55 006] | 493 312 [415 424–519 168] |
 | t08 rtk-off | P-default | 24 419 [24 379–24 757] | 60 416 [52 736–115 328] |
 | t08 rtk-on | P-rtk | 23 669 [23 067–23 727] | 78 016 [18 176–113 792] |
+| t09 style-off | P-default | 26 619 [26 124–28 621] | 124 160 [97 536–131 648] |
+| t09 style-on | P-terse | 25 240 [24 258–25 991] | 104 640 [82 432–105 664] |
 
 First-request input (`inputTokens` первого `usage_update`, метрика
 детерминирована — разброс между прогонами точки = 0, поэтому одно
@@ -160,6 +176,8 @@ First-request input (`inputTokens` первого `usage_update`, метрика
 | t07 disabledTools on | P-rider | 20 817 |
 | t08 rtk-off | P-default | 18 349 |
 | t08 rtk-on | P-rtk | 18 840 |
+| t09 style-off | P-default | 18 804 |
+| t09 style-on | P-terse | 19 209 |
 | wt-контроль (c174cc7) | P-default | 20 251 |
 
 Контроль методики 2026-11-22 (`wt-t03-base`, worktree c174cc7,
@@ -294,6 +312,24 @@ checksums.txt, `%LOCALAPPDATA%/devin-harness/bin`) реализован,
 подменой путей. EditMode: 34/34 зелёные (в т.ч. новые
 `DevinRtkTests`), живой `unity command eval`: `FindBinary` →
 `~/.local/bin/rtk`, `verify=OK`.
+
+T09: 3+3 прогона стандартного `harness-bench v2` (`style-off` =
+P-default, `style-on` = P-terse = P-default + `style-terse`), один
+коммит и одна версия Devin (3000.14.30833), логи
+`Logs/harness-test/events-style-{off,on}-*.jsonl`. Решающая метрика —
+output-токены: медиана 3 814 → 2 845 (−25%), диапазоны не
+пересекаются (max on 3 545 < min off 3 600) — по критерию методики
+эффект засчитан. First-request input 18 804 → 19 209 (+405 ток —
+цена `AGENTS.md` 1 488 Б в каждой сессии). Кумулятивный input и total
+— в шуме (диапазоны пересекаются); tool calls совпадают (14 ≈ 14);
+ctx on ниже (медиана −1 379) согласуется с уменьшением output.
+Подтверждение поведения по тексту агента (`agent_message_chunk`,
+суммарные символы): off 143/358/509, on 133/303/67 — направление
+совпадает, выборка мала. Видимый ответ бенча принудительно сведён к
+«DONE», поэтому дельта — в основном промежуточная наррация и
+tool-обвязка; эффект на прозу по этому бенчу недооценивается. AC-8:
+A/B-результат записан; решение «в default / опционально / удалить»
+остаётся за пользователем (R5 — плагин только в `catalog.json`).
 
 ## Сверка правил (R1)
 

@@ -55,7 +55,7 @@
 | T06 | `model: swe` для ревьюеров + раздел об экономии | T05 | DONE |
 | T07 | MCP (Rider, Unity) и Mirror | T06 | DONE |
 | T08 | Плагин `tool-rtk` (эксперимент) | T07 | DONE |
-| T09 | Плагин `style-terse` (эксперимент) | T08 | TODO |
+| T09 | Плагин `style-terse` (эксперимент) | T08 | DONE |
 | T10 | Итоговый замер, ревью, решение о merge | T09 | TODO |
 
 ## Задачи
