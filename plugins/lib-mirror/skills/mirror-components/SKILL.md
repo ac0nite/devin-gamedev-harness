@@ -42,7 +42,7 @@ Component catalog: https://mirror-networking.gitbook.io/docs/manual/components
 - `NetworkTransform` synchronizes **spawned** objects only — scene objects still need `NetworkIdentity` and proper spawn flow.
 - Rigidbody sync was split out of NetworkTransform — always pair `NetworkRigidbody` for physics-driven objects.
 - Deprecated checker components (`NetworkProximityChecker`, `NetworkSceneChecker`, `NetworkMatchChecker`, `NetworkOwnerChecker`) → replaced by Interest Management (`/mirror-interest-mgmt`).
-- Room API: current signatures take `(conn, roomPlayer)` / `(conn, roomPlayer, gamePlayer)` — see `mirror-deprecated-api.md`.
+- Room API: current signatures take `(conn, roomPlayer)` / `(conn, roomPlayer, gamePlayer)` — see `skills/mirror-migrate/references/deprecated-api.md`.
 - Entries marked `≥96.x` post-date the last Asset Store build (v96.0.1) — they require a GitHub/OpenUPM release.
 
 ## Deeper docs

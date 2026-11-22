@@ -379,6 +379,10 @@ def check_structure():
             errors.append(f'catalog.json: mcpServers[{sid}].transport must be http|sse')
         elif s.get('url') and 'transport' not in s:
             errors.append(f'catalog.json: mcpServers[{sid}] url requires explicit transport')
+        if 'disabledTools' in s and not (
+                isinstance(s['disabledTools'], list)
+                and all(isinstance(t, str) for t in s['disabledTools'])):
+            errors.append(f'catalog.json: mcpServers[{sid}].disabledTools must be array of strings')
     return errors
 
 

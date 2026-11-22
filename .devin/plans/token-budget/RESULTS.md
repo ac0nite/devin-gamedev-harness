@@ -84,6 +84,31 @@ Medium"` (логи `Logs/harness-test/events-t06-review-{2,pin}.jsonl`,
 `resource_exhausted` — недельная квота аккаунта исчерпана посреди
 ревью; метрика добыта до падения.
 
+T07: `catalog.json mcpServers[]` получил поле `disabledTools`
+(массив строк; проверка в `audit.py validate`, проброс через
+`WriteUrlMcpServer`/`WriteUnityMcpServer` в
+`.devin/mcp_config.local.json` с сохранением машинно-локального url и
+чужих полей; 4 новых EditMode-теста, `DevinHarness` — 43 passed, лог
+`Logs/test-editmode-t07.txt`). Rider: записано 49 имён (UE/CMake/
+dotTrace, VCS-in-IDE, низкоуровневая отладка, роутер `execute_tool`,
+файловые дубли, прочее без ссылок из скиллов) — живой список 97 → 48.
+Unity не изменён (решение пользователя: не трогать). Mirror:
+glob-инжект на `*.cs` 10 378 → 5 268 Б (−49%): `mirror-conventions.md`
+4 065 → 3 829 (дедуп двух строк с `mirror-security.md`),
+`mirror-security.md` 1 339 → 1 439 (+слитая sender-фраза), таблица
+deprecated API (4 974 Б) сжата до 4 861 Б и перенесена из
+glob-правила в `skills/mirror-migrate/references/deprecated-api.md` —
+читается по требованию скилла и по ссылке из PostToolUse-хука; запрет
+остался always-on строкой в `AGENTS.md` (1 927 → 1 933 Б, обновление
+путей). Ссылки обновлены в `AGENTS.md`, обоих хуках, `mirror`,
+`mirror-migrate`, `mirror-docs`, `mirror-components`; контракт
+`.devin/skills/mirror-update` правлен — таблица живёт в references,
+регенерация её не вернёт в `rules/*.md`. В `mirror-docs` — готовый
+фрагмент `disabledTools` для пользовательского DeepWiki-конфига
+(применяет пользователь сам, сервер не из `catalog.json`). Вывод
+`audit.py budget` — `Logs/budget-t07-head.txt`; glob-правила budget
+не считает (метрика — прямые байты файлов выше).
+
 ## Динамика (`/harness-test`, медиана [min–max])
 
 input/output/total — кумулятивные токены сессии без кэша
@@ -127,6 +152,8 @@ First-request input (`inputTokens` первого `usage_update`, метрика
 | t03 | P-default | 18 801 |
 | t04 | P-rider | 21 273 |
 | t05 | P-full | 33 084 |
+| t07 disabledTools off | P-rider | 20 817 |
+| t07 disabledTools on | P-rider | 20 817 |
 | wt-контроль (c174cc7) | P-default | 20 251 |
 
 Контроль методики 2026-11-22 (`wt-t03-base`, worktree c174cc7,
@@ -186,6 +213,23 @@ Rider-инструменты реально вызывались во всех �
 Диапазон input t05 [17 164–111 356] перекрывает base [13 045–34 095] —
 «в пределах шума»; дельта статики описаний −2 729 симв.
 (~−700 ток) недостижима по критерию.
+
+T07: прогоны `t07-rider-base` и `t07-rider-disabled` (P-rider, живой
+Rider MCP 2026.3.0.1, один коммит и одна среда — дрейф исключён),
+оба `DONE`, сессии и scratch удалены; логи
+`Logs/harness-test/events-t07-*.jsonl`. First-request input
+одинаков: 20 817 = 20 817 — сокрытие 49 инструментов (≈93.6 КБ
+tool-list схем) не меняет отчитываемый `inputTokens`: MCP-схемы в
+него не входят (в `available_commands_update` — только
+скиллы/команды, идентичны в обоих прогонах; скрытие доказано
+независимо — см. AC-6 ниже). AC-6 выполнен: probe-сессия
+`t07-ac6-probe` — `mcp_list_tools` по rider вернул ровно 48 имён
+(ни одного скрытого), прямой вызов `mcp__rider__execute_tool`
+отклонён с `Tool 'execute_tool' is disabled on server 'rider'`,
+контрольный `mcp__rider__search_text` отработал (`PROBE:
+execute_tool=not_available search_text=ok`). Замер `inputTokens`
+запроса после первого обращения к `.cs` в проекте с Mirror —
+`pending`: ZooWorld Mirror не использует, подходящего проекта нет.
 
 ## Сверка правил (R1)
 
@@ -314,6 +358,25 @@ Claims: 923 → 919. Разница −4 = по одной сжатой claim-с
 базой — уже расписанные правки T03–T04; дрейф `harness-test/SKILL.md`
 (+2 строки :153/:168) — тот же, что в T03–T04.
 
+### T07 (`Logs/claims-t07.txt` против `Logs/claims-t06.txt`)
+
+Перенос и дедуп в `lib-mirror` (полный дифф к `claims-base` включает
+уже расписанные правки T03–T06):
+
+| Claim (строка t06) | Теперь |
+|---|---|
+| «Forbidden: deprecated Mirror/UNet APIs» + «Never generate or keep these…» (`rules/mirror-deprecated-api.md` :10/:12) | `skills/mirror-migrate/references/deprecated-api.md` :3/:5, дословно |
+| «`requiresAuthority` demands extra validation; add optional `NetworkConnectionToClient sender = null`…» (`mirror-conventions.md` :30) | слито в `mirror-security.md` :16 — claim живёт там, sender-фраза сохранена |
+| «Deprecated Mirror/UNet APIs are forbidden — see `rules/mirror-deprecated-api.md`…» (`AGENTS.md` :25) | та же строка в `AGENTS.md` :25, путь обновлён на references-файл |
+| «Forbidden-API table: `rules/mirror-deprecated-api.md`» (`mirror-migrate` :22) | указатель на `references/deprecated-api.md` |
+
+Вторая убранная строка (`mirror-conventions.md` :29, «Treat Command
+parameters as untrusted input — validate on server») claim'ом не
+считалась — её суть дублировала `mirror-security.md` :15. Claims
+`lib-mirror`: 22 → 22; итого 920 → 920. Новый claim
+`mirror-docs/SKILL.md` :54 («DeepWiki MCP в этом скилле нужен
+только…») — осознанное добавление, фрагмент `disabledTools`.
+
 ### T06 (`Logs/claims-t06.txt` против `Logs/claims-t05.txt`)
 
 T06 не в списке R7 (правил не переносил и не сокращал); сверка —
@@ -330,3 +393,4 @@ T06 не в списке R7 (правил не переносил и не сок
 | T04 | Статика: P-rider always-on 7 350 → 6 102 Б (−17%), P-full 11 306 → 9 542 (−16%), P-zoo 4 798 → 4 509; по файлам — `ide-rider` 4 354 → 3 106, `lib-mirror` 2 154 → 1 927, `process-story` 1 802 → 1 513. Динамика P-rider «в шуме» (input-диапазоны пересекаются; rider-вызовы в прогонах 1/3, не во 2-м). R1: все claim'ы сохранены в ядрах или покрыты скиллами/rules, на которые ядра ссылаются; ревью-правки вернули три съеденных при сокращении правила. | Статика сокращена, R1 пройден — оставить; динамика в шуме как и на T03 (та же причина: дельта ≪ разброса). Решение об окончательном принятии — на T10. |
 | T05 | Статика: Σ description 26 053 → 23 324 симв. (−10%), >500 — 11 → 0 (AC-3). `validate` получил WARN при description > 500 (не error — апстрим-синхронизации не должны ломать проверку). Динамика P-full «в шуме» (input-диапазоны пересекаются; rider-вызовы во всех трёх прогонах). R1: −4 claim-строки — переформулировки в тех же описаниях, таблица в разделе сверки. | Статика и контроль лимита — оставить; динамика в шуме как на T03/T04 (дельта ≪ разброса). Решение об окончательном принятии — на T10. |
 | T06 | Ревьюеры закреплены на `model: swe` — детерминированная модель вместо выбора subagent-роутера; в текущей org `swe` → `swe-2-high`, совпадает с замерной моделью родителя, поэтому видимой дельты расхода нет. Механизм `model:` доказан пробным пином (`SWE-1.7 Medium` в `subagent_started.model`); боевой прогон — `subagent_started.model = "SWE-2 High"`, `gate passed`. Раздел «Экономия токенов» — в шаблоне `general-guideline` + строка в COOKBOOK. | Оставить; окончательное решение — на T10. |
+| T07 | `disabledTools`: механизм + 49 скрытых имён rider — first-request input Δ0 (20 817 = 20 817): схемы MCP-инструментов в отчитываемый `inputTokens` не входят, метрической выгоды нет. AC-6 пройден (живой список 48, вызов скрытого отклонён — запрет `execute_tool` стал физическим). Mirror: glob-инжект на `*.cs` 10 378 → 5 268 Б (−49%), запрет deprecated API сохранён в `AGENTS.md` + PostToolUse-хуке, таблица читается по требованию; R1 пройден (920 → 920, все перенесённые claim'ы учтены). Динамический замер Mirror — pending (нет проекта с Mirror). | Mirror-сокращение оставить — реальная статическая экономия на каждое касание `.cs`. `disabledTools`-механизм и список rider оставить как опциональную декларативную возможность без метрической выгоды (плюс физический запрет `execute_tool`); окончательное решение — на T10. |

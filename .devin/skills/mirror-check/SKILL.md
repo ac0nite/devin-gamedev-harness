@@ -132,7 +132,7 @@ argument-hint: "[путь к проверяемому SKILL.md — опцион�
    - hooks.json парсится (jq); скрипты хуков запускаются на тестовом stdin
      и дают ожидаемый выход.
    - Deprecated API не встречается в примерах skills
-     (grep по списку запретов из rules/mirror-deprecated-api.md).
+     (grep по списку запретов из skills/mirror-migrate/references/deprecated-api.md).
    - `python3 scripts/audit.py validate` и `python3 scripts/audit.py meta` —
      0 errors.
 

@@ -47,7 +47,7 @@ Mirror Networking. Выполняй ПОЛНУЮ регенерацию арте
 - Attributes, Remote Actions, SyncVars,
   Data Types, Serialization, Authority,
   GameObjects/Spawning                       → `rules/mirror-conventions.md` (globs: `["**/*.cs"]`)
-- Deprecations, Migration Guide              → `rules/mirror-deprecated-api.md`
+- Deprecations, Migration Guide              → `skills/mirror-migrate/references/deprecated-api.md`
   + `skills/mirror-migrate/` + `hooks/check-deprecated-mirror-api.sh`
   (депрекации — С ВЕРСИОННОЙ ПОМЕТКОЙ: версия, где API устарел, и жив ли он
   на последнем Asset Store build — см. КОНТРАКТ ВЫХОДА)
@@ -84,6 +84,10 @@ Mirror Networking. Выполняй ПОЛНУЮ регенерацию арте
 - `rules/*.md` — только конвенции и запреты, < 80 строк; frontmatter:
   `trigger: glob` + `globs` списком (`- "**/*.cs"` — не строкой: парсер
   правил ждёт sequence, строка молча не грузится).
+  Таблица deprecated API — НЕ glob-правило: она живёт в
+  `skills/mirror-migrate/references/deprecated-api.md` (читается по
+  требованию; ~5 КБ на каждый `*.cs`-инжект слишком дорого). Запрет в
+  rules остаётся одной строкой-ссылкой.
   Депрекации — с версионной пометкой `(≥96.x; живое поле ≤96.y)`: последний
   Asset Store build (v96.0.1) отстаёт от GitHub-релизов на месяцы — без
   пометки запрет будет ложно срабатывать на стор-установках.

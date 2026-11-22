@@ -43,8 +43,9 @@ public sealed class Player : NetworkBehaviour
 | Миграция deprecated Mirror/UNet API | `/lib-mirror:mirror-migrate` |
 | Dedicated server, хостинг, Docker | `/lib-mirror:mirror-deploy` |
 
-Правила (`rules/`): `mirror-conventions`, `mirror-deprecated-api` и `mirror-security`
-срабатывают на `*.cs`. Хуки (`hooks/`): PostToolUse предупреждает
+Правила (`rules/`): `mirror-conventions` и `mirror-security` срабатывают на
+`*.cs`; таблица deprecated API — в `skills/mirror-migrate/references/`.
+Хуки (`hooks/`): PostToolUse предупреждает
 о deprecated API в отредактированных `.cs`, SessionStart детектит Mirror в проекте.
 
 Upstream: MirrorNetworking/Mirror, upstream-version: 96.11.4

@@ -250,6 +250,14 @@ graceful degradation к grep/Edit по дизайну rider-skills.
   `general-guideline` рекомендует rider-скиллы вместо grep.
 - ~~Формат `allowed-tools` под `mcp__rider__*`~~ — работает,
   аудит валидирует паттерн `mcp__<server>__<tool|*>`.
+- ~~`disabledTools` для точечного сокрытия~~ — реализовано (T07):
+  поле `mcpServers[].disabledTools` в `catalog.json`, проброс через
+  `WriteUrlMcpServer`/`WriteUnityMcpServer` в `mcp_config.local.json`,
+  проверка в `audit.py validate`. Для rider записано 49 имён
+  (UE/CMake/dotTrace, VCS-in-IDE, низкоуровневая отладка, роутер
+  `execute_tool`, дубли встроенных инструментов); живой список —
+  48 инструментов, вызов скрытого отклоняется
+  (`Tool '…' is disabled on server 'rider'`).
 - Синхронизация: `/rider-check` + `/rider-update` в `.devin/skills/`
   реализованы по спецификации выше.
 - End-to-end на BattleCity (Rider 2026.3.0.1, живой): `find_usages`
