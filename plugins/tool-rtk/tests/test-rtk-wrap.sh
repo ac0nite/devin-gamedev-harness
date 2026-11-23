@@ -207,6 +207,16 @@ printf '{broken json' > "$TMP/proj/.devin/config.json"
 expect_plain 'git status'
 rm -f "$TMP/proj/.devin/config.json"
 
+# нормализация пробелов: хвостовой пробел сегмента ломал glob-правило,
+# двойной пробел — prefix.
+set_perms '["Exec(cat *.env)"]'
+expect_plain 'cat prod.env | head -5'
+expect_plain 'cat prod.env && ls'
+set_perms '["Exec(cat .env)"]'
+expect_plain 'cat  .env'
+expect_plain 'cat .env | head -5'
+set_perms '["Exec(git push)","Exec(git push --force)","Exec(git commit)","Exec(git stash)","Exec(git config)","Exec(cat .env)"]'
+
 # поиск конфига вверх от cwd: сессия в подкаталоге проекта.
 mkdir -p "$TMP/proj/sub/dir"
 set_perms '["Exec(cat .env)","Exec(git log)"]'

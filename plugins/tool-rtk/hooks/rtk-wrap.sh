@@ -40,6 +40,8 @@ command -v jq >/dev/null 2>&1 || exit 0
 RTK=""
 if [ -x "$HOME/.local/bin/rtk" ]; then
   RTK="$HOME/.local/bin/rtk"
+elif [ -n "${LOCALAPPDATA:-}" ] && [ -x "$LOCALAPPDATA/devin-harness/bin/rtk.exe" ]; then
+  RTK="$LOCALAPPDATA/devin-harness/bin/rtk.exe"
 elif command -v rtk >/dev/null 2>&1; then
   RTK="$(command -v rtk)"
 elif [ -x "/opt/homebrew/bin/rtk" ]; then
@@ -143,12 +145,16 @@ $RULES
 EOF
 fi
 
-# Совпадает ли команда/сегмент с любым deny/ask Exec()-правилом
-# (ведущие пробелы срезаем — Exec() матчит с начала команды).
-# Параллельно: любое path-scope правило → без подмены (см. non_exec_rule).
+# Совпадает ли команда/сегмент с любым deny/ask Exec()-правилом.
+# Сегмент нормализуем: `set -f; set --` схлопывает серии пробелов в один
+# и срезает края — иначе хвостовой пробел перед `|`/`&&` ломал бы
+# glob-правило `Exec(cat *.env)`, а `cat  .env` (два пробела) —
+# prefix `Exec(cat .env)`. Параллельно: любое path-scope правило →
+# без подмены (см. non_exec_rule).
 rule_hit() {
   [ -n "$RULES" ] || return 1
-  local s="${1#"${1%%[![:space:]]*}"}" rule
+  local s rule
+  set -f; set -- $1; s="$*"; set +f
   while IFS= read -r rule; do
     [ -n "$rule" ] || continue
     exec_rule_matches "$rule" "$s" && return 0
