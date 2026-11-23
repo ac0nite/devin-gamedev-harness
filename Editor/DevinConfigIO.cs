@@ -394,7 +394,8 @@ namespace DevinHarness.EditorTools
         /// back to the catalog default. force=true overwrites the stored url —
         /// used when the caller probed a different live endpoint. disabledTools
         /// is catalog-managed: a non-null list replaces the stored one on every
-        /// call (including a preserved-url call); null leaves the field alone.
+        /// call (including a preserved-url call); null clears it — the catalog
+        /// no longer defines the key, so a stale list must not survive.
         /// </summary>
         public static void WriteUrlMcpServer(
             string id, string url, string transport = null, bool force = false,
@@ -420,6 +421,11 @@ namespace DevinHarness.EditorTools
                 if (disabledTools != null)
                 {
                     existing.Set("disabledTools", StringArray(disabledTools));
+                    changed = true;
+                }
+                else if (existing["disabledTools"] != null)
+                {
+                    existing.Remove("disabledTools");
                     changed = true;
                 }
                 if (changed) WriteFile(McpLocalPath, root);
@@ -653,7 +659,11 @@ namespace DevinHarness.EditorTools
                 // Merge onto the stored object: foreign fields the menu does
                 // not manage (disabled, user keys) survive. disabledTools is
                 // catalog-managed — WriteUrl/WriteUnityMcpServer overwrite it
-                // whenever they supply the key.
+                // when they supply the key and clear it when they don't.
+                if (server["disabledTools"] == null)
+                {
+                    existing.Remove("disabledTools");
+                }
                 foreach (var kv in server.ObjectItems)
                 {
                     existing.Set(kv.Key, kv.Value);

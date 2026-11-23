@@ -89,7 +89,8 @@ T07: `catalog.json mcpServers[]` получил поле `disabledTools`
 (массив строк; проверка в `audit.py validate`, проброс через
 `WriteUrlMcpServer`/`WriteUnityMcpServer` в
 `.devin/mcp_config.local.json` с сохранением машинно-локального url и
-чужих полей; 4 новых EditMode-теста, `DevinHarness` — 43 passed, лог
+чужих полей; 6 новых EditMode-тестов (4 по записи disabledTools + 2
+`Skips_Empty_And_Duplicates` ревью-правкой), `DevinHarness` — 44 passed, лог
 `Logs/test-editmode-t07.txt`). Rider: записано 49 имён (UE/CMake/
 dotTrace, VCS-in-IDE, низкоуровневая отладка, роутер `execute_tool`,
 файловые дубли, прочее без ссылок из скиллов) — живой список 97 → 48.
@@ -381,7 +382,8 @@ checksums.txt, `%LOCALAPPDATA%/devin-harness/bin`) реализован,
 0 без вывода при отсутствии `rtk`/`jq` — проверено локально
 подменой путей. EditMode: 34/34 зелёные (в т.ч. новые
 `DevinRtkTests`), живой `unity command eval`: `FindBinary` →
-`~/.local/bin/rtk`, `verify=OK`.
+`~/.local/bin/rtk`, `verify=OK`. Лог прогона в `Logs/` не сохранён —
+зафиксировано по L6 ревью T10.
 
 T09: 3+3 прогона стандартного `harness-bench v2` (`style-off` =
 P-default, `style-on` = P-terse = P-default + `style-terse`), один

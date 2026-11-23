@@ -170,7 +170,9 @@ python3 "$SCRIPTS/acp-bench.py" --apply-profile <имя>   # только сме
 
 Запускать из корня проекта с `.devin/` (в ZooWorld — `UnityProject/`).
 `--profile` перед прогоном переписывает `requiredPlugins` под профиль
-(`P-default`, `P-rider`, `P-full`, `P-zoo`), ставит/убирает `rider` в
+(`P-default` — unity-baseline+unity-mcp; `P-rider` — +ide-rider; `P-full` —
+все plugins+libraries каталога; `P-zoo` — 9 плагинов ZooWorld; `P-rtk` —
++tool-rtk; `P-terse` — +style-terse), ставит/убирает `rider` в
 `mcp_config.local.json` и `mcp__rider__*` в `permissions`; без флага —
 текущий конфиг. Скрипт сам: создаёт scratch, поднимает `devin acp`,
 ставит `session/set_mode smart` и записывает фактический `currentModeId`,

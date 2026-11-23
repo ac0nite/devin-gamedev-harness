@@ -2,11 +2,22 @@
 # tool-rtk: PreToolUse-хук — переписывает read-only exec-команды через rtk
 # (https://github.com/rtk-ai/rtk), прокси, сокращающий вывод CLI.
 #
-# Почему белый список: Devin проверяет права по УЖЕ подменённой команде
-# (Exec — prefix match на начало строки): `rtk git push` не совпадает с
-# deny `Exec(git push)` — без списка хук обходил бы deny/ask-правила
-# проекта (проверено deny-тестом 2026-11-23). Подменяются только команды,
-# где КАЖДЫЙ сегмент цепочки (&&, ||, ;, |, &) безусловно read-only.
+# Два обязательных контура защиты (Devin сверяет права с УЖЕ подменённой
+# командой — Exec() это prefix match на начало строки, `rtk git push` не
+# совпадает с deny `Exec(git push)`):
+#
+# 1. deny/ask проекта и пользователя: если исходная команда совпадает с
+#    Exec()-правилом из permissions.deny/ask (.devin/config.json,
+#    .devin/config.local.json, ~/.config/devin/config.json,
+#    %APPDATA%/devin/config.json) — подмены нет, Devin отклонит/спросит
+#    по исходному тексту. Нечитаемый конфиг = неоднозначность = без подмены.
+#    Ограничение: организационные (team) правила локально не читаются.
+# 2. Белый список read-only: подменяются только команды из «плоских»
+#    токенов (без кавычек, экранирования, $-подстановок и {}-экспансии —
+#    `find . '-delete'` и `git log '--output=f'` иначе обходили бы проверку
+#    флагов), где КАЖДЫЙ сегмент цепочки (&&, ||, ;, |, &) безусловно
+#    read-only.
+#
 # Протокол `rtk rewrite`: 0 — замена, 1 — нет аналога, 2 — deny,
 # 3 — замена с подтверждением. Подменяем только 0 и 3;
 # permissionDecision не выставляем — права решает Devin.
@@ -30,25 +41,78 @@ fi
 cmd="$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2>/dev/null)"
 [ -n "$cmd" ] || exit 0
 
-# Подстановки, перенаправления и многострочность не разбираем: сегмент
-# внутри $( )/` ` скрыл бы от проверки не-read-only вызов, а любой
-# редирект (>, >>, >&, <, <<, <&, <(, >() — пишет в файл или подаёт
-# подстановку на вход) ломает гарантию read-only сегмента.
-# `|`, `&&`, `;` не трогаем — это сегментаторы, не редиректы.
+# Плоские токены: кавычка, backslash, backtick, $, { или } в любом месте
+# команды — без подмены (одна проверка закрывает кавычки, экранирование,
+# подстановки и brace-expansion). Редиректы и многострочность — тоже:
+# редирект пишет в файл или подаёт подстановку на вход. `|`, `&&`, `;`
+# не трогаем — это сегментаторы, не редиректы.
 case "$cmd" in
-  *'$('*|*\`*|*$'\n'*|*'<'*|*'>'*) exit 0 ;;
+  *\'*|*\"*|*\\*|*\`*|*\$*|*\{*|*\}*|*$'\n'*|*'<'*|*'>'*) exit 0 ;;
 esac
 
-# Сегмент безусловно read-only?
+# Exec()-правило: prefix match с границей слова (`Exec(git)` матчит
+# «git status», но не «gitk»); `*`/`?`/`[` внутри — glob (Exec(**)).
+# Границей слова считаем любой не-[A-Za-z0-9_] символ — шире документации
+# (конец строки / пробел), зато в сторону отказа.
+exec_rule_matches() {
+  local pat
+  case "$1" in
+    Exec\(*\)) pat="${1#Exec(}"; pat="${pat%)}" ;;
+    *) return 1 ;;
+  esac
+  case "$pat" in
+    *\**|*\?*|*\[*)
+      case "$2" in $pat) return 0 ;; esac ;;
+    *)
+      [ "$2" = "$pat" ] && return 0
+      case "$2" in "$pat"[![:alnum:]_]*) return 0 ;; esac ;;
+  esac
+  return 1
+}
+
+# Контур 1: deny/ask конфигов. Нечитаемый JSON → не можем проверить →
+# без подмены (fail-safe). Отсутствующий файл = нет правил.
+for cfg in ".devin/config.json" ".devin/config.local.json" \
+           "$HOME/.config/devin/config.json" \
+           "${APPDATA:+$APPDATA/devin/config.json}"; do
+  [ -n "$cfg" ] && [ -f "$cfg" ] || continue
+  rules="$(jq -r '[(.permissions.deny // [])[]?, (.permissions.ask // [])[]?]
+                  | .[] | strings' "$cfg" 2>/dev/null)" || exit 0
+  [ -n "$rules" ] || continue
+  hit=0
+  while IFS= read -r rule; do
+    if exec_rule_matches "$rule" "$cmd"; then hit=1; break; fi
+  done <<EOF
+$rules
+EOF
+  [ "$hit" -eq 1 ] && exit 0
+done
+
+# Контур 2: сегмент безусловно read-only?
 seg_ok() {
-  # Словесный разбор наивный (кавычки внутри слов ломают сегмент в сторону
-  # отказа — безопасное направление).
   set -- $1
   case "$1" in
-    ls|tree|grep|rg|cat|head|tail|wc|jq|cd|pwd|echo|printf|true|date|uname)
+    ls|grep|cat|head|wc|jq|cd|pwd|echo|printf|true|uname)
+      return 0 ;;
+    tail)
+      # -f/-F/--follow (и короткие кластеры типа -fn5) вешают exec до таймаута.
+      local a
+      for a in "$@"; do
+        case "$a" in
+          -*[fF]*) return 1 ;;
+        esac
+      done
+      return 0 ;;
+    date)
+      # -s/--set ставит системное время.
+      local a
+      for a in "$@"; do
+        case "$a" in
+          -*[sS]*) return 1 ;;
+        esac
+      done
       return 0 ;;
     find)
-      shift
       local a
       for a in "$@"; do
         case "$a" in
@@ -56,23 +120,25 @@ seg_ok() {
         esac
       done
       return 0 ;;
-    dotnet)
-      [ "$2" = "test" ] || return 1
-      return 0 ;;
     git)
       shift
+      # Глобальные опции — только явный белый список. -c/--config/--config-env
+      # подменяют конфиг (core.pager, core.fsmonitor, diff.external →
+      # исполнение), --exec-path подменяет поиск сабкоманд — не пропускаем.
       while [ $# -gt 0 ]; do
         case "$1" in
-          -C|-c|--git-dir|--work-tree)
+          -C|--git-dir|--work-tree)
             [ $# -ge 2 ] || return 1
             shift 2 ;;
-          --git-dir=*|--work-tree=*|-P|--no-pager|--literal-pathspecs|--no-optional-locks)
+          --git-dir=*|--work-tree=*|-P|--paginate|--no-pager|\
+          --literal-pathspecs|--glob-pathspecs|--noglob-pathspecs|\
+          --icase-pathspecs|--no-optional-locks|--no-replace-objects|--bare)
             shift ;;
           *)
             break ;;
         esac
       done
-      # git log/diff -o|--output[=*] пишет в файл — сегмент не read-only.
+      # git log/diff/show -o|--output[=*] пишет в файл — сегмент не read-only.
       local a
       for a in "$@"; do
         case "$a" in
@@ -88,7 +154,7 @@ seg_ok() {
 }
 
 # Разбить на сегменты по операторам цепочки; && / || схлопываются в пустые
-# сегменты (пропускаем). Кавычки могут резать лишнее — только в сторону отказа.
+# сегменты (пропускаем).
 norm="$(printf '%s' "$cmd" | tr '&|;\n' ';;;;')"
 oldifs="$IFS"
 IFS=';'

@@ -56,9 +56,17 @@ DeepWiki MCP в этом скилле нужен только для `ask_wiki_q
 контексте, он может скрыть остальные в своей `.devin/mcp_config.local.json`:
 
 ```json
-"deepwiki": { "url": "…", "disabledTools": ["list_wiki_repos", "generate_wiki", "devin_*"] }
+"deepwiki": { "url": "…", "disabledTools": ["list_wiki_repos", "read_wiki_contents",
+  "generate_wiki", "devin_automation_manage", "devin_billing_tag_manage",
+  "devin_blueprint_test", "devin_campaign_manage", "devin_code_scan_manage",
+  "devin_knowledge_manage", "devin_mcp_server_manage", "devin_oncall_manage",
+  "devin_playbook_manage", "devin_reminder_manage", "devin_review_manage",
+  "devin_schedule_manage", "devin_session_create", "devin_session_interact",
+  "devin_session_events", "devin_session_search", "devin_session_insights",
+  "devin_user_list", "devin_list_integrations", "devin_find_setting"] }
 ```
 
-`disabledTools` — bare-имена инструментов сервера (`*`-паттерны допустимы);
-скрытые инструменты не грузятся в контекст и не вызываются. Проверить живой
+`disabledTools` — только точные bare-имена инструментов сервера, без
+`*`-паттернов (документация Devin описывает поле как `string[]` имён).
+Скрытые инструменты не грузятся в контекст и не вызываются. Проверить живой
 список имён: `tools/list` сервера (см. `scripts/` harness или `devin mcp`).

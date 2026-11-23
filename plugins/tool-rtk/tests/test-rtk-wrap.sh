@@ -1,0 +1,198 @@
+#!/usr/bin/env bash
+# Автотесты белого списка и deny/ask-контура hooks/rtk-wrap.sh.
+# Запуск: bash plugins/tool-rtk/tests/test-rtk-wrap.sh (из любого cwd).
+#
+# Фейковый rtk-стаб имитирует `rtk rewrite` (код 0, вывод "rtk <cmd>"),
+# команда прогоняется через хук в изолированном TMP-проекте со своим
+# .devin/config.json и HOME. «Переписывает» = stdout с updatedInput.command,
+# начинающимся с абсолютного пути стаба; «не трогает» = пустой stdout.
+set -u
+
+HOOK="$(cd "$(dirname "$0")/../hooks" && pwd)/rtk-wrap.sh"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+mkdir -p "$TMP/bin" "$TMP/proj/.devin" "$TMP/home/.config/devin"
+cat > "$TMP/bin/rtk" <<'EOF'
+#!/usr/bin/env bash
+[ "$1" = "rewrite" ] || exit 1
+printf 'rtk %s\n' "$2"
+EOF
+chmod +x "$TMP/bin/rtk"
+
+PASS=0
+FAIL=0
+
+run_hook() {
+  local json
+  json="$(jq -nc --arg c "$1" '{"tool_input":{"command":$c}}')"
+  (cd "$TMP/proj" && printf '%s' "$json" | \
+    PATH="$TMP/bin:$PATH" HOME="$TMP/home" bash "$HOOK")
+}
+
+is_rewritten() {
+  printf '%s' "$1" | jq -e \
+    --arg p "$TMP/bin/rtk " \
+    '.hookSpecificOutput.updatedInput.command | startswith($p)' \
+    >/dev/null 2>&1
+}
+
+expect_rewrite() {
+  local out
+  out="$(run_hook "$1")"
+  if is_rewritten "$out"; then
+    PASS=$((PASS + 1))
+  else
+    FAIL=$((FAIL + 1)); echo "FAIL [ожидалась подмена]: $1"
+  fi
+}
+
+expect_plain() {
+  local out
+  out="$(run_hook "$1")"
+  if [ -z "$out" ]; then
+    PASS=$((PASS + 1))
+  else
+    FAIL=$((FAIL + 1)); echo "FAIL [ожидался пропуск]: $1 -> $out"
+  fi
+}
+
+# Права проекта: $1 — JSON deny-массив, $2 — JSON ask-массив;
+# без аргументов — убрать config.json/config.local.json.
+set_perms() {
+  rm -f "$TMP/proj/.devin/config.json" "$TMP/proj/.devin/config.local.json"
+  [ $# -eq 0 ] && return
+  printf '{"permissions":{"deny":%s,"ask":%s}}\n' "$1" "${2:-[]}" \
+    > "$TMP/proj/.devin/config.json"
+}
+
+# Базовый набор прав типового проекта (образец — ZooWorld).
+set_perms '["Exec(git push)","Exec(git push --force)","Exec(git commit)","Exec(git stash)","Exec(git config)","Exec(cat .env)"]'
+
+echo "== переписывает =="
+expect_rewrite 'git status'
+expect_rewrite 'git diff --stat'
+expect_rewrite 'git -C /tmp log -5'
+expect_rewrite 'git --no-pager log --oneline'
+expect_rewrite 'git describe --tags'
+expect_rewrite 'ls -la'
+expect_rewrite 'find . -name Test.cs'
+expect_rewrite 'cat src/main.c && wc -l src/main.c'
+expect_rewrite 'ls | grep foo'
+expect_rewrite 'tail -20 f.log'
+expect_rewrite 'date -u'
+expect_rewrite 'jq -r .a f.json'
+
+echo "== не трогает: вне белого списка =="
+expect_plain 'git push --dry-run'
+expect_plain 'git commit -m x'
+expect_plain 'git stash list'
+expect_plain 'dotnet test'
+expect_plain 'npm test'
+expect_plain 'rg --pre chmod .'
+expect_plain 'rg --pre=chmod .'
+expect_plain 'rg foo bar'
+expect_plain 'tree -o /tmp/x'
+expect_plain 'tree'
+
+echo "== не трогает: опасные флаги =="
+expect_plain 'find . -delete'
+expect_plain 'find . -exec rm x'
+expect_plain 'find . -execdir rm x'
+expect_plain 'find . -ok rm x'
+expect_plain 'find . -okdir rm x'
+expect_plain 'find . -fls f'
+expect_plain 'find . -fprint f'
+expect_plain 'find . -fprint0 f'
+expect_plain 'find . -fprintf f %p'
+expect_plain 'git log -o /tmp/x'
+expect_plain 'git log --output=/tmp/x'
+expect_plain 'git log --output /tmp/x'
+expect_plain 'git show --output=/tmp/x'
+expect_plain 'git -c core.pager=sh log'
+expect_plain 'git -c core.fsmonitor=./x.sh status'
+expect_plain 'git --config core.pager=sh log'
+expect_plain 'git --config-env=A=B status'
+expect_plain 'git --exec-path=/tmp/x status'
+expect_plain 'tail -f log'
+expect_plain 'tail -F log'
+expect_plain 'tail -fn5 log'
+expect_plain 'tail --follow log'
+expect_plain 'tail --follow=name log'
+expect_plain 'date -s 12:00'
+expect_plain 'date --set=now'
+
+echo "== не трогает: не-плоские токены =="
+expect_plain "find . '-delete'"
+expect_plain 'find . "-delete"'
+expect_plain "git log '--output=/tmp/x'"
+expect_plain "git log \"--output=/tmp/x\""
+expect_plain 'find . -name x "-delete"'
+expect_plain 'cat file\ name'
+expect_plain 'cat $HOME'
+expect_plain 'cat `id`'
+expect_plain 'ls {a,b}'
+expect_plain 'echo a > f'
+expect_plain 'echo a >> f'
+expect_plain 'cat < f'
+expect_plain 'echo $(id)'
+expect_plain "cat 'a b'"
+
+echo "== не трогает: цепочки =="
+expect_plain 'ls && git push'
+expect_plain 'git status; rm f'
+expect_plain 'ls | wc -l && dotnet test'
+
+echo "== deny-контур =="
+# cat .env — в белом списке и под deny базового набора.
+expect_plain 'cat .env'
+# git stash — под deny (и вне белого списка — двойная защита).
+expect_plain 'git stash list'
+# команда вне deny — всё ещё переписывается.
+expect_rewrite 'git status'
+
+set_perms '["Exec(git log)"]'
+expect_plain 'git log'
+expect_rewrite 'git diff'
+
+set_perms '["Exec(git)"]'
+expect_plain 'git status'
+expect_plain 'git log --oneline'
+
+set_perms '["Exec(gitk)"]'
+expect_rewrite 'git status'
+
+set_perms '["Exec(**)"]'
+expect_plain 'git status'
+
+set_perms '["Exec(git push *)"]'
+expect_plain 'git push --dry-run'
+
+# ask-контур: подменять нельзя — Devin должен спросить по исходному тексту.
+set_perms '[]' '["Exec(git diff)"]'
+expect_plain 'git diff'
+expect_rewrite 'git status'
+
+# config.local.json — тот же deny-контур.
+set_perms
+printf '{"permissions":{"deny":["Exec(git show)"]}}\n' \
+  > "$TMP/proj/.devin/config.local.json"
+expect_plain 'git show'
+expect_rewrite 'git status'
+rm -f "$TMP/proj/.devin/config.local.json"
+
+# пользовательский конфиг (~/.config/devin/config.json).
+printf '{"permissions":{"deny":["Exec(cat /etc/passwd)"]}}\n' \
+  > "$TMP/home/.config/devin/config.json"
+expect_plain 'cat /etc/passwd'
+expect_rewrite 'cat file.txt'
+rm -f "$TMP/home/.config/devin/config.json"
+
+# нечитаемый конфиг — неоднозначность, без подмены.
+printf '{broken json' > "$TMP/proj/.devin/config.json"
+expect_plain 'git status'
+rm -f "$TMP/proj/.devin/config.json"
+
+echo
+echo "итог: $PASS passed, $FAIL failed"
+[ "$FAIL" -eq 0 ]

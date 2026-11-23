@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
@@ -24,10 +25,14 @@ namespace DevinHarness.EditorTools
         public const string PluginId = "tool-rtk";
         public const string PluginPath = "plugins/tool-rtk";
 
-        /// <summary>rtk в PATH либо в известных каталогах; null если не найден.</summary>
+        /// <summary>rtk в каталоге установки, затем в PATH и известных
+        /// каталогах; null если не найден. InstallDir первым: после Install
+        /// Verify должен проверять наш бинарь, а не чужой rtk из PATH.</summary>
         public static string FindBinary()
         {
             var exe = Application.platform == RuntimePlatform.WindowsEditor ? "rtk.exe" : "rtk";
+            var own = Path.Combine(InstallDir(), exe);
+            try { if (File.Exists(own)) return own; } catch { }
             var pathVar = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
             foreach (var dir in pathVar.Split(Path.PathSeparator))
             {
@@ -38,13 +43,9 @@ namespace DevinHarness.EditorTools
                 }
                 catch { }
             }
-            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             var candidates = Application.platform == RuntimePlatform.WindowsEditor
-                ? new[] { Path.Combine(Environment.GetFolderPath(
-                              Environment.SpecialFolder.LocalApplicationData),
-                              "devin-harness", "bin", exe) }
-                : new[] { Path.Combine(home, ".local", "bin", exe),
-                          "/opt/homebrew/bin/" + exe,
+                ? new string[0]
+                : new[] { "/opt/homebrew/bin/" + exe,
                           "/usr/local/bin/" + exe };
             foreach (var c in candidates)
             {
@@ -142,6 +143,17 @@ namespace DevinHarness.EditorTools
                     UseShellExecute = false,
                     CreateNoWindow = true
                 };
+                // RTK_* из окружения Editor чистим полностью: унаследованные
+                // RTK_SKIP_CHECKSUM/RTK_EDITION ослабили бы проверку или пин.
+                var stale = new List<string>();
+                foreach (string key in psi.Environment.Keys)
+                {
+                    if (key.StartsWith("RTK_", StringComparison.Ordinal)) stale.Add(key);
+                }
+                foreach (var key in stale)
+                {
+                    psi.Environment.Remove(key);
+                }
                 psi.Environment["RTK_VERSION"] = "v" + version;
                 psi.Environment["RTK_EDITION"] = "oss";
                 psi.Environment["RTK_INSTALL_DIR"] = InstallDir();

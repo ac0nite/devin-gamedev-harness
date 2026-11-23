@@ -31,7 +31,10 @@
   `[FormerlySerializedAs]` из unity-baseline действует и для
   IDE-рефакторинга.
 - Доступность инструмента в Ask/read-only — по `readOnlyHint` в
-  `references/toolset.json`; без хинта нужен Code-режим.
+  `references/toolset.json`; без хинта нужен Code-режим. `toolset.json`
+  перечисляет все инструменты сервера, включая скрытые `disabledTools`
+  каталога — их вызов отклоняется сервером; источник истины о доступности —
+  `mcp__rider__*` в живой сессии.
 - `Unable to determine the target project`: если `rootFolder` не был
   передан — повторить один раз с каталогом открытого солюшена; если
   `rootFolder` проверен и аргументы явны — сбой эмита аргументов

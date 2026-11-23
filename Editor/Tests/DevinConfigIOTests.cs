@@ -405,7 +405,7 @@ namespace DevinHarness.EditorTools.Tests
         }
 
         [Test]
-        public void WriteUrlMcpServer_Null_DisabledTools_Preserves_Stored()
+        public void WriteUrlMcpServer_Null_DisabledTools_Clears_Stored()
         {
             DevinConfigIO.WriteUrlMcpServer("rider", "http://127.0.0.1:64482/stream", "http",
                 disabledTools: new List<string> { "execute_tool" });
@@ -413,7 +413,19 @@ namespace DevinHarness.EditorTools.Tests
 
             var server = JsonParser.Parse(File.ReadAllText(DevinConfigIO.McpLocalPath))
                 ["mcpServers"]["rider"];
-            Assert.AreEqual("execute_tool", server["disabledTools"].ArrayItems[0].StringValue);
+            Assert.IsNull(server["disabledTools"]);
+        }
+
+        [Test]
+        public void WriteUnityMcpServer_Null_DisabledTools_Clears_Stored()
+        {
+            DevinConfigIO.WriteUnityMcpServer(_root,
+                disabledTools: new List<string> { "editor_quit" });
+            DevinConfigIO.WriteUnityMcpServer(_root);
+
+            var server = JsonParser.Parse(File.ReadAllText(DevinConfigIO.McpLocalPath))
+                ["mcpServers"]["unity"];
+            Assert.IsNull(server["disabledTools"]);
         }
 
         [Test]
