@@ -13,7 +13,11 @@
 #    каждом уровне от cwd вверх до / (Devin ищет .devin/, поднимаясь
 #    от cwd сессии; вложенные .devin объединяются) плюс
 #    ~/.config/devin/config.json и %APPDATA%/devin/config.json.
-#    Нечитаемый конфиг = неоднозначность = без подмены.
+#    Нечитаемый конфиг = неоднозначность = без подмены; ни одного .devin
+#    вверх от cwd = корень не найден = без подмены. Любое deny/ask-правило
+#    вне Exec()/mcp__* (Read()/Write() и прочие path-scope — Devin
+#    классифицирует `cat f` как «Read ./f») = без подмены вообще:
+#    классификацию путей движка промоделировать нельзя.
 #    Ограничение: организационные (team) правила локально не читаются.
 # 2. Белый список read-only: подменяются только команды из «плоских»
 #    токенов (без кавычек, экранирования, $-подстановок и {}-экспансии —
@@ -48,18 +52,25 @@ fi
 cmd="$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2>/dev/null)"
 [ -n "$cmd" ] || exit 0
 
-# cwd из поля JSON если есть (в документации поля нет — берём
-# опортунистически), иначе рабочий каталог хука.
+# cwd: поле `.cwd` во входном JSON (в документации поля нет — берём
+# опортунистически), затем документированный CLAUDE_PROJECT_DIR, иначе
+# рабочий каталог хука.
 hook_cwd="$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null)"
-[ -n "$hook_cwd" ] && [ -d "$hook_cwd" ] || hook_cwd="$PWD"
+if [ -z "$hook_cwd" ] || [ ! -d "$hook_cwd" ]; then
+  hook_cwd="${CLAUDE_PROJECT_DIR:-$PWD}"
+fi
+[ -d "$hook_cwd" ] || hook_cwd="$PWD"
 
 # Плоские токены: кавычка, backslash, backtick, $, { или } в любом месте
 # команды — без подмены (одна проверка закрывает кавычки, экранирование,
 # подстановки и brace-expansion). Редиректы и многострочность — тоже:
 # редирект пишет в файл или подаёт подстановку на вход. `|`, `&&`, `;`
-# не трогаем — это сегментаторы, не редиректы.
+# не трогаем — это сегментаторы, не редиректы. Glob-символы `*?[]`
+# запрещены: `set --` выполняет pathname expansion в cwd хука, а exec
+# раскроет glob уже в рабочем каталоге — `find . -del*` при подложенном
+# файле `-delete` иначе проходил бы фильтр флагов.
 case "$cmd" in
-  *\'*|*\"*|*\\*|*\`*|*\$*|*\{*|*\}*|*$'\n'*|*'<'*|*'>'*) exit 0 ;;
+  *\'*|*\"*|*\\*|*\`*|*\$*|*\{*|*\}*|*$'\n'*|*'<'*|*'>'*|*'*'*|*'?'*|*'['*|*']'*) exit 0 ;;
 esac
 
 # Exec()-правило: prefix match с границей слова (`Exec(git)` матчит
@@ -93,18 +104,48 @@ collect_rules() {
   [ -z "$r" ] || RULES="$RULES$r
 "
 }
+
+# Правило, выходящее за Exec()-prefix и mcp-инструменты: Read()/Write()/
+# Edit() и другие path-scope правила. Devin классифицирует `cat f` как
+# «Read ./f» и применяет deny/ask по пути; подменённый `rtk cat f` — это
+# непрозрачный exec, path-правило к нему не применяется. Любое такое
+# правило в deny/ask → подмены нет вообще (fail-safe: не можем
+# промоделировать классификацию путей движка).
+non_exec_rule() {
+  case "$1" in
+    Exec\(*\)|mcp__*) return 1 ;;
+    *) return 0 ;;
+  esac
+}
+proj_found=0
 d="$hook_cwd"
 while :; do
+  [ -d "$d/.devin" ] && proj_found=1
   collect_rules "$d/.devin/config.json" || exit 0
   collect_rules "$d/.devin/config.local.json" || exit 0
   [ "$d" = "/" ] && break
   d="$(dirname "$d")"
 done
+# Корень проекта не найден (cwd хука вне дерева с .devin) — deny-правила
+# проверить негде → без подмены (fail-closed).
+[ "$proj_found" -eq 1 ] || exit 0
 collect_rules "$HOME/.config/devin/config.json" || exit 0
 [ -z "${APPDATA:-}" ] || collect_rules "$APPDATA/devin/config.json" || exit 0
 
+# Любое deny/ask-правило вне Exec()/mcp__* (Read(), Write() и прочие
+# path-scope) — подмены нет вообще: см. non_exec_rule.
+if [ -n "$RULES" ]; then
+  while IFS= read -r rule; do
+    [ -n "$rule" ] || continue
+    non_exec_rule "$rule" && exit 0
+  done <<EOF
+$RULES
+EOF
+fi
+
 # Совпадает ли команда/сегмент с любым deny/ask Exec()-правилом
 # (ведущие пробелы срезаем — Exec() матчит с начала команды).
+# Параллельно: любое path-scope правило → без подмены (см. non_exec_rule).
 rule_hit() {
   [ -n "$RULES" ] || return 1
   local s="${1#"${1%%[![:space:]]*}"}" rule
@@ -133,11 +174,16 @@ seg_ok() {
       done
       return 0 ;;
     date)
-      # -s/--set ставит системное время.
+      # -s/--set ставит системное время; голый операнд MMDDhhmm — тоже
+      # (POSIX-форма установки, без флага). Пропускаем только флаги и
+      # +формат.
+      shift
       local a
       for a in "$@"; do
         case "$a" in
           -*[sS]*) return 1 ;;
+          -*|+*) ;;
+          *) return 1 ;;
         esac
       done
       return 0 ;;
@@ -171,7 +217,7 @@ seg_ok() {
       local a
       for a in "$@"; do
         case "$a" in
-          -o|--output|--output=*) return 1 ;;
+          -o|--out|--out=*|--outp*|--output|--output=*) return 1 ;;
         esac
       done
       case "$1" in

@@ -24,10 +24,10 @@ PASS=0
 FAIL=0
 
 run_hook() {
-  local json dir="${2:-$TMP/proj}"
+  local json dir="${2:-$TMP/proj}" path="${3:-$TMP/bin:$PATH}"
   json="$(jq -nc --arg c "$1" '{"tool_input":{"command":$c}}')"
   (cd "$dir" && printf '%s' "$json" | \
-    PATH="$TMP/bin:$PATH" HOME="$TMP/home" bash "$HOOK")
+    PATH="$path" HOME="$TMP/home" bash "$HOOK")
 }
 
 is_rewritten() {
@@ -39,7 +39,7 @@ is_rewritten() {
 
 expect_rewrite() {
   local out
-  out="$(run_hook "$1" "${2:-}")"
+  out="$(run_hook "$1" "${2:-}" "${3:-}")"
   if is_rewritten "$out"; then
     PASS=$((PASS + 1))
   else
@@ -49,7 +49,7 @@ expect_rewrite() {
 
 expect_plain() {
   local out
-  out="$(run_hook "$1" "${2:-}")"
+  out="$(run_hook "$1" "${2:-}" "${3:-}")"
   if [ -z "$out" ]; then
     PASS=$((PASS + 1))
   else
@@ -137,6 +137,16 @@ expect_plain 'echo a >> f'
 expect_plain 'cat < f'
 expect_plain 'echo $(id)'
 expect_plain "cat 'a b'"
+# glob-символы — pathname expansion в чужом cwd; `find . -del*` иначе
+# проходил бы фильтр флагов при подложенном файле `-delete`.
+expect_plain 'ls *.cs'
+expect_plain 'find . -del*'
+expect_plain 'find . -name Test?.cs'
+expect_plain 'ls file[0-9].txt'
+expect_plain 'git log --outp=/tmp/x'
+# установка времени голым операндом (без -s).
+expect_plain 'date 11231230'
+expect_rewrite 'date +%H'
 
 echo "== не трогает: цепочки =="
 expect_plain 'ls && git push'
@@ -204,6 +214,29 @@ expect_plain 'cat .env' "$TMP/proj/sub/dir"
 expect_plain 'ls && cat .env' "$TMP/proj/sub/dir"
 expect_rewrite 'git status' "$TMP/proj/sub/dir"
 set_perms
+
+# корень проекта не найден (ни одного .devin вверх от cwd) — fail-closed.
+mkdir -p "$TMP/orphan/sub"
+expect_plain 'git status' "$TMP/orphan/sub"
+
+# path-scope правила: хук не моделирует классификацию путей Devin
+# (`cat f` — это «Read ./f») → любое не-Exec не-mcp правило = без подмены.
+set_perms '["Read(.env)"]'
+expect_plain 'cat .env'
+expect_plain 'git status'
+set_perms '["Read(secrets)"]' '["Write(build)"]'
+expect_plain 'ls secrets'
+expect_plain 'git status'
+# mcp-правила к exec не относятся — подмена продолжается.
+set_perms '["mcp__rider__execute_tool","Exec(cat .env)"]'
+expect_plain 'cat .env'
+expect_rewrite 'git status'
+set_perms '["Exec(git push)","Exec(git push --force)","Exec(git commit)","Exec(git stash)","Exec(git config)","Exec(cat .env)"]'
+
+# нет rtk в PATH — пустой вывод (AC-7); нет jq — тоже (PATH c bash и
+# rtk-стабом, но без /usr/bin, где живёт jq).
+expect_plain 'git status' "$TMP/proj" "/usr/bin:/bin"
+expect_plain 'git status' "$TMP/proj" "$TMP/bin:/bin"
 
 echo
 echo "итог: $PASS passed, $FAIL failed"
