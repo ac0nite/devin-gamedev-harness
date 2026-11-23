@@ -62,6 +62,10 @@ allowed-tools:
 
 ## Endpoint жив, но вызовы падают
 
+- Вызов отклонён как disabled → инструмент скрыт `disabledTools` каталога
+  (см. `.devin/mcp_config.local.json`). `references/toolset.json`
+  перечисляет все инструменты сервера, включая скрытые — источник истины
+  о доступности: живой список `tools/list` или фактический вызов.
 - Endpoint отвечает на probe, `mcp__rider__*` видны, но вызовы падают
   с `Unable to determine the target project` при явно сформированных
   аргументах и проверенном `rootFolder` → сервер исправен, причина в

@@ -24,9 +24,9 @@ PASS=0
 FAIL=0
 
 run_hook() {
-  local json
+  local json dir="${2:-$TMP/proj}"
   json="$(jq -nc --arg c "$1" '{"tool_input":{"command":$c}}')"
-  (cd "$TMP/proj" && printf '%s' "$json" | \
+  (cd "$dir" && printf '%s' "$json" | \
     PATH="$TMP/bin:$PATH" HOME="$TMP/home" bash "$HOOK")
 }
 
@@ -39,21 +39,21 @@ is_rewritten() {
 
 expect_rewrite() {
   local out
-  out="$(run_hook "$1")"
+  out="$(run_hook "$1" "${2:-}")"
   if is_rewritten "$out"; then
     PASS=$((PASS + 1))
   else
-    FAIL=$((FAIL + 1)); echo "FAIL [ожидалась подмена]: $1"
+    FAIL=$((FAIL + 1)); echo "FAIL [ожидалась подмена]: $1 (cwd ${2:-proj})"
   fi
 }
 
 expect_plain() {
   local out
-  out="$(run_hook "$1")"
+  out="$(run_hook "$1" "${2:-}")"
   if [ -z "$out" ]; then
     PASS=$((PASS + 1))
   else
-    FAIL=$((FAIL + 1)); echo "FAIL [ожидался пропуск]: $1 -> $out"
+    FAIL=$((FAIL + 1)); echo "FAIL [ожидался пропуск]: $1 (cwd ${2:-proj}) -> $out"
   fi
 }
 
@@ -148,11 +148,15 @@ echo "== deny-контур =="
 expect_plain 'cat .env'
 # git stash — под deny (и вне белого списка — двойная защита).
 expect_plain 'git stash list'
+# deny-сегмент внутри цепочки — Devin матчит deny по каждой части.
+expect_plain 'ls && cat .env'
+expect_plain 'cat .env && ls'
 # команда вне deny — всё ещё переписывается.
 expect_rewrite 'git status'
 
 set_perms '["Exec(git log)"]'
 expect_plain 'git log'
+expect_plain 'cd src && git log'
 expect_rewrite 'git diff'
 
 set_perms '["Exec(git)"]'
@@ -192,6 +196,14 @@ rm -f "$TMP/home/.config/devin/config.json"
 printf '{broken json' > "$TMP/proj/.devin/config.json"
 expect_plain 'git status'
 rm -f "$TMP/proj/.devin/config.json"
+
+# поиск конфига вверх от cwd: сессия в подкаталоге проекта.
+mkdir -p "$TMP/proj/sub/dir"
+set_perms '["Exec(cat .env)","Exec(git log)"]'
+expect_plain 'cat .env' "$TMP/proj/sub/dir"
+expect_plain 'ls && cat .env' "$TMP/proj/sub/dir"
+expect_rewrite 'git status' "$TMP/proj/sub/dir"
+set_perms
 
 echo
 echo "итог: $PASS passed, $FAIL failed"

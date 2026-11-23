@@ -6,11 +6,14 @@
 # командой — Exec() это prefix match на начало строки, `rtk git push` не
 # совпадает с deny `Exec(git push)`):
 #
-# 1. deny/ask проекта и пользователя: если исходная команда совпадает с
-#    Exec()-правилом из permissions.deny/ask (.devin/config.json,
-#    .devin/config.local.json, ~/.config/devin/config.json,
-#    %APPDATA%/devin/config.json) — подмены нет, Devin отклонит/спросит
-#    по исходному тексту. Нечитаемый конфиг = неоднозначность = без подмены.
+# 1. deny/ask проекта и пользователя: если хотя бы один сегмент исходной
+#    команды совпадает с Exec()-правилом из permissions.deny/ask —
+#    подмены нет, Devin отклонит/спросит по исходному тексту. Правила
+#    собираются из .devin/config.json и .devin/config.local.json на
+#    каждом уровне от cwd вверх до / (Devin ищет .devin/, поднимаясь
+#    от cwd сессии; вложенные .devin объединяются) плюс
+#    ~/.config/devin/config.json и %APPDATA%/devin/config.json.
+#    Нечитаемый конфиг = неоднозначность = без подмены.
 #    Ограничение: организационные (team) правила локально не читаются.
 # 2. Белый список read-only: подменяются только команды из «плоских»
 #    токенов (без кавычек, экранирования, $-подстановок и {}-экспансии —
@@ -28,18 +31,27 @@ command -v jq >/dev/null 2>&1 || exit 0
 
 # rtk по абсолютному пути: PATH у Devin Desktop может не содержать
 # ~/.local/bin; в updatedInput.command пишем тоже абсолютный путь.
+# Каталог установки первым — тот же порядок, что у DevinRtk.FindBinary:
+# Verify проверяет пинованный бинарь, а не чужой rtk из PATH.
 RTK=""
-if command -v rtk >/dev/null 2>&1; then
-  RTK="$(command -v rtk)"
-elif [ -x "$HOME/.local/bin/rtk" ]; then
+if [ -x "$HOME/.local/bin/rtk" ]; then
   RTK="$HOME/.local/bin/rtk"
+elif command -v rtk >/dev/null 2>&1; then
+  RTK="$(command -v rtk)"
 elif [ -x "/opt/homebrew/bin/rtk" ]; then
   RTK="/opt/homebrew/bin/rtk"
+elif [ -x "/usr/local/bin/rtk" ]; then
+  RTK="/usr/local/bin/rtk"
 fi
 [ -n "$RTK" ] || exit 0
 
 cmd="$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2>/dev/null)"
 [ -n "$cmd" ] || exit 0
+
+# cwd из поля JSON если есть (в документации поля нет — берём
+# опортунистически), иначе рабочий каталог хука.
+hook_cwd="$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null)"
+[ -n "$hook_cwd" ] && [ -d "$hook_cwd" ] || hook_cwd="$PWD"
 
 # Плоские токены: кавычка, backslash, backtick, $, { или } в любом месте
 # команды — без подмены (одна проверка закрывает кавычки, экранирование,
@@ -70,23 +82,40 @@ exec_rule_matches() {
   return 1
 }
 
-# Контур 1: deny/ask конфигов. Нечитаемый JSON → не можем проверить →
-# без подмены (fail-safe). Отсутствующий файл = нет правил.
-for cfg in ".devin/config.json" ".devin/config.local.json" \
-           "$HOME/.config/devin/config.json" \
-           "${APPDATA:+$APPDATA/devin/config.json}"; do
-  [ -n "$cfg" ] && [ -f "$cfg" ] || continue
-  rules="$(jq -r '[(.permissions.deny // [])[]?, (.permissions.ask // [])[]?]
-                  | .[] | strings' "$cfg" 2>/dev/null)" || exit 0
-  [ -n "$rules" ] || continue
-  hit=0
-  while IFS= read -r rule; do
-    if exec_rule_matches "$rule" "$cmd"; then hit=1; break; fi
-  done <<EOF
-$rules
-EOF
-  [ "$hit" -eq 1 ] && exit 0
+# Контур 1: собрать deny/ask Exec-правила. Нечитаемый JSON → не можем
+# проверить → без подмены (fail-safe). Отсутствующий файл = нет правил.
+RULES=""
+collect_rules() {
+  [ -f "$1" ] || return 0
+  local r
+  r="$(jq -r '[(.permissions.deny // [])[]?, (.permissions.ask // [])[]?]
+              | .[] | strings' "$1" 2>/dev/null)" || return 1
+  [ -z "$r" ] || RULES="$RULES$r
+"
+}
+d="$hook_cwd"
+while :; do
+  collect_rules "$d/.devin/config.json" || exit 0
+  collect_rules "$d/.devin/config.local.json" || exit 0
+  [ "$d" = "/" ] && break
+  d="$(dirname "$d")"
 done
+collect_rules "$HOME/.config/devin/config.json" || exit 0
+[ -z "${APPDATA:-}" ] || collect_rules "$APPDATA/devin/config.json" || exit 0
+
+# Совпадает ли команда/сегмент с любым deny/ask Exec()-правилом
+# (ведущие пробелы срезаем — Exec() матчит с начала команды).
+rule_hit() {
+  [ -n "$RULES" ] || return 1
+  local s="${1#"${1%%[![:space:]]*}"}" rule
+  while IFS= read -r rule; do
+    [ -n "$rule" ] || continue
+    exec_rule_matches "$rule" "$s" && return 0
+  done <<EOF
+$RULES
+EOF
+  return 1
+}
 
 # Контур 2: сегмент безусловно read-only?
 seg_ok() {
@@ -163,6 +192,8 @@ IFS="$oldifs"
 for seg in "$@"; do
   [ -z "${seg//[[:space:]]/}" ] && continue
   seg_ok "$seg" || exit 0
+  rule_hit "$seg" || continue
+  exit 0
 done
 
 # RTK_REWRITE_HOST вычищаем: переменная ослабляет gate апстрима и не должна

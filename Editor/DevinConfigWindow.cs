@@ -52,7 +52,7 @@ namespace DevinHarness.EditorTools
             public string Url;
             /// <summary>"http" (Streamable HTTP) или "sse"; дефолт — "http".</summary>
             public string Transport;
-            /// <summary>Инструменты сервера, скрываемые от агента (catalog-поле disabledTools); null — ключ не задан, запись не управляет им.</summary>
+            /// <summary>Инструменты сервера, скрываемые от агента (catalog-поле disabledTools); null — ключ не задан, запись снимает хранимое поле.</summary>
             public List<string> DisabledTools;
         }
 

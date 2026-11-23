@@ -22,13 +22,19 @@
   обязателен, потому что Devin проверяет права по УЖЕ подменённой
   команде (`Exec` — prefix match): без списка `rtk git push` обходил бы
   deny `Exec(git push)` (подтверждено deny-тестом T08 2026-11-23, см.
-  `.devin/plans/token-budget/RESULTS.md`); список по плану T08
-  (`git status/diff/log/show`, `ls`, `tree`, `grep`, `find`,
-  `dotnet test`) расширен командами того же read-only класса, которые
-  rtk умеет сжимать (`rg`, `cat`, `head`, `tail`, `wc`, `jq`) и
-  безопасными служебными словами цепочек (`cd`, `pwd`, `echo`,
-  `printf`, `true`, `date`, `uname`) плюс read-only подкомандами git из
-  permissionsBaseline (`blame`, `rev-parse`, `describe`, `ls-files`);
+  `.devin/plans/token-budget/RESULTS.md`); после ревью T10 из планового
+  списка убраны `rg`/`tree`/`dotnet test` (исполняют команды и пишут
+  файлы) — остались `git status/diff/log/show/blame/rev-parse/describe/
+  ls-files`, `ls`, `grep`, `find`, `cat`, `head`, `tail`, `wc`, `jq` и
+  служебные слова цепочек (`cd`, `pwd`, `echo`, `printf`, `true`,
+  `date`, `uname`);
+- deny/ask-контур: каждый сегмент сверяется с Exec()-правилами
+  `permissions.deny`/`ask` из `.devin/config.json` и
+  `.devin/config.local.json` всех каталогов от cwd вверх плюс
+  пользовательского конфига — совпадение → команда не меняется;
+- только «плоские» токены: кавычки, `\`, backtick, `$`, `{`, `}`
+  запрещены — закрывает обход фильтров флагов через `' -delete'`/
+  `"--output=f"`, подстановки и brace-expansion;
 - поиск rtk по абсолютным путям и подстановка shell-quoted абсолютного
   пути в каждый переписанный сегмент — PATH сессии Devin может не
   содержать `~/.local/bin`, а путь к бинарю может содержать пробелы;

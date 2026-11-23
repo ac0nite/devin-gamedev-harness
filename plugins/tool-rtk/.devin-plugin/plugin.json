@@ -1,7 +1,12 @@
 {
   "name": "tool-rtk",
   "version": "0.1.0",
-  "description": "PreToolUse hook: rewrites exec commands via rtk to save output tokens (experimental, requires rtk-oss binary)",
+  "description": "PreToolUse hook: rewrites exec commands via rtk to shrink tool output (experimental, requires rtk-oss binary)",
   "license": "MIT",
-  "keywords": ["devin", "hooks", "tokens", "rtk"]
+  "keywords": [
+    "devin",
+    "hooks",
+    "tokens",
+    "rtk"
+  ]
 }
