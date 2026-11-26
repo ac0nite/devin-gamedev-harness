@@ -23,6 +23,7 @@ description: >
 | `systems-index.md` | Реестр систем: зависимости, статус, владельцы |
 | `ux-spec.md` / `hud-design.md` | UX-спецификация экрана/флоу, раскладка HUD |
 | `test-plan.md` / `test-evidence.md` | План тестирования и фиксация доказательств прогонов |
+| `source-evidence.md` | Evidence-матрица фактов о внешней системе (реверс, библиотека, протокол) — см. `/process-verify:claim-check` |
 | `sprint-plan.md` / `milestone-definition.md` | План итерации, критерии майлстоуна |
 | `release-checklist-template.md` | Чеклист готовности к релизу |
 | `post-mortem.md` / `incident-response.md` | Разбор после майлстоуна, реагирование на инцидент |
@@ -37,4 +38,8 @@ description: >
   фича — `design-lite`, не натягивать полный шаблон.
 - AC-секции GDD и сценарии test-plan — источник expected для тестов;
   формулируются до кода.
+- Документ с фактологией о внешней системе (оригинал при реверсе,
+  библиотека, протокол) требует `source-evidence.md` рядом; числовые
+  контракты без evidence-записей не валидны. Дисциплина — в скилле
+  `/process-verify:claim-check`.
 - Файлы — в `design/`, `docs/` или `production/` по конвенции проекта.
