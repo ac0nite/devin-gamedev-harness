@@ -205,7 +205,7 @@ A fresh template renders correctly but looks like a default; left there, agents 
 and guess shader names. Apply this floor **before** any gameplay work.
 
 **First, `unity pipeline install --project-path "<project-path>"`, before opening the
-Editor.** Running C# in the Editor and `unity command capture screenshot` below both need the
+Editor.** Running C# in the Editor and `unity command capture game_view` below both need the
 project's `com.unity.pipeline` package. Create adds it by default on newer CLIs (this install then
 changes nothing); older CLIs leave the project without it, and Step 5's `-batchmode` installer
 never touches it. Install-before-open is the supported order; without the package, everything below fails to
@@ -259,7 +259,7 @@ log and reports clean whatever the scene looks like:
 - No render-pipeline or shader errors Editor-side. Read the Editor console through `unity-cli`,
   or read `Editor.log` directly — that skill's "Recovering from Safe Mode" section has the
   per-platform paths.
-- `unity command capture screenshot --output baseline.png` looks lit and tonemapped rather than flat
+- `unity command capture game_view --output-path baseline.png` looks lit and tonemapped rather than flat
   gray.
 
 ## Step 8 — Save & first commit

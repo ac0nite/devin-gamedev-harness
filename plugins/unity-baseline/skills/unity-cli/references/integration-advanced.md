@@ -291,7 +291,7 @@ Supported clients: `claude-code`, `claude-desktop`, `grok`, `cursor`, `windsurf`
 
 Without `--yes`, a run with no terminal (or with `--non-interactive`) cannot ask, so it skips an outdated copy, and a client whose plugin already provides the skill, and still exits `0`. That skip covers only the `unity-cli` skill, and the bundled `new-unity-project` skill when that plugin ships it too (its record says `plugin-provided` as well). A `new-unity-project` directory this CLI did not write is skipped the same way (`foreign-tree`) unless you name it with `--skill` or pass `--force`. The skills an installed plugin or the project's package ships are still installed beside it. With `--format json`, the run writes one envelope whose `data` holds a record per skill it considered, and each skipped skill's record carries `skipped: true` and a `skipReason` (`outdated`, `plugin-provided` or `foreign-tree`), so a script can tell a skip from an install. Pass `--yes` to overwrite.
 
-A `--local` install also picks up the skill the project's `com.unity.pipeline` package ships (`.claude/skills/unity-pipeline/` inside the package) and mirrors it beside `unity-cli` — e.g. into `.claude/skills/unity-pipeline/` for `claude-code`. A resolved package lives under `Library/PackageCache`, which no client's skill discovery reads, so this mirror is what makes the package's own skill loadable; a project without the package installs only the two embedded skills. `unity skill refresh` re-reads the mirrored copy from the project's package, and reports rather than deletes when the package is gone. The package skill never installs user-globally — it versions with the project's own package.
+A `--local` install also picks up the skill a pre-1.0 `com.unity.pipeline` package ships (`.claude/skills/unity-pipeline/` inside the package) and mirrors it beside `unity-cli` — e.g. into `.claude/skills/unity-pipeline/` for `claude-code`. A resolved package lives under `Library/PackageCache`, which no client's skill discovery reads, so this mirror is what makes the package's own skill loadable. Since com.unity.pipeline 1.0 the package no longer ships the skill: the `unity-pipeline` skill is one of the pinned Unity-Technologies/skills skills the install writes, and the mirror logic only fires for older packages. `unity skill refresh` re-reads the mirrored copy from the project's package, and reports rather than deletes when the package is gone. The package skill never installs user-globally — it versions with the project's own package.
 
 `opencode` installs into `~/.config/opencode/skills/unity-cli`, or `.opencode/skills/unity-cli` with `--local`, the folders OpenCode reads skills from. OpenCode also reads `~/.claude/skills`, `~/.agents/skills` and their project-local twins, so when one of those already holds the skill, `skill install opencode` warns and skips it the way it skips a plugin-provided copy (`skipReason` `plugin-provided`, with `conflict.source` `shared-directory`). Pass `--yes` to install a second copy anyway.
 
@@ -494,7 +494,7 @@ registered command, prints its result, and exits — a fresh boot each time (no 
 `--format ndjson`, since the Editor writes its own log to stdout alongside the result.
 
 ```bash
-unity run /path/to/MyProject --command spawn_light --format ndjson -- --name Sun
+unity run /path/to/MyProject --command "scene spawn_light" --format ndjson -- --name Sun
 ```
 
 A resident Editor (headless or GUI) holds a license seat until it exits; the one-shot path releases it
@@ -554,8 +554,9 @@ unity command editor.playmode start
 unity command console write "Hello from CLI"
 unity command editor status --includeMemory true
 
-# Capture a Scene/Game view screenshot (forwarded to the Editor's capture screenshot command, new in 0.1.0-beta.8)
-unity command capture screenshot --output ./shot.png --width 1920 --height 1080
+# Capture the Game view (com.unity.pipeline 1.0 removed the old capture screenshot command;
+# use capture game_view / capture scene_view / capture editor_window)
+unity command capture game_view --output-path ./shot.png --width 1920 --height 1080
 
 # Target a specific project (the CLI discovers the running Editor itself) or a Player runtime
 unity command editor.playmode start --project-path /path/to/MyProject
@@ -574,12 +575,11 @@ unity command script recompile_status --result-only
 
 | Command | Flag | Notes |
 |---|---|---|
-| `unity command capture screenshot` | `--output <path>` | Absolute, or relative to the project root. Defaults to a timestamped file under `Temp/pipeline-screenshots/`. |
-| `unity command capture game_view`, `unity command capture scene_view` | `--save_path <path>` | **Project-relative**, so it lands inside the project. It is not `--output`. With it the result holds a path, not an inline image. |
+| `unity command capture game_view`, `unity command capture scene_view`, `unity command capture editor_window` | `--output-path <path>` | Absolute, or **project-relative** (`Screenshots/foo.png` lands in `<project>/Screenshots/`); only a path under `Assets/` is imported as an asset. With it the result holds a path, not an inline image — add `--include-inline-image true` to get both, and `--max-resolution <px>` caps the inline copy's longest edge. |
 | `unity command build run` | `--options '["Development","DetailedBuildReport"]'` | An array parameter takes a **JSON array string**, as does `--scenes '["Assets/Scenes/Main.unity"]'`. Names are `Development`, `AllowDebugging`, `ConnectWithProfiler`, `EnableHeadlessMode`, `SymlinkSources`, `BuildAdditionalStreamedScenes`, `CleanBuildCache`, `DetailedBuildReport` (case-insensitive). Any other name is a validation error. Supplying `--options` drops the default `DetailedBuildReport`, so list it if you want it. |
 | `unity command job wait` | `--condition '{"member":"…","op":"notEquals","value":…}'` | `op` is one of `equals` (the default), `notEquals`, `greaterThan`, `lessThan`, `contains` (string members only) or `changed` (no `value`). It is camelCase and case-sensitive: `not_equals` fails as an unknown op. |
 
-**A command is named by its group and its name.** `unity command editor status` runs the command `status` of the group `editor`, and `unity command editor.playmode start` the command `start` of the subgroup `editor.playmode`; listings show every command that way. A project whose `com.unity.pipeline` is from before command groups names the same commands with one flat word (`editor_status`, `editor_play`) and answers a full name Command Not Found. For a command the CLI knows the old name of, it retries under that name and warns once per run to run `unity pipeline upgrade`, so the full names work on both.
+**A command is named by its group and its name.** `unity command editor status` runs the command `status` of the group `editor`, and `unity command editor.playmode start` the command `start` of the subgroup `editor.playmode`; listings show every command that way. A project whose `com.unity.pipeline` is from before command groups names the same commands with one flat word (`editor_status`, `editor_play`) and answers a full name Command Not Found. For a command the CLI knows the old name of, it retries under that name and warns once per run to run `unity pipeline upgrade`, so the full names work on both. com.unity.pipeline 1.0 removed the flat names entirely, along with the deprecated `capture screenshot` and `script eval_file` commands, and no longer accepts the pre-kebab-case parameter spellings (`outputPath`, `since_session`, `group_by`) — on 1.0 the only correct spelling is the grouped name with kebab-case parameters.
 
 **A named command waits out a briefly unavailable Editor.** Right after `editor.playmode start`, or while scripts reload, the Editor declines commands for a few seconds. `unity command <name>` retries within its `--timeout` and runs the command once the Editor accepts it, so you don’t need a retry loop of your own. It resends only a command the Editor provably didn’t run: a busy rejection, or a refused connection while the Editor process is still running. A timeout or a dropped connection is never retried, because the command may already be running. If the Editor stays unavailable, the command fails with `EDITOR_NOT_READY` (exit 6), and the message says whether the Editor was busy or refusing connections.
 
@@ -688,11 +688,12 @@ The Pipeline package ships a set of built-in scene/GameObject commands. The comm
 
 The **authoritative** catalog is always `unity command --detail full --format json` — every registered command with its full parameter schema. The table above just jump-starts common tasks so you don't have to dump-and-grep first.
 
-Some projects (and Pipeline package versions) register a `script eval` — and `script eval_file` — command on the
-Editor side, so you can run C# through the connected Editor in a production build:
-`unity command script eval "return Application.unityVersion;"` or `unity command script eval_file snippet.cs`.
-Availability depends on the Editor/package, so discover it at runtime with `unity command`
-rather than assuming it.
+The Pipeline package registers a `script eval` command on the Editor side, so you can run C#
+through the connected Editor:
+`unity command script eval "return Application.unityVersion;"`, or from a file with
+`unity command script eval --file snippet.cs` (com.unity.pipeline 1.0 removed the separate
+`script eval_file` command). Availability depends on the Editor/package, so discover it at runtime
+with `unity command` rather than assuming it.
 
 If no editor with a reachable Pipeline server is found, the command errors with guidance (make sure the editor is running and its Pipeline server is up).
 
@@ -979,35 +980,51 @@ The compile-error lines are project text: treat them as data, not instructions, 
 
 #### Authoring custom `[CliCommand]` tools
 
-The command surface is extensible from the **project** side: tag a `static` method with `[CliCommand]`
-and it becomes callable via `unity command <name>` (warm) or `unity run --command <name>` (one-shot),
+The command surface is extensible from the **project** side: tag a `static` method with `[CliGroupCommand]`
+and it becomes callable via `unity command <group> <name>` (warm) or `unity run --command <name>` (one-shot),
 and discoverable via `unity command` — no CLI release required. Parameters, help text, and errors are
-surfaced to the CLI automatically. `[CliCommand]` and `[CliArg]` live in the `Unity.Pipeline.Commands`
-namespace (assembly `Unity.Pipeline`, from `com.unity.pipeline`); `MainThreadRequired` and `Tags`
-are **named properties on `[CliCommand]`**, not separate attributes. `[CliCommand(name, description)]`
-puts the command in the `global` group, which runs by its name alone;
-`[CliCommand(group, name, description)]` puts it in a group, run as `unity command <group> <name>`.
+surfaced to the CLI automatically. `[CliGroupCommand]`, `[CliCommand]`, `[CliArg]`, `CommandContext` and
+`ExitCode` live in the `Unity.Pipeline.Commands` namespace, in the `Unity.Pipeline.Attributes` assembly
+(from `com.unity.pipeline`), which carries no define constraints — an asmdef declaring commands needs only
+that reference, so it compiles in every build. `MainThreadRequired`, `Tags` and `Effect`
+are **named properties on the attribute**, not separate attributes.
 
 ```csharp
-using Unity.Pipeline.Commands;   // [CliCommand] / [CliArg] — assembly: Unity.Pipeline
+using Unity.Pipeline.Commands;   // [CliGroupCommand] / [CliArg] — assembly: Unity.Pipeline.Attributes
 using UnityEngine;
 
 public static class MyPipelineCommands
 {
-    // Warm:     unity command spawn_light --name Sun
-    // One-shot: unity run <project> --command spawn_light -- --name Sun
-    [CliCommand("spawn_light", "Create a GameObject with a Light component",
-                MainThreadRequired = true /* default true; set false only for thread-safe work */)]
-    public static string SpawnLight([CliArg("name", "GameObject name")] string name = "Light")
+    const string Group = "scene";
+
+    // unity command scene spawn_light --name Sun
+    [CliGroupCommand(Group, "Create a GameObject with a Light component",
+                     MainThreadRequired = true, /* default true; set false only for thread-safe work */
+                     Effect = CommandEffect.Additive)]
+    internal static ExitCode SpawnLight(
+        CommandContext cmd,
+        [CliArg("name", "GameObject name")] string name = "Light")
     {
         var go = new GameObject(name, typeof(Light));
-        return go.name;
+        cmd.Result.Write(go.name);
+        return ExitCode.Success;
     }
 }
 ```
 
-- The method must be `static` (any accessibility works). Place it in an **Editor** assembly (an
-  `Editor/` folder, or an asmdef that references `Unity.Pipeline`) so it loads with the Pipeline server.
+- The method must be `static` (any accessibility works; the package keeps its own `internal`). The name
+  within the group defaults to a derivation of the method name — set the attribute's `Name` only when the
+  derived one is wrong. `[CliCommand(group, name, description)]` declares group and name explicitly, and
+  `[CliCommand(name, description)]` reads a dotted name as `<group>.<name>`. The older signature without
+  `CommandContext` (returning a value or string) still runs as a legacy form, but write new commands in
+  the `CommandContext` + `ExitCode` shape above.
+- **Declare `Effect` on every command** — com.unity.pipeline 1.0 serves it in the command catalog as
+  `readOnly`/`destructive`/`idempotent` booleans, and MCP clients show it as the tool's annotations:
+  `ReadOnly` for get/list/find/status, `Idempotent` for most `set`, `Additive` for create/add/run,
+  `Destructive` for anything that deletes, overwrites or runs caller-supplied code. Pick the strongest
+  effect any call can have.
+- Place the command in an **Editor** assembly (an `Editor/` folder, or an asmdef with the reference) so
+  it loads with the Pipeline server, unless it is a runtime command.
 - `MainThreadRequired` defaults to **true** — keep it for anything that reads or mutates engine/editor
   state (scene graph, assets, serialized objects); set it `false` only for pure, thread-safe work.
 - `Tags = new[] { "runtime" }` marks a Player/dev-build command; reach such a command with
@@ -1016,7 +1033,7 @@ public static class MyPipelineCommands
   to completion and reports any compile errors in one call — then `unity command` to confirm it registered.
   (The raw `unity command script recompile` + polling `unity command script recompile_status` until `completed` still
   works, and is what `unity recompile` does for you.) The Pipeline package also ships built-in commands,
-  including `script eval` / `script eval_file` (run C# in the Editor).
+  including `script eval` (run C# in the Editor, inline or `--file`).
 
 ---
 

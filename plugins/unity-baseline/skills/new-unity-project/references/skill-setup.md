@@ -36,20 +36,15 @@ the installer put it and read the skill file from there.
 
 ## The `unity-pipeline` guide (read it once the Editor is ready)
 
-It is the Pipeline package's own guide, and no client loads it from the package folder. If it is
-missing from your skills, read its skill file directly. It sits under
-`.claude/skills/unity-pipeline/` in the package: `Packages/com.unity.pipeline/` if the project embeds
-the package, otherwise the `Library/PackageCache/com.unity.pipeline@*` folder. List
-`Library/PackageCache` for the exact name, since the suffix is often a hash, not the version.
-
-To have your client load it in later sessions, `unity skill install <client> --local` can mirror it,
-but only for a client with a project scope (`unity skill install --list` shows which, and Claude
-Desktop has none). It also writes a project copy of `unity-cli` beside it. The `unity-cli` skill
-suggests running it once, but here, wait until the user asks, and run it from the project folder
-after the open. In Claude Code with the Unity plugin installed it stops short, because the plugin
-already carries `unity-cli`. There, with the user's yes, copy the `unity-pipeline` folder into the
-project's `.claude/skills/` instead. Where no mirror is possible, read the package copy again in each
-session.
+It is the Pipeline package's own authoring guide. Since com.unity.pipeline 1.0 the package no
+longer ships it — it lives in the Unity-Technologies/skills repository (`skills/unity-pipeline`)
+and is one of the pinned skills `unity skill install <client>` writes. If it is missing from your
+skills, install the skills with `unity skill install <client>` (ask the user first) or read it
+directly from github.com/Unity-Technologies/skills. Only a project on a pre-1.0 package still has
+the package's own copy, under `.claude/skills/unity-pipeline/` in the package folder —
+`Library/PackageCache/com.unity.pipeline@*`, which no client reads; there
+`unity skill install <client> --local` mirrors it beside `unity-cli`, but only for a client with a
+project scope (`unity skill install --list` shows which, and Claude Desktop has none).
 
 ## Pipeline failure codes and the stuck-Editor recovery
 

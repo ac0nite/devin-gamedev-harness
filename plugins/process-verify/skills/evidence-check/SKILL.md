@@ -25,10 +25,12 @@ description: >
 
 ## Ловушки Unity (проверено на практике)
 
-- `unity command` capture screenshot рендерит только камеру —
-  ScreenSpaceOverlay uGUI в кадр не попадает. Для HUD/UI:
-  `UnityEngine.ScreenCapture.CaptureScreenshot("Logs/<name>.png")` через
-  `unity command script eval`, дождаться кадра, прочитать PNG.
+- `unity command capture game_view --source screen --output-path Logs/<name>.png`
+  в Play Mode захватывает и ScreenSpaceOverlay uGUI — workaround через
+  `ScreenCapture.CaptureScreenshot` не нужен. Но: Editor в фоне без
+  Run In Background отдаёт последний отрисованный кадр (проверять, что
+  frame count растёт), залоченная сессия — однотонный кадр без ошибки,
+  а `--source camera` рисует overlay-UI только на URP/HDRP.
 - Объекты, созданные через eval, не помечают сцену dirty — сохранять через
   `EditorSceneManager.MarkSceneDirty` + `SaveScene`; иначе save_all такую
   сцену молча пропустит.

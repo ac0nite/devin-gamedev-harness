@@ -18,8 +18,11 @@ Unity Editor как MCP-инструменты. Сервер регистрир�
 - Сначала `unity status --until-ready --project-path <проект>` — сервер
   без запущенного Editor отвечает «not connected», это нормально.
 - MCP-инструменты Editor'а дополняют, а не заменяют `unity` CLI:
-  `unity command`/`eval`/`test`/`build` работают и без MCP-сессии.
+  `unity command script eval`/`test run`/`build run` работают и без
+  MCP-сессии.
 - Долгие операции (тесты, сборки) — через `unity job` + `unity job wait`,
   не блокируя сессию.
-- PlayMode-визуальные проверки: `UnityEngine.ScreenCapture.CaptureScreenshot`
-  через eval — `capture screenshot` не захватывает ScreenSpaceOverlay uGUI.
+- PlayMode-визуальные проверки: `unity command capture game_view
+  --source screen` — в Play Mode захватывает и ScreenSpaceOverlay uGUI;
+  Editor в фоне без Run In Background отдаёт последний кадр, поэтому
+  проверять, что frame count растёт.

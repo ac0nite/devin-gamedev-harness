@@ -23,7 +23,7 @@ unity status --until-ready --project-path <project-path>
 unity command script eval '<C#>'
 unity recompile --project-path <project-path>
 unity command test run --mode editor --format json
-unity command test run --mode playmode --async_tests true --format json
+unity command test run --mode playmode --async-tests true --format json
 unity command test status --format json
 unity test <project-path> --mode EditMode|PlayMode   # batch-режим
 unity build <project-path> --target <target>
@@ -56,10 +56,11 @@ unity build <project-path> --target <target>
   проверять эффект по сцене/логам.
 - Editor завис в Play Mode после флейкнувшего async test run:
   `unity command script eval 'UnityEditor.EditorApplication.isPlaying = false;'`.
-- Test cancel через Pipeline недоступен: тест, повесивший main thread,
-  останавливается только kill'ом pid Editor. Циклы сбора
-  `while (count < N)` в тестах — ограничивать числом итераций и ставить
-  cap системы выше цели цикла, иначе guard может завесить Editor.
+- Прогон останавливается через `unity command test cancel` (с 1.0 он же
+  останавливает прогон, прерванный domain reload), но тест, повесивший
+  main thread, не остановить никакой командой — только kill'ом pid Editor.
+  Циклы сбора `while (count < N)` в тестах — ограничивать числом итераций
+  и ставить cap системы выше цели цикла, иначе guard может завесить Editor.
 - Editor-API в eval: `NamedBuildTarget` требует `UnityEditor.Build`;
   правки `PlayerSettings` сбрасываются на диск только через
   `AssetDatabase.SaveAssets()`; `Object` квалифицировать как
@@ -95,10 +96,17 @@ unity build <project-path> --target <target>
 
 ## Скриншоты
 
-- `capture screenshot` рендерит только камеру и не включает
-  ScreenSpaceOverlay uGUI. Для HUD в Play Mode:
-  `UnityEngine.ScreenCapture.CaptureScreenshot("Logs/<name>.png")`
-  через `script eval` → дождаться кадра → прочитать PNG.
+- `unity command capture game_view --output-path Logs/<name>.png` — дефолтный
+  `source=screen` читает рендер-таргет Game view и в Play Mode включает
+  ScreenSpaceOverlay uGUI (HUD, меню); отдельный workaround через
+  `ScreenCapture.CaptureScreenshot` больше не нужен. Явно передавай
+  `--source screen|camera` — дефолт менялся между версиями пакета.
+- Ограничения `source=screen`: на залоченной Windows-сессии может вернуть
+  однотонный кадр без ошибки (тогда `--source camera`), а с Editor в
+  фоне и выключенным Run In Background — последний отрисованный кадр
+  (проверять, что frame count растёт). `source=camera` рисует overlay-UI
+  только на URP/HDRP (параметр `overlay`, дефолт `auto`); на Built-in
+  overlay в камерный захват не попадает.
 
 ## Билд из живого Editor
 

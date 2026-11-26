@@ -12,6 +12,15 @@ release's own dated section once the CLI actually ships it.
 
 ## [Unreleased]
 
+### Changed (harness-side alignment to com.unity.pipeline 1.0.x, verified against the 1.0.1 package docs — upstream has not picked all of these up yet, so re-check before overwriting on the next sync)
+
+- **Capture commands rewritten for 1.0**: `capture screenshot` and `script eval_file` were removed in 1.0, with the old flat command names and the pre-kebab-case parameter spellings. `integration-advanced.md` now shows `capture game_view --output-path`, `--include-inline-image`/`--max-resolution`, `script eval --file`, and says the only correct spelling on 1.0 is the grouped name with kebab-case parameters. `new-unity-project`'s visual-baseline capture uses `capture game_view`.
+- **Screen Space - Overlay capture claims corrected**: `capture game_view` with `source=screen` captures overlay UI in Play Mode (the old "capture renders only the camera, use `ScreenCapture.CaptureScreenshot`" guidance is obsolete); `source=camera` draws overlay canvases only on URP/HDRP via the `overlay` parameter. Fixed in `playmode-verification-loop.md` and the harness skills `evidence-check`, `unity-mcp`, `unity-cli-live-workflow`.
+- **`editor.playmode start` turns Run In Background on by itself in 1.0** (`--run-in-background false` opts out): `playmode-verification-loop.md` now scopes the manual `set_run_in_background` override to older packages and cross-session/Edit-mode use. `test cancel` exists since 1.0 and stops a run interrupted by a domain reload — `unity-cli-live-workflow` corrected.
+- **`unity-pipeline` skill no longer ships inside the package since 1.0**: it is one of the pinned Unity-Technologies/skills skills `unity skill install` writes. `SKILL.md`, `SECURITY.md`, `integration-advanced.md` and `new-unity-project/references/skill-setup.md` updated; the PackageCache mirror paragraph now applies to pre-1.0 packages only.
+- **Command-authoring example modernized**: `integration-advanced.md` shows the 1.0 shape — `[CliGroupCommand]`, `CommandContext` + `ExitCode`, `Effect` declarations (served as `readOnly`/`destructive`/`idempotent` in the catalog and as MCP annotations), and the `Unity.Pipeline.Attributes` assembly note.
+- **`playmode-verification-loop.md` re-synced with upstream**: kebab-case parameters (`--output-path`, `--include-inline-image`, `--max-resolution`, `enabled`, `interval-ms`, `--wait-id`, `find-type`, `on-met.capture`) and the "never run `console clear`" section.
+
 ### Added
 
 - **Plugin areas in `unity bug`**: `diagnostics-maintenance.md` documents `--area ugs|plastic|ai|transform`, that a plugin area attaches that plugin's own logs, and the `Installed plugins:` line every report carries. Pending the change shipping in a CLI release.
