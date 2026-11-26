@@ -184,13 +184,10 @@ debugging via parallel read-only subagents), `ai-slop-cleaner`
 read-only reviewer agent, fallback `subagent_explore`), `plan-reviewer`
 agent (diff vs plan), `mutation-check` (one behavioral change at a
 time in a detached worktree), `evidence-check` (visual changes need a real
-screenshot, not green tests), `claim-check` (facts about external systems —
-reverse-engineered originals, libraries, protocols — need tool-produced
-evidence, not plausible prose; FACT/INFERENCE/DECISION/UNKNOWN classes,
-`confirmed` never set by the author). `review-gate` has a reverse mode:
-spec-vs-source review of an evidence matrix before a document is approved.
-The matrix template `source-evidence.md` lives in
-`process-story/design-docs/references`. Advisory hooks: `read-guard` warns on large
+screenshot, not green tests), `claim-check` (factual claims about external
+systems — reverse-engineered originals, libraries, protocols — require
+tool-produced evidence; `review-gate` has a reverse spec-vs-source mode,
+matrix template `source-evidence.md` in design-docs). Advisory hooks: `read-guard` warns on large
 markdown reads, `commit-guard` warns on staged `.env`/TODO/broken JSON,
 `exec-guard` warns on destructive git hidden in compound commands,
 `unity-files-guard` warns on edits to `.meta`/`.csproj`/`.sln` and

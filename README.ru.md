@@ -186,11 +186,9 @@ done), `design-lite` (GDD-lite, ADR, шаблоны acceptance-критерие�
 за раз в отдельном worktree), `evidence-check` (визуальные изменения
 требуют реального скриншота, а не зелёных тестов), `claim-check` (факты
 о внешних системах — реверс оригинала, библиотеки, протоколы — требуют
-evidence-артефактов инструментов, а не правдоподобного текста; классы
-FACT/INFERENCE/DECISION/UNKNOWN, `confirmed` не ставит автор).
-У `review-gate` есть реверс-режим: ревью спеки против первоисточника
-по evidence-матрице до утверждения документа. Шаблон матрицы
-`source-evidence.md` — в `process-story/design-docs/references`.
+evidence-артефактов инструментов; у `review-gate` есть реверс-режим
+«спека против первоисточника», шаблон матрицы `source-evidence.md`
+в design-docs).
 Advisory-хуки:
 `read-guard` предупреждает о больших markdown-чтениях, `commit-guard` — о
 staged `.env`/TODO/битом JSON, `exec-guard` — о деструктивном git в

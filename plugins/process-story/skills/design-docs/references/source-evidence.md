@@ -38,7 +38,7 @@ an UNKNOWN. See `/process-verify:claim-check` for the discipline.
 | measured | instrument — a tool-produced artifact (emulator trace, probe run) |
 | reviewed | independent reviewer — spec-vs-source review, not the author |
 | disputed | anyone — contradiction found; blocks approval until resolved |
-| unknown | author — no evidence yet; the probe column is mandatory |
+| open | author — no evidence yet; the probe in Details is mandatory |
 
 `measured` and `reviewed` are never set by the author of the claim.
 
@@ -46,10 +46,34 @@ an UNKNOWN. See `/process-verify:claim-check` for the discipline.
 
 ## Evidence Matrix
 
-| ID | Class | Claim (single clause) | Source artifact (path / file:line) | Verification method | Control example (numeric) | Edge case | Probe (if UNKNOWN) | Status |
-|----|-------|----------------------|------------------------------------|--------------------|--------------------------|-----------|--------------------|--------|
-| EV-1 | FACT | [one verifiable clause] | [path to artifact] | [trace / measurement / code reading] | [input → output] | [boundary behavior] | — | unverified |
-| EV-2 | UNKNOWN | [what is not known] | — | — | — | — | [one concrete check that would close this] | unknown |
+| ID | Class | Claim (single clause) | Source artifact | Status |
+|----|-------|----------------------|-----------------|--------|
+| EV-1 | FACT | Enemy collision probe across course: left sample at center − 8 px | `Logs/griever-probes/trace-center80.txt` | measured |
+| EV-2 | FACT | Enemy collision probe across course: right sample at center + 7 px | `Logs/griever-probes/trace-center80.txt` | measured |
+| EV-3 | UNKNOWN | Hitpoints of the heavy tank variant | — | open |
+
+## Details by ID
+
+### EV-1
+
+- **Verification method**: emulator trace, Griever `Check_Obj` upward branch
+- **Control example**: tank center x=80 → left probe at x=72
+- **Edge case**: corridor exactly 16 px wide is passable
+- **Probe**: —
+
+### EV-2
+
+- **Verification method**: same trace, downward branch — asymmetric with EV-1
+- **Control example**: tank center x=80 → right probe at x=87
+- **Edge case**: sprite flush against right wall does not clip
+- **Probe**: —
+
+### EV-3
+
+- **Probe**: measure with a damage-counter hack in emulator: count hits to
+  kill at point blank, log to `Logs/heavy-hp.txt`
+
+*(The rows above are a filled example — replace with real claims.)*
 
 ---
 
@@ -58,7 +82,7 @@ an UNKNOWN. See `/process-verify:claim-check` for the discipline.
 List the IDs that become numeric contracts for implementation (collision
 geometry, timers, tables, operation order):
 
-- [EV-1, ...]
+- [EV-1, EV-2, ...]
 
 **Readiness gate**: the backed document may not move to Approved while any
 contract-critical FACT is `unverified` or `disputed`. A `refuted` verdict on

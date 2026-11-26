@@ -1,11 +1,11 @@
 ---
 name: review-gate
 description: >
-  Use when closing a stage/story that needs independent review — after
-  implementation is green but before marking it done. Spawns a read-only
-  reviewer subagent, defines the report format and gate semantics
-  (passed/failed/pending). Trigger on "ревью", "этап готов", "независимая
-  проверка".
+  Use when closing a stage/story that needs independent review — code vs
+  spec after implementation, or spec vs source for factual/reverse
+  documents before approval. Spawns a read-only reviewer subagent.
+  Trigger on "ревью", "этап готов", "независимая проверка", "спека
+  против источника", "проверь факты".
 ---
 
 # Review Gate
@@ -57,7 +57,11 @@ Brief для субагента:
 - Ревьюер — не автор документа и не сессия, его писавшая.
 - Refuted по контрактному факту → документ не approved, независимо от
   остального содержимого. Unverifiable по контрактному → статус записи
-  понижается до UNKNOWN с зондом.
+  понижается до `open` с зондом.
+- Первоисточник недоступен в сессии (нет ROM/эмулятора/доступа) → ревью
+  не запускается: документ остаётся Draft, контрактные записи держат
+  статус `unverified`/`open` с зондом на получение доступа. Чтение
+  дизассемблера глазами модели в той же сессии — не замена ревью.
 - Итог фиксируется в Review Record матрицы, не «на словах».
 
 ## Обработка отчёта

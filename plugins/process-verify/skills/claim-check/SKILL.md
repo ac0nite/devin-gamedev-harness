@@ -1,12 +1,10 @@
 ---
 name: claim-check
 description: >
-  Use when a design document or spec states facts about a system the project
-  does not control — реверс оригинала игры, поведение библиотеки, чужой API,
-  протокол, железо. Discipline: claims classified FACT/INFERENCE/DECISION/UNKNOWN,
-  evidence only as tool-produced artifacts, confirmed not set by the author.
-  Trigger on "реверс", "восстановление механик", "фактология", "проверь
-  факты в спеке", "evidence-матрица".
+  Use when a spec states facts about a system the project does not control —
+  реверс оригинала, библиотека, протокол. Evidence-матрица FACT/INFERENCE/
+  DECISION/UNKNOWN, confirmed не ставит автор. Trigger on "реверс",
+  "восстановление механик", "фактология", "проверь факты в спеке".
 ---
 
 # Claim Check
@@ -58,6 +56,11 @@ description: >
    брошенный вопрос.
 6. Слова «подтверждено», «сверено», «проверено» без ссылки на артефакт
    или ревью — запрещены.
+7. **Отсутствие инструмента — не оправдание записать FACT.** Если замерить
+   нечем (нет эмулятора, доступа, харнесса), статус остаётся `unverified`/
+   `open`, а зонд описывает, какой инструмент и какой прогон закроют
+   вопрос. Чтение кода глазами модели — не замер: оно может порождать
+   INFERENCE, но не статус `measured`.
 
 ## Формат
 

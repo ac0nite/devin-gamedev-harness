@@ -17,8 +17,8 @@
 | Прогнать тесты из сессии | `/unity-workflow:unity-test-runner` |
 | Жизненный цикл задачи (готовность → реализация → done) | `/process-story:story-loop` |
 | Design-док по фиче | `/process-story:design-lite` (lite) или `design-docs` (полный набор) |
-| Спека с фактами о внешней системе (реверс оригинала, библиотека, протокол) | `/process-verify:claim-check` + матрица `source-evidence.md` |
-| Проверить спеку против первоисточника | `/process-verify:review-gate` реверс-режим (read-only субагент, выборка FACT-записей) |
+| Спека о внешней системе (реверс, библиотека) | `/process-verify:claim-check` + матрица `source-evidence.md` |
+| Проверить спеку против источника | `/process-verify:review-gate` реверс-режим |
 | Сохранить состояние перед clear/компакцией | `/process-story:checkpoint`, продолжить — `/process-story:restore` |
 | Доказать, что изменение работает | `/process-verify:verify` |
 | Закоммитить в конвенции проекта | `/process-verify:commit` |
