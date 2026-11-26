@@ -17,6 +17,8 @@
 | Прогнать тесты из сессии | `/unity-workflow:unity-test-runner` |
 | Жизненный цикл задачи (готовность → реализация → done) | `/process-story:story-loop` |
 | Design-док по фиче | `/process-story:design-lite` (lite) или `design-docs` (полный набор) |
+| Спека с фактами о внешней системе (реверс оригинала, библиотека, протокол) | `/process-verify:claim-check` + матрица `source-evidence.md` |
+| Проверить спеку против первоисточника | `/process-verify:review-gate` реверс-режим (read-only субагент, выборка FACT-записей) |
 | Сохранить состояние перед clear/компакцией | `/process-story:checkpoint`, продолжить — `/process-story:restore` |
 | Доказать, что изменение работает | `/process-verify:verify` |
 | Закоммитить в конвенции проекта | `/process-verify:commit` |
@@ -62,6 +64,14 @@ MCP ему не нужен; после него `mcp__rider__*` появятся
    `plan-reviewer` сверяет дифф с планом.
 3. Визуал — `/process-verify:evidence-check`.
 4. `/process-verify:verify` → `/process-verify:commit`.
+
+**Реверс/фактологический документ.**
+1. Документ + evidence-матрица по `source-evidence.md`; каждое число —
+   замер/артефакт инструмента, неизвестное — UNKNOWN с зондом
+   (`/process-verify:claim-check`).
+2. `/process-verify:review-gate` реверс-режим — независимая выборочная
+   проверка спеки против первоисточника до Approved.
+3. Только после этого — реализация по обычному story-loop.
 
 **Длинная сессия.**
 - Перед `/clear`/компакцией: `/process-story:checkpoint`.
