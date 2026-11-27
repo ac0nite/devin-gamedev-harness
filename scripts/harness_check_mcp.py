@@ -57,10 +57,10 @@ TOOLS = [
             'type': 'object',
             'properties': {
                 'base_file': {'type': 'string',
-                              'description': 'Path to the base claims export'},
+                              'description': 'Path to the base claims export inside the repository'},
                 'current_file': {'type': 'string',
-                                 'description': 'Optional path to the current claims export; '
-                                 'omitted means live collect_claims'},
+                                 'description': 'Optional path to the current claims export inside '
+                                 'the repository; omitted means live collect_claims'},
             },
             'required': ['base_file'],
         },
@@ -68,8 +68,11 @@ TOOLS = [
 ]
 
 
-def tool_result(text):
-    return {'content': [{'type': 'text', 'text': text}]}
+def tool_result(text, is_error=False):
+    result = {'content': [{'type': 'text', 'text': text}]}
+    if is_error:
+        result['isError'] = True
+    return result
 
 
 def call_tool(name, arguments=None):
@@ -93,12 +96,12 @@ def call_tool(name, arguments=None):
     if name == 'claims_diff':
         base_file = arguments.get('base_file')
         if not base_file:
-            return tool_result('ERROR missing required argument: base_file')
+            return tool_result('ERROR missing required argument: base_file', is_error=True)
         try:
-            report, _ = audit.run_claims_diff(base_file, arguments.get('current_file') or None)
+            report, failed = audit.run_claims_diff(base_file, arguments.get('current_file') or None)
         except ValueError as e:
-            return tool_result('ERROR ' + str(e))
-        return tool_result(report)
+            return tool_result('ERROR ' + str(e), is_error=True)
+        return tool_result(report, is_error=failed)
     raise ValueError(f'unknown tool {name}')
 
 

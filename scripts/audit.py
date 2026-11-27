@@ -498,22 +498,36 @@ def collect_claims():
     return claims
 
 
+def _repo_claims_path(path):
+    candidate = path if os.path.isabs(path) else os.path.join(ROOT, path)
+    resolved = os.path.realpath(candidate)
+    root = os.path.realpath(ROOT)
+    try:
+        inside = os.path.commonpath([resolved, root]) == root
+    except ValueError:
+        inside = False
+    if not inside:
+        raise ValueError(f'{path}: path must be inside repository')
+    return resolved
+
+
 def read_claims_export(path):
     """Read a plain `file:line: text` export of the claims command."""
     rows = []
     try:
-        lines = open(path, encoding='utf8').readlines()
+        with open(_repo_claims_path(path), encoding='utf-8-sig') as f:
+            lines = f.readlines()
     except OSError as e:
         raise ValueError(f'{path}: {e.strerror or e}')
     for i, line in enumerate(lines, 1):
-        line = line.rstrip('\n')
-        if not line:
+        line = line.rstrip('\r\n')
+        if not line.strip():
             continue
         parts = line.split(':', 2)
         if len(parts) != 3 or not parts[1].isdigit():
             raise ValueError(f'{path}:{i}: expected `file:line: text`')
-        text = parts[2][1:] if parts[2].startswith(' ') else parts[2]
-        rows.append({'file': parts[0], 'line': int(parts[1]), 'text': text})
+        rows.append({'file': parts[0], 'line': int(parts[1]),
+                     'text': parts[2].lstrip(' ')})
     return rows
 
 
