@@ -259,15 +259,20 @@ graceful degradation к grep/Edit по дизайну rider-skills.
 - ~~`disabledTools` для точечного сокрытия~~ — реализовано (T07):
   поле `mcpServers[].disabledTools` в `catalog.json`, проброс через
   `WriteUrlMcpServer`/`WriteUnityMcpServer` в `mcp_config.local.json`,
-  проверка в `audit.py validate`. Для rider записано 49 имён
-  (UE/CMake/dotTrace, VCS-in-IDE, низкоуровневая отладка, роутер
-  `execute_tool`, дубли встроенных инструментов); живой список —
-  48 инструментов, вызов скрытого отклоняется
-  (`Tool '…' is disabled on server 'rider'`). Поле управляется
-  каталогом: Apply перезаписывает `disabledTools` в
-  `.devin/mcp_config.local.json` значением из `catalog.json` —
-  локальные правки списка не сохраняются (в отличие от `url`,
-  который Apply не трогает).
+  проверка в `audit.py validate`. Для rider записано 10 имён:
+  `execute_tool`, `create_new_file`, `apply_patch` и VCS-контур
+  (`get_repositories`, `git_status`, `create_changelist`,
+  `delete_changelist`, `get_changelists`, `move_changes_to_changelist`,
+  `set_active_changelist`). Критерий — безопасность: закрыт обход
+  Write/Exec-permissions через MCP (роутер, запись файлов и операции
+  VCS). UE/CMake/dotTrace/xdebug/spec/air и дубли встроенных
+  инструментов остаются видимыми. Вызов скрытого отклоняется
+  (`Tool '…' is disabled on server 'rider'`). Это не мера экономии
+  токенов: first-request input в T07 не изменился, а состав списка
+  на замер не влияет. Поле управляется каталогом: Apply перезаписывает
+  `disabledTools` в `.devin/mcp_config.local.json` значением из
+  `catalog.json` — локальные правки списка не сохраняются (в отличие
+  от `url`, который Apply не трогает).
 - Синхронизация: `/rider-check` + `/rider-update` в `.devin/skills/`
   реализованы по спецификации выше.
 - End-to-end на BattleCity (Rider 2026.3.0.1, живой): `find_usages`
