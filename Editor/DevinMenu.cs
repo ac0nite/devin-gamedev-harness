@@ -12,43 +12,24 @@ namespace DevinHarness.EditorTools
     {
         private const string Root = "Devin/";
 
-        [MenuItem(Root + "Инициализация")]
-        public static void Initialize()
-        {
-            DevinCli.Refresh();
-            var log = new List<string>();
-
-            EnsureDevinCli(log);
-            WarnIfNotAuthed(log);
-            EnsureUnityCli(log);
-            EnsurePipelinePackage(log);
-            EnsureDevinDir(log);
-            ApplyBaseline(log);
-            ApplyUnityMcp(log);
-
-            EditorUtility.DisplayDialog("Devin Harness — Инициализация",
-                string.Join("\n", log) + "\n\nПлагины подхватятся со следующей сессии Devin.",
-                "OK");
-        }
-
-        [MenuItem(Root + "Конфигурирование")]
+        [MenuItem(Root + "Configure")]
         public static void Configure()
         {
             DevinConfigWindow.ShowWindow();
         }
 
-        [MenuItem(Root + "Открыть Devin Desktop")]
+        [MenuItem(Root + "Open Devin Desktop")]
         public static void OpenDesktop()
         {
             DevinCli.Refresh();
             if (!DevinCli.HasDevin)
             {
                 if (!EditorUtility.DisplayDialog("Devin Harness",
-                    "devin CLI не найден. Запустить «Инициализация»?", "Инициализация", "Отмена"))
+                    "devin CLI не найден. Запустить Devin → Update?", "Update", "Отмена"))
                 {
                     return;
                 }
-                Initialize();
+                Update();
                 DevinCli.Refresh();
             }
             if (!DevinCli.OpenDesktop(DevinConfigIO.ProjectRoot))
@@ -57,14 +38,14 @@ namespace DevinHarness.EditorTools
             }
         }
 
-        [MenuItem(Root + "Открыть Devin Terminal")]
+        [MenuItem(Root + "Open Devin Terminal")]
         public static void OpenTerminal()
         {
             DevinCli.Refresh();
             if (!DevinCli.HasDevin)
             {
                 EditorUtility.DisplayDialog("Devin Harness",
-                    "devin CLI не найден. Сначала выполните «Инициализация».", "OK");
+                    "devin CLI не найден. Сначала выполните Devin → Update.", "OK");
                 return;
             }
             var auth = DevinCli.DevinAuthStatus();
@@ -85,7 +66,7 @@ namespace DevinHarness.EditorTools
             }
         }
 
-        [MenuItem(Root + "Очистить настройки")]
+        [MenuItem(Root + "Clear Settings")]
         public static void Clean()
         {
             var pluginDirs = DevinConfigWindow.KnownPluginDirs();
@@ -174,48 +155,64 @@ namespace DevinHarness.EditorTools
             return labels;
         }
 
-        [MenuItem(Root + "Обновление")]
+        [MenuItem(Root + "Update")]
         public static void Update()
         {
             DevinCli.Refresh();
             var lines = new List<string>();
 
-            if (DevinCli.HasDevin)
-            {
-                var v = DevinCli.DevinVersion();
-                lines.Add("devin CLI: " + (v ?? "не найден"));
-                string outp;
-                if (DevinCli.TryRun(DevinCli.DevinPath, "update", 120000, out outp))
-                {
-                    lines.Add("devin update: " + Tail(outp));
-                }
-                else
-                {
-                    lines.Add("devin update: не удалось — " + Tail(outp));
-                }
-            }
-            else lines.Add("devin CLI: не найден");
-
-            if (DevinCli.HasUnity)
-            {
-                var v = DevinCli.UnityVersion();
-                lines.Add("unity CLI: " + (v ?? "?"));
-                string outp;
-                if (DevinCli.TryRun(DevinCli.UnityPath, "self-update", 120000, out outp))
-                {
-                    var tail = Tail(outp);
-                    lines.Add("unity self-update: " + (tail.Length > 0 ? tail : "уже последняя версия"));
-                }
-                else
-                {
-                    lines.Add("unity self-update: не удалось — " + Tail(outp));
-                }
-            }
-            else lines.Add("unity CLI: не найден");
-
+            EnsureDevinCli(lines);
+            WarnIfNotAuthed(lines);
+            EnsureUnityCli(lines);
+            UpdateDevinCli(lines);
+            UpdateUnityCli(lines);
             lines.Add("UPM-пакет: обновление через Unity Package Manager (re-resolve).");
+            EnsurePipelinePackage(lines);
+            EnsureDevinDir(lines);
+            EnsureRequiredPlugins(lines);
+            EnsureAgentsBlock(lines);
+            ApplyUnityMcp(lines);
+
             EditorUtility.DisplayDialog("Devin Harness — Обновление",
-                string.Join("\n", lines), "OK");
+                string.Join("\n", lines) + "\n\nПлагины подхватятся со следующей сессии Devin.",
+                "OK");
+        }
+
+        private static void UpdateDevinCli(List<string> lines)
+        {
+            if (!DevinCli.HasDevin)
+            {
+                lines.Add("devin update: пропущено — CLI не найден");
+                return;
+            }
+            string outp;
+            if (DevinCli.TryRun(DevinCli.DevinPath, "update", 120000, out outp))
+            {
+                lines.Add("devin update: " + Tail(outp));
+            }
+            else
+            {
+                lines.Add("devin update: не удалось — " + Tail(outp));
+            }
+        }
+
+        private static void UpdateUnityCli(List<string> lines)
+        {
+            if (!DevinCli.HasUnity)
+            {
+                lines.Add("unity self-update: пропущено — CLI не найден");
+                return;
+            }
+            string outp;
+            if (DevinCli.TryRun(DevinCli.UnityPath, "self-update", 120000, out outp))
+            {
+                var tail = Tail(outp);
+                lines.Add("unity self-update: " + (tail.Length > 0 ? tail : "уже последняя версия"));
+            }
+            else
+            {
+                lines.Add("unity self-update: не удалось — " + Tail(outp));
+            }
         }
 
         /// <summary>Последние ~300 символов вывода без ANSI-escape — для диалогов.</summary>
@@ -301,18 +298,57 @@ namespace DevinHarness.EditorTools
             log.Add(".devin/: создан");
         }
 
-        private static void ApplyBaseline(List<string> log)
+        private static void EnsureRequiredPlugins(List<string> log)
         {
             var catalog = DevinConfigWindow.LoadCatalog();
             if (catalog == null) { log.Add("catalog.json: не найден"); return; }
             var profile = catalog.FindProfile("default");
             if (profile == null) { log.Add("профиль default: не найден в catalog"); return; }
+
+            var paths = EffectiveDefaultPaths(catalog, profile, log);
+            var result = DevinConfigIO.UpdatePluginPins(paths, catalog.RepoUrl);
+            if (result.Rebuilt)
+            {
+                var pin = DevinConfigIO.ResolvePluginPin(out var pinSha);
+                log.Add("requiredPlugins: " + result.TotalEntries + " записей (" + profile.Label + ")" +
+                    (pin == DevinConfigIO.PluginPin.GitSha
+                        ? ", пин " + ShortSha(pinSha)
+                        : pin == DevinConfigIO.PluginPin.Local
+                            ? ", local (embedded-пакет)"
+                            : ", без пина"));
+            }
+            else if (result.Warning != null)
+            {
+                log.Add("requiredPlugins: " + result.Warning);
+            }
+            else if (result.HarnessEntries == 0)
+            {
+                log.Add("requiredPlugins: записей harness не найдено — пины не тронуты");
+            }
+            else
+            {
+                var oldText = result.MultipleOldShas
+                    ? "разные"
+                    : result.OldSha == null ? "без пина" : ShortSha(result.OldSha);
+                var pinText = !result.MultipleOldShas && result.OldSha == result.NewSha
+                    ? "пин не изменился (" + ShortSha(result.NewSha) + ")"
+                    : "пин " + oldText + " → " + ShortSha(result.NewSha);
+                log.Add("requiredPlugins: " + pinText +
+                    ", переписано записей: " + result.RewrittenEntries);
+            }
+            ReportNewDefaultPlugins(catalog, paths, log);
+        }
+
+        private static List<string> EffectiveDefaultPaths(
+            HarnessCatalog catalog, HarnessCatalog.ProfileEntry profile, List<string> log)
+        {
             // Exclusive choices win over profile plugin lists: an option's
             // pluginPath is present exactly when that option is selected.
+            var config = DevinConfigIO.ReadConfig();
             var paths = new List<string>(profile.PluginPaths);
             foreach (var g in catalog.ExclusiveGroups)
             {
-                var saved = DevinConfigIO.GetChoice(DevinConfigIO.ReadConfig(), g.Id);
+                var saved = DevinConfigIO.GetChoice(config, g.Id);
                 var sel = DevinConfigWindow.IsValidOption(g, saved)
                     ? saved : DevinConfigWindow.DefaultOption(g);
                 if (sel == null) continue;
@@ -328,22 +364,73 @@ namespace DevinHarness.EditorTools
                     log.Add("harness.choices." + g.Id + ": " + sel + " (default)");
                 }
             }
+            return paths;
+        }
 
-            DevinConfigIO.WritePlugins(paths, catalog.RepoUrl);
-            var pin = DevinConfigIO.ResolvePluginPin(out var pinSha);
-            log.Add("requiredPlugins: " + paths.Count + " записей (" + profile.Label + ")" +
-                (pin == DevinConfigIO.PluginPin.GitSha
-                    ? ", пин " + pinSha.Substring(0, Math.Min(9, pinSha.Length))
-                    : pin == DevinConfigIO.PluginPin.Local
-                        ? ", local (embedded-пакет)"
-                        : ", без пина"));
+        private static void ReportNewDefaultPlugins(
+            HarnessCatalog catalog, List<string> defaultPaths, List<string> log)
+        {
+            var configured = DevinConfigIO.GetManagedPluginPaths(DevinConfigIO.ReadConfig());
+            var missing = new List<string>();
+            foreach (var path in defaultPaths)
+            {
+                if (!ContainsPluginPath(configured, path)) missing.Add(PluginLabel(catalog, path));
+            }
+            if (missing.Count > 0)
+            {
+                log.Add("доступны новые плагины: " + string.Join(", ", missing) +
+                    " — включить в Devin → Configure");
+            }
+        }
 
+        private static bool ContainsPluginPath(List<string> configured, string pluginPath)
+        {
+            var wanted = pluginPath.Replace('\\', '/');
+            foreach (var path in configured)
+            {
+                var actual = (path ?? string.Empty).Replace('\\', '/');
+                if (actual == wanted || actual.EndsWith("/" + wanted, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static string PluginLabel(HarnessCatalog catalog, string pluginPath)
+        {
+            foreach (var p in catalog.Plugins)
+            {
+                if (p.PluginPath == pluginPath) return p.Label;
+            }
+            foreach (var p in catalog.Libraries)
+            {
+                if (p.PluginPath == pluginPath) return p.Label;
+            }
+            return pluginPath;
+        }
+
+        private static string ShortSha(string sha)
+        {
+            return string.IsNullOrEmpty(sha)
+                ? "?"
+                : sha.Substring(0, Math.Min(9, sha.Length));
+        }
+
+        private static void EnsureAgentsBlock(List<string> log)
+        {
             var agentsPath = Path.Combine(DevinConfigIO.ProjectRoot, "AGENTS.md");
             if (!File.Exists(agentsPath))
             {
                 DevinConfigIO.UpsertAgentsBlock(
                     "Devin harness активирован. Проектные правила — в разделах ниже.");
                 log.Add("AGENTS.md: создан с managed-блоком");
+            }
+            else if (!File.ReadAllText(agentsPath).Contains(DevinConfigIO.AgentsBlockBegin))
+            {
+                DevinConfigIO.UpsertAgentsBlock(
+                    "Devin harness активирован. Проектные правила — в разделах ниже.");
+                log.Add("AGENTS.md: добавлен managed-блок");
             }
         }
 

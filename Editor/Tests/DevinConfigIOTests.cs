@@ -24,6 +24,12 @@ namespace DevinHarness.EditorTools.Tests
         }
 
         [Test]
+        public void Parse_Malformed_Object_Throws_Instead_Of_Hanging()
+        {
+            Assert.Throws<System.FormatException>(() => JsonParser.Parse("{broken"));
+        }
+
+        [Test]
         public void RoundTrip_String_Escaping()
         {
             var o = JsonValue.NewObject();
@@ -162,6 +168,145 @@ namespace DevinHarness.EditorTools.Tests
                 ["requiredPlugins"].ArrayItems[0];
             Assert.AreEqual("git-subdir", entry["source"].StringValue);
             Assert.Null(entry["sha"]);
+        }
+
+        [Test]
+        public void UpdatePluginPins_Updates_Sha_Preserving_Order_And_Entry_Fields()
+        {
+            const string newSha = "0123456789abcdef0123456789abcdef01234567";
+            WritePackagesLock("git", newSha);
+            var arr = JsonValue.NewArray();
+            arr.ArrayItems.Add(PluginEntry("https://x.git", "plugins/b", Sha));
+            arr.ArrayItems.Add(PluginEntry("https://x.git", "plugins/a", Sha));
+            arr.ArrayItems[0].Set("user-field", JsonValue.FromString("keep"));
+            var cfg = JsonValue.NewObject();
+            cfg.Set("requiredPlugins", arr);
+            cfg.Set("user-key", JsonValue.FromString("keep"));
+            DevinConfigIO.WriteFile(DevinConfigIO.ConfigPath, cfg);
+
+            var result = DevinConfigIO.UpdatePluginPins(
+                new[] { "plugins/a", "plugins/b" }, "https://x.git");
+
+            Assert.False(result.Rebuilt);
+            Assert.AreEqual(2, result.RewrittenEntries);
+            var plugins = DevinConfigIO.ReadConfig()["requiredPlugins"].ArrayItems;
+            Assert.AreEqual("plugins/b", plugins[0]["path"].StringValue);
+            Assert.AreEqual("plugins/a", plugins[1]["path"].StringValue);
+            Assert.AreEqual(newSha, plugins[0]["sha"].StringValue);
+            Assert.AreEqual(newSha, plugins[1]["sha"].StringValue);
+            Assert.AreEqual("https://x.git", plugins[0]["url"].StringValue);
+            Assert.AreEqual("keep", plugins[0]["user-field"].StringValue);
+            Assert.AreEqual("keep", DevinConfigIO.ReadConfig()["user-key"].StringValue);
+        }
+
+        [Test]
+        public void UpdatePluginPins_Leaves_Foreign_And_Local_Entries_Untouched()
+        {
+            const string newSha = "0123456789abcdef0123456789abcdef01234567";
+            WritePackagesLock("git", newSha);
+            var arr = JsonValue.NewArray();
+            arr.ArrayItems.Add(PluginEntry("https://x.git", "plugins/harness", Sha));
+            arr.ArrayItems.Add(PluginEntry("https://foreign.git", "plugins/foreign", Sha));
+            var local = JsonValue.NewObject();
+            local.Set("source", JsonValue.FromString("local"));
+            local.Set("path", JsonValue.FromString("/tmp/package/plugins/harness-local"));
+            local.Set("sha", JsonValue.FromString(Sha));
+            arr.ArrayItems.Add(local);
+            var cfg = JsonValue.NewObject();
+            cfg.Set("requiredPlugins", arr);
+            DevinConfigIO.WriteFile(DevinConfigIO.ConfigPath, cfg);
+
+            DevinConfigIO.UpdatePluginPins(new[] { "plugins/harness" }, "https://x.git");
+
+            var plugins = DevinConfigIO.ReadConfig()["requiredPlugins"].ArrayItems;
+            Assert.AreEqual(newSha, plugins[0]["sha"].StringValue);
+            Assert.AreEqual(Sha, plugins[1]["sha"].StringValue);
+            Assert.AreEqual("https://foreign.git", plugins[1]["url"].StringValue);
+            Assert.AreEqual(Sha, plugins[2]["sha"].StringValue);
+            Assert.AreEqual("local", plugins[2]["source"].StringValue);
+        }
+
+        [Test]
+        public void UpdatePluginPins_Empty_List_Rebuilds_From_Profile_Paths()
+        {
+            WritePackagesLock("git", Sha);
+            var cfg = JsonValue.NewObject();
+            cfg.Set("requiredPlugins", JsonValue.NewArray());
+            cfg.Set("user-key", JsonValue.FromString("keep"));
+            DevinConfigIO.WriteFile(DevinConfigIO.ConfigPath, cfg);
+
+            var result = DevinConfigIO.UpdatePluginPins(
+                new[] { "plugins/a", "plugins/b" }, "https://x.git");
+
+            Assert.True(result.Rebuilt);
+            var plugins = DevinConfigIO.ReadConfig()["requiredPlugins"].ArrayItems;
+            Assert.AreEqual(2, plugins.Count);
+            Assert.AreEqual("plugins/a", plugins[0]["path"].StringValue);
+            Assert.AreEqual("plugins/b", plugins[1]["path"].StringValue);
+            Assert.AreEqual(Sha, plugins[0]["sha"].StringValue);
+            Assert.AreEqual("keep", DevinConfigIO.ReadConfig()["user-key"].StringValue);
+        }
+
+        [Test]
+        public void UpdatePluginPins_Broken_Lock_File_Is_No_Op()
+        {
+            Directory.CreateDirectory(Path.Combine(_root, "Packages"));
+            File.WriteAllText(Path.Combine(_root, "Packages", "packages-lock.json"), "{broken");
+            var arr = JsonValue.NewArray();
+            arr.ArrayItems.Add(PluginEntry("https://x.git", "plugins/a", Sha));
+            var cfg = JsonValue.NewObject();
+            cfg.Set("requiredPlugins", arr);
+            DevinConfigIO.WriteFile(DevinConfigIO.ConfigPath, cfg);
+            var before = File.ReadAllText(DevinConfigIO.ConfigPath);
+
+            var result = DevinConfigIO.UpdatePluginPins(new[] { "plugins/a" }, "https://x.git");
+
+            Assert.NotNull(result.Warning);
+            Assert.AreEqual(0, result.RewrittenEntries);
+            Assert.AreEqual(before, File.ReadAllText(DevinConfigIO.ConfigPath));
+        }
+
+        [Test]
+        public void UpdatePluginPins_Missing_Lock_File_Is_No_Op()
+        {
+            var arr = JsonValue.NewArray();
+            arr.ArrayItems.Add(PluginEntry("https://x.git", "plugins/a", Sha));
+            var cfg = JsonValue.NewObject();
+            cfg.Set("requiredPlugins", arr);
+            DevinConfigIO.WriteFile(DevinConfigIO.ConfigPath, cfg);
+            var before = File.ReadAllText(DevinConfigIO.ConfigPath);
+
+            var result = DevinConfigIO.UpdatePluginPins(new[] { "plugins/a" }, "https://x.git");
+
+            Assert.NotNull(result.Warning);
+            Assert.AreEqual(before, File.ReadAllText(DevinConfigIO.ConfigPath));
+        }
+
+        [Test]
+        public void UpdatePluginPins_Git_Entry_Without_Hash_Is_No_Op()
+        {
+            WritePackagesLock("git", null);
+            var arr = JsonValue.NewArray();
+            arr.ArrayItems.Add(PluginEntry("https://x.git", "plugins/a", Sha));
+            var cfg = JsonValue.NewObject();
+            cfg.Set("requiredPlugins", arr);
+            DevinConfigIO.WriteFile(DevinConfigIO.ConfigPath, cfg);
+            var before = File.ReadAllText(DevinConfigIO.ConfigPath);
+
+            var result = DevinConfigIO.UpdatePluginPins(new[] { "plugins/a" }, "https://x.git");
+
+            Assert.NotNull(result.Warning);
+            Assert.AreEqual(before, File.ReadAllText(DevinConfigIO.ConfigPath));
+        }
+
+        private static JsonValue PluginEntry(string url, string path, string sha)
+        {
+            var entry = JsonValue.NewObject();
+            entry.Set("source", JsonValue.FromString("git-subdir"));
+            entry.Set("url", JsonValue.FromString(url));
+            entry.Set("path", JsonValue.FromString(path));
+            entry.Set("sha", JsonValue.FromString(sha));
+            return entry;
         }
 
         [Test]

@@ -185,6 +185,11 @@ namespace DevinHarness.EditorTools.Json
 
         private static void Expect(string s, ref int pos, string word)
         {
+            if (pos + word.Length > s.Length ||
+                string.Compare(s, pos, word, 0, word.Length) != 0)
+            {
+                throw new System.FormatException("Invalid JSON literal");
+            }
             pos += word.Length;
         }
 
@@ -195,11 +200,17 @@ namespace DevinHarness.EditorTools.Json
             while (true)
             {
                 SkipTrivia(s, ref pos);
-                if (pos < s.Length && s[pos] == '}') { pos++; break; }
-                if (pos < s.Length && s[pos] == ',') { pos++; continue; }
+                if (pos >= s.Length) throw new System.FormatException("Unexpected end of JSON object");
+                if (s[pos] == '}') { pos++; break; }
+                if (s[pos] == ',') { pos++; continue; }
+                if (s[pos] != '"') throw new System.FormatException("Expected object key");
                 string key = ParseString(s, ref pos);
                 SkipTrivia(s, ref pos);
-                if (pos < s.Length && s[pos] == ':') pos++;
+                if (pos >= s.Length || s[pos] != ':')
+                {
+                    throw new System.FormatException("Expected ':' after object key");
+                }
+                pos++;
                 var val = ParseValue(s, ref pos);
                 obj.Set(key, val);
             }
@@ -213,8 +224,9 @@ namespace DevinHarness.EditorTools.Json
             while (true)
             {
                 SkipTrivia(s, ref pos);
-                if (pos < s.Length && s[pos] == ']') { pos++; break; }
-                if (pos < s.Length && s[pos] == ',') { pos++; continue; }
+                if (pos >= s.Length) throw new System.FormatException("Unexpected end of JSON array");
+                if (s[pos] == ']') { pos++; break; }
+                if (s[pos] == ',') { pos++; continue; }
                 arr.ArrayItems.Add(ParseValue(s, ref pos));
             }
             return arr;
@@ -224,10 +236,11 @@ namespace DevinHarness.EditorTools.Json
         {
             var sb = new StringBuilder();
             pos++; // opening quote
+            var closed = false;
             while (pos < s.Length)
             {
                 char c = s[pos++];
-                if (c == '"') break;
+                if (c == '"') { closed = true; break; }
                 if (c == '\\' && pos < s.Length)
                 {
                     char e = s[pos++];
@@ -250,6 +263,7 @@ namespace DevinHarness.EditorTools.Json
                 }
                 else sb.Append(c);
             }
+            if (!closed) throw new System.FormatException("Unterminated JSON string");
             return sb.ToString();
         }
 
@@ -258,8 +272,13 @@ namespace DevinHarness.EditorTools.Json
             int start = pos;
             while (pos < s.Length && "-+0123456789.eE".IndexOf(s[pos]) >= 0) pos++;
             double v;
-            return double.TryParse(s.Substring(start, pos - start), NumberStyles.Float,
-                CultureInfo.InvariantCulture, out v) ? v : 0;
+            if (pos == start ||
+                !double.TryParse(s.Substring(start, pos - start), NumberStyles.Float,
+                    CultureInfo.InvariantCulture, out v))
+            {
+                throw new System.FormatException("Invalid JSON value");
+            }
+            return v;
         }
     }
 }

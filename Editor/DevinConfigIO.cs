@@ -210,6 +210,94 @@ namespace DevinHarness.EditorTools
             WriteFile(ConfigPath, config);
         }
 
+        /// <summary>Outcome of an ensure-style requiredPlugins pin update.</summary>
+        public sealed class PluginPinUpdateResult
+        {
+            /// <summary>requiredPlugins was absent/empty and has been rebuilt from the catalog profile.</summary>
+            public bool Rebuilt;
+            /// <summary>At least two harness entries carried different old sha values.</summary>
+            public bool MultipleOldShas;
+            /// <summary>First old sha seen on a harness entry; null when entries had no sha.</summary>
+            public string OldSha;
+            /// <summary>Current installed harness commit sha; null when unavailable.</summary>
+            public string NewSha;
+            /// <summary>Entries whose sha field was written during this pass (all entries on rebuild).</summary>
+            public int RewrittenEntries;
+            /// <summary>git-subdir entries belonging to the harness repository.</summary>
+            public int HarnessEntries;
+            /// <summary>Total entries currently present in requiredPlugins.</summary>
+            public int TotalEntries;
+            /// <summary>Human-readable reason pins were not touched; null when pins were updated.</summary>
+            public string Warning;
+        }
+
+        /// <summary>
+        /// Ensure-style requiredPlugins update. An absent or empty list is rebuilt
+        /// from the supplied catalog paths (initial provisioning). A non-empty list
+        /// keeps its entries, order, urls and paths untouched: only the sha field of
+        /// git-subdir entries pointing at the harness repoUrl is moved to the sha of
+        /// the installed UPM package. Local entries and foreign repositories are
+        /// never modified. When packages-lock.json has no usable git hash, existing
+        /// pins are left exactly as they are.
+        /// </summary>
+        public static PluginPinUpdateResult UpdatePluginPins(
+            IEnumerable<string> pluginPaths, string repoUrl)
+        {
+            var result = new PluginPinUpdateResult();
+            var config = ReadConfig();
+            var existing = config[ManagedPluginKey];
+            var hasEntries = existing != null &&
+                existing.Type == JsonValue.Kind.Array && existing.ArrayItems.Count > 0;
+
+            if (!hasEntries)
+            {
+                var paths = pluginPaths == null
+                    ? new List<string>()
+                    : new List<string>(pluginPaths);
+                WritePlugins(paths, repoUrl);
+                result.Rebuilt = true;
+                result.TotalEntries = paths.Count;
+                result.RewrittenEntries = paths.Count;
+                result.NewSha = ReadInstalledHarnessSha();
+                return result;
+            }
+
+            result.TotalEntries = existing.ArrayItems.Count;
+            var sha = ReadInstalledHarnessSha();
+            result.NewSha = sha;
+            if (sha == null)
+            {
+                result.Warning = InstalledHarnessSource() == "embedded"
+                    ? "embedded-пакет не имеет git hash в packages-lock.json — sha-пины не тронуты"
+                    : "Packages/packages-lock.json отсутствует, не читается или не содержит корректный git hash — sha-пины не тронуты";
+                return result;
+            }
+
+            var changed = false;
+            foreach (var item in existing.ArrayItems)
+            {
+                if (item == null || item.Type != JsonValue.Kind.Object) continue;
+                var source = Str(item, "source");
+                if (source == "local") continue;
+                if (source != "git-subdir") continue;
+                if (Str(item, "url") != repoUrl) continue;
+
+                result.HarnessEntries++;
+                var oldSha = Str(item, "sha");
+                if (oldSha != null)
+                {
+                    if (result.OldSha == null) result.OldSha = oldSha;
+                    else if (result.OldSha != oldSha) result.MultipleOldShas = true;
+                }
+                if (oldSha == sha) continue;
+                item.Set("sha", JsonValue.FromString(sha));
+                result.RewrittenEntries++;
+                changed = true;
+            }
+            if (changed) WriteFile(ConfigPath, config);
+            return result;
+        }
+
         public const string PermissionsKey = "permissions";
         public static readonly string[] PermissionLists = { "allow", "ask", "deny" };
 
