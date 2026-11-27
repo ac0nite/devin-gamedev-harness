@@ -31,7 +31,7 @@ ctx = ("Mirror Networking detected in this project (" + sys.argv[1] +
        "), installed version: " + ver + ". Plugin docs target the latest GitHub release tag; "
        "entries tagged >=96.x need a GitHub/OpenUPM release newer than the Asset Store build 96.0.1. "
        "Apply rules/mirror-*.md and the /lib-mirror:mirror-* skills. "
-       "Deprecated Mirror/UNet APIs are forbidden - see skills/mirror-migrate/references/deprecated-api.md.")
+       "Deprecated Mirror/UNet APIs are forbidden - see plugins/lib-mirror/skills/mirror-migrate/references/deprecated-api.md.")
 print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": ctx}}))
 ' "$found" "$version"
 exit 0

@@ -151,7 +151,7 @@
     {
       "id": "lib-mirror",
       "label": "Mirror",
-      "description": "Community netcode — полный пак: 9 скиллов, rules (deprecated-API, security), hooks",
+      "description": "Community netcode — полный пак: 9 скиллов, rules (security), deprecated-API reference в mirror-migrate, hooks",
       "pluginPath": "plugins/lib-mirror",
       "upstream": "MirrorNetworking/Mirror"
     },

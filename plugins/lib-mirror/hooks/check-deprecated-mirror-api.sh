@@ -14,17 +14,23 @@ case "$file" in
 esac
 [ -f "$file" ] || exit 0
 
-# Deprecated/removed Mirror & UNet APIs — replacements in skills/mirror-migrate/references/deprecated-api.md
-pattern='SyncListString|SyncListFloat|SyncListInt|SyncListUInt|SyncListBool|SyncListSTRUCT|\[SyncEvent\]|MsgType|hasAuthority|clientAuthorityOwner|playerController|clientOwnedObjects|OnNetworkDestroy|OnSetLocalVisibility|NetworkProximityChecker|NetworkSceneChecker|NetworkMatchChecker|NetworkOwnerChecker|ignoreAuthority|IsHeadless\( *\)|ConfigureServerFrameRate|NetworkClient\.singleton|allClients|readyConnection|isLocalClient|IsClientConnected\( *\)|GetRTT\( *\)|SetDirtyBit\( *\)|m_SyncObjects|FindLocalObject|SpawnWithClientAuthority|SendToClientOfPlayer|DisconnectAllExternalConnections|DisconnectAllConnections|activeTransport|networkPort|sendInterval|serverTickRate|GetSceneIdenity|AddPlayerMessage|NetworkServerSimple|NetworkProximityChecker|ReadPackedInt32|WritePackedInt32|ReadPackedUInt32|WritePackedUInt32|RemoveClientAuthority\([^) \t]|ClientScene\.|SyncListOP|OP_REMOVE[^A]|OP_DIRTY|\.clientAuthority([^A-Za-z0-9_]|$)|dontListen|OnApplicationQuit'
+# Deprecated/removed Mirror & UNet APIs — replacements in plugins/lib-mirror/skills/mirror-migrate/references/deprecated-api.md
+pattern='SyncListString|SyncListFloat|SyncListInt|SyncListUInt|SyncListBool|SyncListSTRUCT|\[SyncEvent\]|MsgType|hasAuthority|clientAuthorityOwner|playerController|clientOwnedObjects|OnNetworkDestroy|OnSetLocalVisibility|NetworkProximityChecker|NetworkSceneChecker|NetworkMatchChecker|NetworkOwnerChecker|ignoreAuthority|IsHeadless\( *\)|ConfigureServerFrameRate|NetworkClient\.singleton|allClients|readyConnection|isLocalClient|IsClientConnected\( *\)|GetRTT\( *\)|SetDirtyBit\( *\)|getSyncVarHookGuard|setSyncVarHookGuard|m_SyncObjects|FindLocalObject|SpawnWithClientAuthority|SendToClientOfPlayer|SendToReady\(|NoConnections|NetworkManager\.client|DisconnectAllExternalConnections|DisconnectAllConnections|activeTransport|networkPort|sendInterval|serverTickRate|serverTickInterval|disconnectInactiveConnections|disconnectInactiveTimeout|GetSceneIdenity|AddPlayerMessage|NetworkServerSimple|ReadPackedInt32|WritePackedInt32|ReadPackedUInt32|WritePackedUInt32|RemoveClientAuthority\( *[^) \t]|ClientScene\.|SyncListOP|OP_REMOVE[^A]|OP_DIRTY|\.clientAuthority([^A-Za-z0-9_]|$)|dontListen|OnApplicationQuit|StringMessage|IntegerMessage|ByteMessage|BytesMessage|DoubleMessage|EmptyMessage|NetworkClient\.Ready\( *[^) \t]|ShutdownAll\( *\)|DisconnectLocalServer\( *\)|InvokeHandlerNoData|\.timeVar\b|\.timeSd\b|\.rttVar\b|\.rttSd\b|\.ReadBoolean\(|\.ReadInt16\(|\.ReadInt32\(|\.ReadSingle\('
 
-matches=$(grep -nE "$pattern" "$file" 2>/dev/null | head -20)
-[ -z "$matches" ] && exit 0
+all_matches=$(grep -nE "$pattern" "$file" 2>/dev/null)
+[ -z "$all_matches" ] && exit 0
+
+total=$(printf '%s\n' "$all_matches" | wc -l | tr -d ' ')
+matches=$(printf '%s\n' "$all_matches" | head -20)
+if [ "$total" -gt 20 ]; then
+  matches="$matches"$'\n'"... and $((total - 20)) more matches"
+fi
 
 printf '%s\n' "$matches" | python3 -c '
 import sys, json
 lines = sys.stdin.read().strip()
 ctx = ("Deprecated Mirror/UNet API detected in the edited file:\n" + lines +
-       "\nReplacements: skills/mirror-migrate/references/deprecated-api.md "
+       "\nReplacements: plugins/lib-mirror/skills/mirror-migrate/references/deprecated-api.md "
        "(docs: https://mirror-networking.gitbook.io/docs/manual/general/deprecations). "
        "Update the code to current APIs.")
 print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": ctx}}))

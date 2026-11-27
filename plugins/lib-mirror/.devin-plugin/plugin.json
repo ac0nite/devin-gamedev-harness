@@ -1,7 +1,7 @@
 {
   "name": "lib-mirror",
   "version": "0.2.0",
-  "description": "Community-замена Netcode — полный пак: скиллы, rules (deprecated-API, security), hooks",
+  "description": "Community-замена Netcode — полный пак: скиллы, rules (security), deprecated-API reference в mirror-migrate, hooks",
   "license": "MIT",
   "keywords": [
     "unity",

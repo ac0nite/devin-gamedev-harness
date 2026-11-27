@@ -99,6 +99,9 @@ Mirror Networking. Выполняй ПОЛНУЮ регенерацию арте
   и может дублироваться в скиллах — в `AGENTS.md` держать всегда.
 - `hooks.json` — PostToolUse matcher `"^(edit|write)$"` (regex по tool_name!):
   grep по deprecated API в `*.cs`, вывод `additionalContext` с заменами.
+  Паттерн `check-deprecated-mirror-api.sh` держать синхронизированным с
+  первой колонкой `references/deprecated-api.md`; prose-строки и современные
+  перегрузки, которые нельзя отличить regex'ом, не добавлять.
   Паттерны — scoped: для общих имён вроде `clientAuthority` обязателен
   контекст (`\.clientAuthority([^A-Za-z0-9_]|$)`), иначе ложные срабатывания
   на легальных `AssignClientAuthority`/`SpawnWithClientAuthority`.
