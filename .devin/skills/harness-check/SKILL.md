@@ -1,6 +1,6 @@
 ---
 name: harness-check
-description: Аудит репозитория harness — валидность структуры, мета-файлы и GUID, свежесть библиотек против апстрима, сбор правил для проверки противоречий, статический бюджет контекста. Запускать через /harness-check [validate|meta|freshness|claims|budget|all].
+description: Аудит репозитория harness — валидность структуры, мета-файлы и GUID, свежесть библиотек против апстрима, сбор правил для проверки противоречий, статический бюджет контекста. Запускать через /harness-check [validate|meta|freshness|claims|claims-diff|budget|all].
 ---
 
 # /harness-check — аудит репозитория
@@ -18,6 +18,7 @@ description: Аудит репозитория harness — валидность 
 | `meta` | `mcp__harness-check__meta_audit` | `python3 scripts/audit.py meta` | Unity .meta: пропавшие, сироты, дубли GUID |
 | `freshness` | `mcp__harness-check__freshness` | `python3 scripts/audit.py freshness` | Свежесть lib-* против апстрим-тегов GitHub (нужна сеть) |
 | `claims` | `mcp__harness-check__collect_claims` | `python3 scripts/audit.py claims` | Извлекает императивные правила из .md для проверки противоречий |
+| `claims-diff` | `mcp__harness-check__claims_diff` | `python3 scripts/audit.py claims-diff <base> [current]` | Сравнивает claims по точной паре `(file, text)`, игнорируя номер строки; без `current` берёт живую выгрузку |
 | `budget` | `mcp__harness-check__budget` | `python3 scripts/audit.py budget` | Бюджет контекста: байты always-on (AGENTS.md + rules always_on), длины description, топ-5, итоги по профилям P-default/P-rider/P-full с оценкой токенов `~` |
 | `all` | все по порядку | `python3 scripts/audit.py` | Полный прогон (validate + meta + freshness + claims; `budget` — отдельно) |
 
@@ -39,6 +40,12 @@ description: Аудит репозитория harness — валидность 
 ## Правила отчёта
 
 - `validate`/`meta`/`freshness` — механические: перескажи вывод как есть.
+- `claims-diff`: CLI exit 1 при потерянных парах, росте кратности
+  существующих пар или ошибке чтения/формата, иначе 0. Пара считается
+  потерянной только при исчезновении целиком; снижение кратности —
+  `deduplicated`, не lost. `FAIL` означает только необходимость смысловой
+  сверки: перенос в другой файл и переформулировка дают пару lost+new даже
+  когда правило сохранено.
 - `freshness`: severity `major/minor/patch` — по расстоянию версий;
   `no semver tags`/`no version pinned` — честный SKIP, не ошибка.
 - Ошибки выводи с file:line, если они есть в выводе.

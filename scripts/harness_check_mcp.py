@@ -47,6 +47,24 @@ TOOLS = [
             'contradiction review: group by topic and judge consistency yourself.',
         'inputSchema': {'type': 'object', 'properties': {}},
     },
+    {
+        'name': 'claims_diff',
+        'description': 'Compare a plain claims export (file:line: text) with another '
+            'export or the live tree by exact (file, text) pairs, ignoring line '
+            'numbers. Reports lost/new/duplicated pairs and totals; FAIL means '
+            'semantic review is needed, not necessarily a rule regression.',
+        'inputSchema': {
+            'type': 'object',
+            'properties': {
+                'base_file': {'type': 'string',
+                              'description': 'Path to the base claims export'},
+                'current_file': {'type': 'string',
+                                 'description': 'Optional path to the current claims export; '
+                                 'omitted means live collect_claims'},
+            },
+            'required': ['base_file'],
+        },
+    },
 ]
 
 
@@ -54,7 +72,8 @@ def tool_result(text):
     return {'content': [{'type': 'text', 'text': text}]}
 
 
-def call_tool(name):
+def call_tool(name, arguments=None):
+    arguments = arguments or {}
     if name == 'validate':
         rep = audit.run_validate()
         lines = ['ERROR ' + e for e in rep['errors']] + ['WARN  ' + w for w in rep['warnings']]
@@ -71,6 +90,15 @@ def call_tool(name):
         return tool_result(audit.check_budget())
     if name == 'collect_claims':
         return tool_result(json.dumps(audit.collect_claims(), ensure_ascii=False, indent=1))
+    if name == 'claims_diff':
+        base_file = arguments.get('base_file')
+        if not base_file:
+            return tool_result('ERROR missing required argument: base_file')
+        try:
+            report, _ = audit.run_claims_diff(base_file, arguments.get('current_file') or None)
+        except ValueError as e:
+            return tool_result('ERROR ' + str(e))
+        return tool_result(report)
     raise ValueError(f'unknown tool {name}')
 
 
@@ -139,7 +167,7 @@ def main():
                 respond(msg_id, {'tools': TOOLS})
             elif method == 'tools/call':
                 params = req.get('params', {})
-                respond(msg_id, call_tool(params.get('name', '')))
+                respond(msg_id, call_tool(params.get('name', ''), params.get('arguments') or {}))
             else:
                 respond(msg_id, error={'code': -32601, 'message': f'method not found: {method}'})
         except Exception as e:

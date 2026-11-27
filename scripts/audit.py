@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Audit checks for the devin-gamedev-harness repo.
 
-Used both as a CLI (`python3 scripts/audit.py [all|validate|meta|freshness|claims|budget]`)
+Used both as a CLI (`python3 scripts/audit.py [all|validate|meta|freshness|claims|claims-diff|budget]`)
 and by scripts/harness_check_mcp.py, which exposes the same checks as MCP tools.
 """
+from collections import Counter
 import json
 import os
 import re
@@ -497,6 +498,114 @@ def collect_claims():
     return claims
 
 
+def read_claims_export(path):
+    """Read a plain `file:line: text` export of the claims command."""
+    rows = []
+    try:
+        lines = open(path, encoding='utf8').readlines()
+    except OSError as e:
+        raise ValueError(f'{path}: {e.strerror or e}')
+    for i, line in enumerate(lines, 1):
+        line = line.rstrip('\n')
+        if not line:
+            continue
+        parts = line.split(':', 2)
+        if len(parts) != 3 or not parts[1].isdigit():
+            raise ValueError(f'{path}:{i}: expected `file:line: text`')
+        text = parts[2][1:] if parts[2].startswith(' ') else parts[2]
+        rows.append({'file': parts[0], 'line': int(parts[1]), 'text': text})
+    return rows
+
+
+def _claim_index(rows):
+    counts = Counter((r['file'], r['text']) for r in rows)
+    lines = {}
+    for r in rows:
+        lines.setdefault((r['file'], r['text']), []).append(r['line'])
+    return counts, lines
+
+
+def _pair_rows(pairs, counts, lines, label):
+    out = []
+    for pair in sorted(pairs):
+        nums = ','.join(str(x) for x in lines[pair])
+        out.append(f'- {pair[0]}: {pair[1]} [{label} x{counts[pair]} lines {nums}]')
+    return out
+
+
+def _count_change_rows(pairs, base_counts, current_counts, base_lines, current_lines):
+    out = []
+    for pair in sorted(pairs):
+        b_nums = ','.join(str(x) for x in base_lines[pair])
+        c_nums = ','.join(str(x) for x in current_lines[pair])
+        out.append(f'- {pair[0]}: {pair[1]} '
+                   f'[base x{base_counts[pair]} lines {b_nums} -> '
+                   f'current x{current_counts[pair]} lines {c_nums}]')
+    return out
+
+
+def format_claims_diff(base_rows, current_rows):
+    """Human report of an exact (file, text) claims diff.
+
+    Line numbers are report-only: matching ignores them because they drift after
+    any edit. The mechanical FAIL status means "review needed": exact losses or
+    increased duplicates may still be intentional moves/reformulations.
+    """
+    base_counts, base_lines = _claim_index(base_rows)
+    current_counts, current_lines = _claim_index(current_rows)
+    lost = set(base_counts) - set(current_counts)
+    new = set(current_counts) - set(base_counts)
+    common = set(base_counts) & set(current_counts)
+    duplicated = {p: current_counts[p] - base_counts[p] for p in common
+                  if current_counts[p] > base_counts[p]}
+    deduplicated = {p: base_counts[p] - current_counts[p] for p in common
+                    if base_counts[p] > current_counts[p]}
+
+    def totals(counts):
+        return (sum(counts.values()), len(counts),
+                sum(n - 1 for n in counts.values() if n > 1))
+
+    b_rows, b_unique, b_dups = totals(base_counts)
+    c_rows, c_unique, c_dups = totals(current_counts)
+    lost_rows = sum(base_counts[p] for p in lost)
+    new_rows = sum(current_counts[p] for p in new)
+    dup_rows = sum(duplicated.values())
+    dedup_rows = sum(deduplicated.values())
+    failed = bool(lost or duplicated)
+    lines = [
+        f'claims-diff: {"FAIL" if failed else "PASS"} — '
+        f'lost {len(lost)} pairs ({lost_rows} rows), '
+        f'new {len(new)} pairs ({new_rows} rows), '
+        f'duplicated {len(duplicated)} pairs ({dup_rows} extra rows), '
+        f'deduplicated {len(deduplicated)} pairs ({dedup_rows} removed rows)',
+        f'base: {b_rows} rows, {b_unique} unique pairs, {b_dups} duplicate rows',
+        f'current: {c_rows} rows, {c_unique} unique pairs, {c_dups} duplicate rows',
+        f'common: {len(common)} pairs',
+        '',
+        f'LOST pairs ({len(lost)}):',
+    ]
+    lines += _pair_rows(lost, base_counts, base_lines, 'base') or ['- none']
+    lines += ['', f'NEW pairs ({len(new)}):']
+    lines += _pair_rows(new, current_counts, current_lines, 'current') or ['- none']
+    if duplicated:
+        lines += ['', f'DUPLICATED pairs ({len(duplicated)}):']
+        lines += _count_change_rows(duplicated, base_counts, current_counts,
+                                    base_lines, current_lines)
+    if deduplicated:
+        lines += ['', f'DEDUPLICATED pairs ({len(deduplicated)}):']
+        lines += _count_change_rows(deduplicated, base_counts, current_counts,
+                                    base_lines, current_lines)
+    return '\n'.join(lines), failed
+
+
+def run_claims_diff(base_path, current_path=None):
+    """Compare a base claims export with another export or the live tree."""
+    base_rows = read_claims_export(base_path)
+    current_rows = (read_claims_export(current_path) if current_path
+                    else collect_claims())
+    return format_claims_diff(base_rows, current_rows)
+
+
 def fmt_version(v):
     return '.'.join(map(str, v)) if v else '?'
 
@@ -569,6 +678,18 @@ def main(argv):
     if what in ('all', 'claims'):
         for c in collect_claims():
             print(f'{c["file"]}:{c["line"]}: {c["text"]}')
+    if what == 'claims-diff':
+        if len(argv) not in (3, 4):
+            print('usage: python3 scripts/audit.py claims-diff <base-export> [current-export]',
+                  file=sys.stderr)
+            return 1
+        try:
+            report, failed = run_claims_diff(argv[2], argv[3] if len(argv) == 4 else None)
+        except ValueError as e:
+            print('ERROR ' + str(e), file=sys.stderr)
+            return 1
+        print(report)
+        return 1 if failed else 0
     if what == 'budget':
         print(check_budget())
     return 0
