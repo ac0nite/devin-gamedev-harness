@@ -46,7 +46,7 @@
 | T02 | Формат находок в `process-verify` | T01 | DONE |
 | T03 | Статические проверки и конфликт-ревью | T01, T02 | DONE |
 | T04 | Поведенческие тесты и замеры в ZooWorld | T03 | DONE |
-| T05 | Независимое ревью, решение о merge | T04 | TODO |
+| T05 | Независимое ревью, решение о merge | T04 | PENDING: ACP-ревью подготовлено, `claude-opus-5-5-medium` подтверждён `config_option_update`, но `session/prompt` отклонён `resource_exhausted`; повторный запуск после сброса квоты, merge не выполнять |
 
 ## Задачи
 
