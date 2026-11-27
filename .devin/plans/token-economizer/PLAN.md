@@ -44,7 +44,7 @@
 | ID | Задача | Зависит от | Статус |
 |---|---|---|---|
 | T00 | План ветки и тестовая стратегия | — | DONE |
-| T01 | Контрактный probe Devin hooks и trace/usage | — | TODO |
+| T01 | Контрактный probe Devin hooks и trace/usage | — | DONE |
 | T02 | Offline state/ledger core и unit tests | T01 | TODO |
 | T03 | Плагин `token-economizer` в shadow mode | T02 | TODO |
 | T04 | Поведенческий loop-bench и enforce mode | T03 | TODO |
@@ -148,5 +148,102 @@
 
 ## RESULTS
 
-Пока прогонов нет. T00: созданы `PLAN.md` и `SPEC.md`, ветка
-`feature/token-economizer` создана от `main` без bump `package.json`.
+T00: созданы `PLAN.md` и `SPEC.md`, ветка `feature/token-economizer`
+создана от `main` без bump `package.json`.
+
+### T01 — контрактный probe Devin hooks и trace/usage (2026-11-27)
+
+Прогон выполнен в scratch `/tmp/devin-token-economizer-probe/project` на
+Devin CLI `3000.14.30833 (a165b2eb0a68)`; рабочий плагин не создавался.
+Полный протокол и сырые артефакты синтетического прогона:
+`Logs/token-economizer-contract.md` и `Logs/token-economizer-t01/`
+(локальный gitignored evidence).
+
+Транспорт:
+
+- `devin -p` недоступен этому аккаунту: rc=1, `Error: Not logged in`.
+  С `--export` результат тот же, ATIF-файл не создаётся; hooks через `devin -p`
+  не проверялись, потому что сессия не стартует.
+- Рабочий путь — `devin acp`: `initialize` → `authenticate`
+  (`devin-browser` + `_meta.api_key`) → `session/new` → `session/set_mode smart`
+  → `session/prompt` → `session/delete`.
+- `session/request_permission` подтверждён живым прогоном с `ask: Exec(git)`.
+  Рабочий ответ клиента: `result.outcome = {"outcome":"selected","optionId":"allow_once"}`;
+  после него execution продолжается. Для headless-драйвера обслуживание
+  этого запроса обязательно.
+
+Hooks в локальном ACP-run: все пять проверенных событий срабатывают —
+`SessionStart`, `UserPromptSubmit`, `PostToolUse`, `Stop`, `SessionEnd`.
+`SessionEnd` сработал при `session/delete` с `reason: "other"`; cloud sessions
+не проверялись.
+
+Фактические ключи stdin payload:
+
+| event | keys |
+|---|---|
+| `SessionStart` | `hook_event_name`, `source`, `session_id` |
+| `UserPromptSubmit` | `hook_event_name`, `prompt`, `source`, `session_id`, `prompt_id` |
+| `PostToolUse` | `hook_event_name`, `tool_name`, `tool_input`, `tool_use_id`, `tool_response`, `session_id`, `prompt_id` |
+| `Stop` | `hook_event_name`, `stop_hook_active`, `last_assistant_message`, `session_id`, `prompt_id` |
+| `SessionEnd` | `hook_event_name`, `reason`, `session_id`, `prompt_id` |
+
+Дополнительные факты по payload:
+
+- `session_id` в ACP-local — slug вида `internal-entree`; `prompt_id` — UUID.
+  Один `prompt_id` общий для prompt, tool hooks, stop и end внутри turn;
+  у `SessionStart` его нет.
+- Ни в одном payload нет `timestamp`, `transcript_path`, usage/tokens или
+  wall-time. Время receipt hook может измерять только сам hook/dispatcher.
+- `tool_response` содержит `success`, `output`, `error`.
+- Nonzero exit code не выражен как failure: команды с exit 17 и exit 128
+  пришли как `success: true`, `error: null`; код находится только в textual
+  suffix `output` вида `Exit code: 17`. Значит loop guard обязан парсить
+  этот suffix и не может полагаться на `success == false`.
+- `tool_use_id` совпадает с ACP `toolCallId`, но формат нестабилен даже в
+  пределах прогонов: видны `exec:0#...` и `call_<id>#...`.
+
+ACP trace/usage:
+
+- `session/prompt` result содержит `_meta`, `stopReason`, `usage`; в probe
+  usage был `{totalTokens:13223,inputTokens:13192,outputTokens:31,cachedReadTokens:13056}`.
+- `usage_update` несёт `used`, `size` и `_meta` с `cognition.ai/inputTokens`,
+  `outputTokens`, иногда `cachedReadTokens`, `subagent_context`.
+- `_cognition.ai/agent_stopped.stats` несёт `toolCalls`, `commandsRun`,
+  `filesChanged`, `inputTokens`, `outputTokens`, `ttftMs`, `totalTimeMs`,
+  `requestId`, `modelLabel`, `responseDimensions` с cumulative
+  input/output/cached tokens.
+- Семантика неоднородна: `usage.inputTokens` — context input последнего
+  model request; cumulative input — сумма fresh input tokens, cached
+  отдельно; `totalTimeMs` — последний inference, не wall time turn.
+  Wall time нужно измерять клиентом или брать из timestamps trace.
+- ACP `tool_call`/`tool_call_update` даёт `rawInput.command`,
+  `status`, timestamp в `_meta`, а для shell — `terminal_exit.exit_code`.
+  Это внешний транспорт, не hook stdin.
+
+ATIF/transcript:
+
+- ACP-run не создаёт `~/.local/share/devin/cli/transcripts/<session_id>.json`
+  ни до, ни после `session/delete`.
+- `/export` не делает post-hoc export; документированный путь — frontend flag
+  `--export` при запуске. Он недоступен на этом аккаунте из-за auth failure.
+- Внутренний `sessions.db` до delete содержит `message_nodes` с per-inference
+  metrics (`input_tokens` fresh, `context_input_tokens`, `cache_read_tokens`,
+  `ttft_ms`, `total_time_ms`) и `tool_call_state`; после `session/delete`
+  строки удалены. Это internal store, не стабильный контракт.
+- Существующий ATIF-v1.7 от другой сессии содержит model/version, steps с
+  timestamps/tool_calls/observation/metrics и final totals; если export
+  доступен, для ledger достаточно, но в текущем ACP-транспорте он не
+  производится.
+
+Явно не проверено и не должно предполагаться: форма `success:false` или
+`error != null`, truncation output path, cloud sessions, `PostCompaction`,
+rotation `prompt_id` на нескольких turn подряд.
+
+Следствия для T02:
+
+1. State может ключеваться по `(session_id, prompt_id)`, но нужен собственный
+   clock и собственная классификация nonzero exit из `output`.
+2. Hook-only плагин не получит tokens/wall time; usage ledger возможен только
+   через отдельный ACP observer/extractor.
+3. `SessionEnd` нельзя использовать как надёжную точку экспорта internal
+   transcript после `session/delete`: данные из `sessions.db` уже удаляются.
