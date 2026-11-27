@@ -85,14 +85,6 @@
       "pluginPath": "plugins/harness-test"
     },
     {
-      "id": "tool-rtk",
-      "label": "Tool: rtk",
-      "description": "Эксперимент: PreToolUse-хук переписывает shell-команды через rtk, сжимая вывод инструментов (tool-output → входной контекст); требует бинарь rtk-oss — ставится из меню с проверкой SHA-256. Хук сверяется только с deny/ask локальных конфигов: org/team-правила ему не видны",
-      "pluginPath": "plugins/tool-rtk",
-      "upstream": "rtk-ai/rtk",
-      "pinnedVersion": "v1.2.0"
-    },
-    {
       "id": "style-terse",
       "label": "Style: Terse",
       "description": "Эксперимент: краткий стиль ответов и прозы — ответ первым, без вводных и пересказа; правила Странка и стоп-лист AI-паттернов в references",

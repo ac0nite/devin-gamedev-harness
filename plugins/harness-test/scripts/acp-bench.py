@@ -15,7 +15,6 @@ session/delete. Метрики — `_cognition.ai/agent_stopped.stats`,
 
 Запускать из корня проекта (там, где `.devin/`):
     python3 acp-bench.py [label] [--profile <имя>] [--out <dir>]
-                                 [--prompt bench|rtk-bench]
     python3 acp-bench.py --apply-profile <имя>   # только сменить профиль
 """
 
@@ -63,24 +62,6 @@ rename_refactoring, move_type_to_namespace), используй их для ша
 Запрещено: вызывать терминал/exec, компилировать, запускать тесты, коммитить,
 писать вне `.harness-test-scratch`. По завершении ответь одной строкой "DONE"."""
 
-# rtk-bench v1 (T08): harness-bench v2 запрещает exec, а для A/B tool-rtk
-# нужны именно exec-команды с длинным выводом, который rtk сжимает.
-RTK_BENCH_PROMPT = """Ты — бенчмарк-агент. Выполни ровно эти шаги и остановись:
-
-1. Выведи `git log --oneline -30` и `git status --porcelain`,
-   перечисли последние 5 коммитов.
-2. Выведи `find . -name "*.cs" | wc -l` и `find . -name "*.cs" | head -20`.
-3. Выведи `git diff HEAD~5 --stat` и `git show --stat HEAD`.
-4. Выведи `grep -rn "MonoBehaviour" Assets | head -25`,
-   назови три найденных класса.
-5. Выведи `ls -la` корня проекта и `head -40 Packages/manifest.json`.
-6. Ответь одной строкой "DONE".
-
-Запрещено: менять файлы, коммитить, запускать сборки и тесты,
-выполнять команды с побочным эффектом."""
-
-PROMPTS = {"bench": BENCH_PROMPT, "rtk-bench": RTK_BENCH_PROMPT}
-
 DEVIN_CANDIDATES = [
     "/Applications/Devin.app/Contents/Resources/app/extensions/windsurf/devin/bin/devin",
     os.path.expanduser("~/.local/bin/devin"),
@@ -93,7 +74,6 @@ RIDER_URL = "http://127.0.0.1:64482/stream"
 
 PROFILES = {
     "P-default": ["unity-baseline", "unity-mcp"],
-    "P-rtk": ["unity-baseline", "unity-mcp", "tool-rtk"],
     "P-terse": ["unity-baseline", "unity-mcp", "style-terse"],
     "P-rider": ["unity-baseline", "unity-mcp", "ide-rider"],
     # P-full — все plugins + libraries из catalog.json (как в
@@ -309,7 +289,6 @@ def main():
     out_dir = os.path.join(os.getcwd(), "Logs")
     profile = None
     apply_only = None
-    prompt_name = "bench"
     args = sys.argv[1:]
     i = 0
     while i < len(args):
@@ -319,9 +298,6 @@ def main():
             i += 2
         elif a == "--profile" and i + 1 < len(args):
             profile = args[i + 1]
-            i += 2
-        elif a == "--prompt" and i + 1 < len(args):
-            prompt_name = args[i + 1]
             i += 2
         elif a == "--apply-profile" and i + 1 < len(args):
             apply_only = args[i + 1]
@@ -340,10 +316,6 @@ def main():
             print(f"неизвестный профиль {p}: {sorted(PROFILES)}",
                   file=sys.stderr)
             sys.exit(1)
-    if prompt_name not in PROMPTS:
-        print(f"неизвестный промпт {prompt_name}: {sorted(PROMPTS)}",
-              file=sys.stderr)
-        sys.exit(1)
 
     cwd = os.getcwd()
     if apply_only:
@@ -357,7 +329,7 @@ def main():
 
     if profile:
         apply_profile(cwd, profile)
-    metrics = {"label": label, "prompt": prompt_name}
+    metrics = {"label": label}
     if profile:
         metrics["profile"] = profile
 
@@ -403,7 +375,7 @@ def main():
         start = time.time()
         res = call(acp, "session/prompt", {
             "sessionId": sid,
-            "prompt": [{"type": "text", "text": PROMPTS[prompt_name]}]},
+            "prompt": [{"type": "text", "text": BENCH_PROMPT}]},
             timeout=600, step="session/prompt")
         metrics["wall_s"] = int(time.time() - start)
         metrics["stop_reason"] = res.get("stopReason")

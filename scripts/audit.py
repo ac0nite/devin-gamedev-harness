@@ -443,10 +443,6 @@ def check_freshness():
     part only when they have `upstream` and pin via `pinnedVersion`
     (falling back to the SKILL.md scan when absent). Libraries without
     `upstream` (Unity-internal packages) are counted as unchecked.
-
-    NB: tool-rtk pins rtk deliberately >=7 days behind upstream releases,
-    so OUTDATED on it is expected right after a fresh rtk tag, not a
-    regression.
     """
     cat = json.load(open(os.path.join(ROOT, 'catalog.json')))
     rows = []
