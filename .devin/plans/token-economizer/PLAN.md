@@ -168,9 +168,13 @@ Devin CLI `3000.14.30833 (a165b2eb0a68)`; рабочий плагин не со�
   (`devin-browser` + `_meta.api_key`) → `session/new` → `session/set_mode smart`
   → `session/prompt` → `session/delete`.
 - `session/request_permission` подтверждён живым прогоном с `ask: Exec(git)`.
-  Рабочий ответ клиента: `result.outcome = {"outcome":"selected","optionId":"allow_once"}`;
-  после него execution продолжается. Для headless-драйвера обслуживание
+  Рабочий ответ клиента — JSON-RPC
+  `{"jsonrpc":"2.0","id":"<request id>","result":{"outcome":{"outcome":"selected","optionId":"allow_once"}}}`;
+  после него выполнение продолжается. Для headless-драйвера обслуживание
   этого запроса обязательно.
+- `allow_once` разрешает один вызов. Для повторяющихся команд в loop-bench
+  драйвер должен обрабатывать каждый `session/request_permission` или выбирать
+  команды, не требующие permission.
 
 Hooks в локальном ACP-run: все пять проверенных событий срабатывают —
 `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `Stop`, `SessionEnd`.
@@ -195,17 +199,18 @@ Hooks в локальном ACP-run: все пять проверенных со
 - Ни в одном payload нет `timestamp`, `transcript_path`, usage/tokens или
   wall-time. Время receipt hook может измерять только сам hook/dispatcher.
 - `tool_response` содержит `success`, `output`, `error`.
-- Nonzero exit code не выражен как failure: команды с exit 17 и exit 128
-  пришли как `success: true`, `error: null`; код находится только в textual
-  suffix `output` вида `Exit code: 17`. Значит loop guard обязан парсить
-  этот suffix и не может полагаться на `success == false`.
+- Ненулевой код возврата не выражен как сбой: команды с exit 17 и exit 128
+  пришли как `success: true`, `error: null`; код находится только в текстовом
+  суффиксе поля `output` вида `Exit code: 17`. Значит loop guard обязан парсить
+  этот суффикс и не может полагаться на `success == false`.
 - `tool_use_id` совпадает с ACP `toolCallId`, но формат нестабилен даже в
   пределах прогонов: видны `exec:0#...` и `call_<id>#...`.
 
 ACP trace/usage:
 
-- `session/prompt` result содержит `_meta`, `stopReason`, `usage`; в probe
-  usage был `{totalTokens:13223,inputTokens:13192,outputTokens:31,cachedReadTokens:13056}`.
+- `session/prompt` result содержит `_meta`, `stopReason`, `usage`; в основном
+  прогоне `usage` был `{"totalTokens":13223,"inputTokens":13192,"outputTokens":31,"cachedReadTokens":13056}`.
+  `cachedReadTokens` здесь необязателен: в permission-ask прогоне этого ключа не было.
 - `usage_update` несёт `used`, `size` и `_meta` с `cognition.ai/inputTokens`,
   `outputTokens`, иногда `cachedReadTokens`, `subagent_context`.
 - `_cognition.ai/agent_stopped.stats` несёт `toolCalls`, `commandsRun`,
@@ -236,8 +241,10 @@ ATIF/transcript:
   производится.
 
 Явно не проверено и не должно предполагаться: форма `success:false` или
-`error != null`, truncation output path, cloud sessions, `PostCompaction`,
-rotation `prompt_id` на нескольких turn подряд.
+`error != null`, поведение при обрезании `output`, облачные сессии,
+`PostCompaction`, поведение `prompt_id` при нескольких запросах подряд,
+форма `tool_response` для инструментов, отличных от `exec`, а также
+поведение выходного поля `PostToolUse.additionalContext`.
 
 Следствия для T02:
 
