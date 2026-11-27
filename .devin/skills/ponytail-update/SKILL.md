@@ -16,7 +16,7 @@ L6 в `plugins/process-verify/`) против свежего upstream
 - Последний стабильный релиз:
   ```bash
   git ls-remote --tags --refs https://github.com/DietrichGebert/ponytail \
-    | awk -F'/' '{print $NF}' \
+    | sed 's#^.*refs/tags/##' \
     | grep -vE '[-.](rc|alpha|beta|preview|dev)[0-9]*$' \
     | sort -V | tail -1
   ```
@@ -48,6 +48,8 @@ L6 в `plugins/process-verify/`) против свежего upstream
 | `skills/ponytail/SKILL.md` (лесенка, завершённость, bug-fix, shortcut-конвенция, прозрачность, never-cut) | `plugins/style-lean/AGENTS.md` |
 | `skills/ponytail-debt/SKILL.md` | `plugins/style-lean/skills/shortcut-ledger/SKILL.md` |
 | `skills/ponytail-review`, `skills/ponytail-audit` (формат находок) | `plugins/process-verify/skills/review-gate/SKILL.md`, `plugins/process-verify/agents/reviewer.md` |
+| `skills/ponytail-gain/SKILL.md` | skip — маркетинговые числа и gain-отчёты |
+| `skills/ponytail-help/SKILL.md` | skip — справка по upstream-командам |
 
 ## Процедура
 

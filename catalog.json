@@ -94,7 +94,9 @@
       "id": "style-lean",
       "label": "Style: Lean",
       "description": "Стиль кода: минимальное полное изменение — лесенка выбора решения, hot-path гейт, shortcut-ledger для осознанных упрощений",
-      "pluginPath": "plugins/style-lean"
+      "pluginPath": "plugins/style-lean",
+      "upstream": "DietrichGebert/ponytail",
+      "pinnedVersion": "v5.3.3"
     }
   ],
   "libraries": [
