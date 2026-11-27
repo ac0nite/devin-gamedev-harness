@@ -1,12 +1,11 @@
 ---
 name: rider-navigating
 description: >
-  Навигация по коду через индекс Rider: где используется или реализуется символ в открытом
-  солюшене (.NET/C#, Unity). Использовать перед правкой метода, свойства, поля, типа или
-  интерфейса, при трассировке вызовов, при поиске классов, реализующих интерфейс, или
-  переопределений виртуального члена — везде, где иначе пришлось бы грепать идентификатор.
-  Требуется живой MCP-сервер rider; без него — обычный grep. Не использовать для поиска текста
-  (строки, комментарии, ключи конфигурации, сообщения логов) и для поиска файла по имени.
+  Навигация по коду через индекс Rider: usages, реализации и объявления символов в открытом
+  солюшене (.NET/C#, Unity). Использовать перед правкой метода, поля, типа или интерфейса,
+  при трассировке вызовов, поиске реализаций интерфейса и переопределений — везде, где иначе
+  грепать идентификатор. Требуется живой rider MCP; без него — обычный grep. Не использовать
+  для поиска текста и файлов по имени.
 triggers:
   - user
   - model
@@ -66,4 +65,4 @@ mcp__rider__find_implementations(rootFolder="/path/to/solution", filePath="Domai
 3. **Fall back to text search only when the tool cannot answer.** The cases are a timeout (the tools stop after 60 seconds), a file outside the solution, a language that Rider does not parse, and `find_implementations` on a C++ symbol. Then say that the result comes from text search.
 4. **Ask about several symbols at once.** When you need the usages or implementations of several symbols, issue all the calls in one turn, not one call per turn.
 5. **Use the counts.** `total` answers "how many callers?" without reading the files. Read a usage only when you need the code around it.
-6. **Never call `execute_tool`.** It is a router without `readOnlyHint`: read-only/Ask modes block it outright, and its "unavailable" error says nothing about Rider being up. The direct tools above (`find_usages`, `find_implementations`, `search_*`, `get_symbol_info`) are read-only and stay callable in those modes.
+6. **Never route calls through a generic router tool.** It has no `readOnlyHint`: read-only/Ask modes block it outright, and its "unavailable" error says nothing about Rider being up. The direct tools above (`find_usages`, `find_implementations`, `search_*`, `get_symbol_info`) are read-only and stay callable in those modes.

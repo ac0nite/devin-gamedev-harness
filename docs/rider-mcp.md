@@ -224,6 +224,12 @@ mcp disable rider` на уровне MCP (плюс `disabledTools` для точ
 сокрытия); runtime-вилка «`execute_tool` есть?» в каждом скилле —
 graceful degradation к grep/Edit по дизайну rider-skills.
 
+`disabledTools` управляется каталогом: Apply перезаписывает поле в
+`mcp_config.local.json` значением из `catalog.json`, локальные правки
+массива не переживают Apply. Точечную настройку делать в каталоге
+(ключа `disabledTools` в записи нет — Apply снимает поле из локального
+конфига) или отключать сервер целиком.
+
 ### Открытые пункты интеграции — статус на 2026-11-18
 
 - ~~`catalog.json` `mcpServers` умеет только `command`+`args`~~ —
@@ -250,6 +256,25 @@ graceful degradation к grep/Edit по дизайну rider-skills.
   `general-guideline` рекомендует rider-скиллы вместо grep.
 - ~~Формат `allowed-tools` под `mcp__rider__*`~~ — работает,
   аудит валидирует паттерн `mcp__<server>__<tool|*>`.
+- ~~`disabledTools` для точечного сокрытия~~ — реализовано (T07):
+  поле `mcpServers[].disabledTools` в `catalog.json`, проброс через
+  `WriteUrlMcpServer`/`WriteUnityMcpServer` в `mcp_config.local.json`,
+  проверка в `audit.py validate`. Для rider записано 10 имён:
+  `execute_tool`, `create_new_file`, `apply_patch` и VCS-контур
+  (`get_repositories`, `git_status`, `create_changelist`,
+  `delete_changelist`, `get_changelists`, `move_changes_to_changelist`,
+  `set_active_changelist`). Критерий — безопасность: снижена поверхность
+  обхода Write/Exec-permissions через MCP — скрыты роутер,
+  универсальная запись файлов и VCS-контур целиком. Целевые
+  IDE-операции записи/запуска остаются видимыми.
+  UE/CMake/dotTrace/xdebug/spec/air и дубли встроенных
+  инструментов тоже остаются видимыми. Вызов скрытого отклоняется
+  (`Tool '…' is disabled on server 'rider'`). Это не мера экономии
+  токенов: first-request input в T07 не изменился, а состав списка
+  на замер не влияет. Поле управляется каталогом: Apply перезаписывает
+  `disabledTools` в `.devin/mcp_config.local.json` значением из
+  `catalog.json` — локальные правки списка не сохраняются (в отличие
+  от `url`, который Apply не трогает).
 - Синхронизация: `/rider-check` + `/rider-update` в `.devin/skills/`
   реализованы по спецификации выше.
 - End-to-end на BattleCity (Rider 2026.3.0.1, живой): `find_usages`

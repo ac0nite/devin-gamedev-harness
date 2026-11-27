@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Audit checks for the devin-gamedev-harness repo.
 
-Used both as a CLI (`python3 scripts/audit.py [all|validate|meta|freshness|claims]`)
+Used both as a CLI (`python3 scripts/audit.py [all|validate|meta|freshness|claims|budget]`)
 and by scripts/harness_check_mcp.py, which exposes the same checks as MCP tools.
 """
 import json
@@ -69,6 +69,161 @@ def check_meta():
 def frontmatter_of(path):
     m = re.match(r'---\n(.*?)\n---', open(path, encoding='utf8').read(), re.S)
     return m.group(1) if m else ''
+
+
+_YAML_UNESCAPE = {'n': '\n', 't': '\t', 'r': '\r', '0': '\0', 'a': '\a',
+                  'b': '\b', 'f': '\f', 'v': '\v', '\\': '\\', '"': '"',
+                  "'": "'", '/': '/'}
+
+
+def _yaml_scalar(fm, key):
+    """Scalar value of `key:` in frontmatter; >- and |- blocks flattened to text."""
+    lines = fm.split('\n')
+    for i, line in enumerate(lines):
+        m = re.match(re.escape(key) + r':[ \t]*(.*)$', line)
+        if not m:
+            continue
+        rest = m.group(1).strip()
+        if rest[:1] in ('>', '|'):
+            buf = []
+            for ln in lines[i + 1:]:
+                if ln.strip() and not ln[0].isspace():
+                    break
+                buf.append(ln)
+            return ' '.join(buf)
+        if rest[:1] == '#':
+            return ''
+        if rest[:1] in ('"', "'"):
+            q, out, j = rest[0], [], 1
+            while j < len(rest):
+                c = rest[j]
+                if q == '"' and c == '\\' and j + 1 < len(rest):
+                    out.append(_YAML_UNESCAPE.get(rest[j + 1], rest[j + 1]))
+                    j += 2
+                    continue
+                if q == "'" and rest[j:j + 2] == "''":
+                    out.append("'")
+                    j += 2
+                    continue
+                if c == q:
+                    break
+                out.append(c)
+                j += 1
+            return ''.join(out)
+        return rest.split(' #', 1)[0].strip()
+    return ''
+
+
+def description_of(path):
+    """Normalized `description` of a SKILL.md/agents .md: whitespace runs -> one space."""
+    return re.sub(r'\s+', ' ', _yaml_scalar(frontmatter_of(path), 'description')).strip()
+
+
+CYRILLIC_RE = re.compile(
+    '[\\u0400-\\u04FF\\u0500-\\u052F\\u1C80-\\u1C8F\\u2DE0-\\u2DFF\\uA640-\\uA69F]')
+
+
+def _tokens(text):
+    """~N estimate: bytes/4 for latin, bytes/2.5 for cyrillic."""
+    cyr = sum(len(c.encode('utf8')) for c in text if CYRILLIC_RE.match(c))
+    return (len(text.encode('utf8')) - cyr) / 4 + cyr / 2.5
+
+
+ALWAYS_ON_RE = re.compile(r'^trigger:\s*always_on\b', re.M)
+
+
+def _plugin_stats(pdir):
+    st = {'agents_bytes': 0, 'rules_count': 0, 'rules_bytes': 0,
+          'always_on_text': '', 'descs': []}
+    agents_md = os.path.join(pdir, 'AGENTS.md')
+    if os.path.exists(agents_md):
+        st['agents_bytes'] = os.path.getsize(agents_md)
+        st['always_on_text'] += open(agents_md, encoding='utf8').read()
+    rdir = os.path.join(pdir, 'rules')
+    if os.path.isdir(rdir):
+        for f in sorted(os.listdir(rdir)):
+            p = os.path.join(rdir, f)
+            if f.endswith('.md') and os.path.isfile(p) and ALWAYS_ON_RE.search(frontmatter_of(p)):
+                st['rules_count'] += 1
+                st['rules_bytes'] += os.path.getsize(p)
+                st['always_on_text'] += open(p, encoding='utf8').read()
+    sdir = os.path.join(pdir, 'skills')
+    if os.path.isdir(sdir):
+        for s in sorted(os.listdir(sdir)):
+            sf = os.path.join(sdir, s, 'SKILL.md')
+            if os.path.isfile(sf):
+                st['descs'].append((s, description_of(sf)))
+    adir = os.path.join(pdir, 'agents')
+    if os.path.isdir(adir):
+        for f in sorted(os.listdir(adir)):
+            if f.endswith('.md'):
+                st['descs'].append((f[:-3], description_of(os.path.join(adir, f))))
+    return st
+
+
+def _dedupe_paths(paths):
+    seen, out = set(), []
+    for pp in paths:
+        base = os.path.basename(pp)
+        if base and base not in seen:
+            seen.add(base)
+            out.append(pp)
+    return out
+
+
+def check_budget():
+    """Static context budget: always-on bytes and description lengths per plugin/profile."""
+    cat_path = os.path.join(ROOT, 'catalog.json')
+    try:
+        cat = json.load(open(cat_path))
+    except Exception as e:
+        return f'ERROR reading catalog.json: {e}'
+    stats = {d: _plugin_stats(os.path.join(PLUGINS, d)) for d in plugin_dirs()}
+
+    lines = ['== Plugins ==']
+    for d, st in stats.items():
+        desc_chars = sum(len(t) for _, t in st['descs'])
+        nd = len(st['descs'])
+        lines.append(f'{d}: AGENTS.md {st["agents_bytes"]} B; '
+                     f'rules always_on {st["rules_count"]} ({st["rules_bytes"]} B); '
+                     f'{nd} description{"" if nd == 1 else "s"}, {desc_chars} chars')
+
+    all_descs = [(n, t, d) for d, st in stats.items() for n, t in st['descs']]
+    lines.append(f'total: {len(all_descs)} descriptions, '
+                 f'{sum(len(t) for _, t, _ in all_descs)} chars; '
+                 f'>500 chars: {len([x for x in all_descs if len(x[1]) > 500])}')
+    lines.append('Top-5 longest descriptions:')
+    for n, t, d in sorted(all_descs, key=lambda x: -len(x[1]))[:5]:
+        lines.append(f'  {len(t):>4}  {n} ({d})')
+
+    default = next((p for p in cat.get('profiles', []) if p.get('id') == 'default'), None)
+    if default is None:
+        return 'ERROR: catalog.json has no profile with id="default"'
+    def_paths = default.get('pluginPaths', [])
+    all_entries = cat.get('plugins', []) + cat.get('libraries', [])
+    path_by_id = {e.get('id'): e.get('pluginPath', '') for e in all_entries}
+    profiles = [
+        ('P-default', def_paths),
+        ('P-rider', _dedupe_paths(def_paths + [path_by_id.get('ide-rider', '')])),
+        ('P-full', _dedupe_paths(e.get('pluginPath', '') for e in all_entries)),
+    ]
+    lines.append('== Profiles ==')
+    for label, paths in profiles:
+        sel = [stats[os.path.basename(p)] for p in paths
+               if os.path.basename(p) in stats]
+        missing = [p for p in paths if os.path.basename(p) not in stats]
+        if missing:
+            lines.append(f'  WARN: profile paths missing under plugins/: {missing}')
+        aon_bytes = sum(st['agents_bytes'] + st['rules_bytes'] for st in sel)
+        aon_text = ''.join(st['always_on_text'] for st in sel)
+        desc_n = sum(len(st['descs']) for st in sel)
+        desc_chars = sum(len(t) for st in sel for _, t in st['descs'])
+        desc_tok = sum(_tokens(t) for st in sel for _, t in st['descs'])
+        lines.append(f'{label} ({", ".join(os.path.basename(p) for p in paths)}):')
+        lines.append(f'  always-on: {aon_bytes} B (~{_tokens(aon_text):.0f} tok); '
+                     f'descriptions: {desc_n}, {desc_chars} chars '
+                     f'(~{desc_tok:.0f} tok)')
+    return '\n'.join(lines)
 
 
 def check_structure():
@@ -161,6 +316,9 @@ def check_structure():
         pp = p.get('pluginPath', '')
         if not os.path.isdir(os.path.join(ROOT, pp)):
             errors.append(f'catalog.json: path does not exist {pp!r}')
+        pv = p.get('pinnedVersion')
+        if pv is not None and not (isinstance(pv, str) and PINNED_VERSION_RE.match(pv)):
+            errors.append(f'catalog.json: {p.get("id")} pinnedVersion must be "vX.Y.Z", got {pv!r}')
     if len(ids) != len(cat.get('plugins', []) + cat.get('libraries', [])):
         errors.append('catalog.json: duplicate ids')
 
@@ -224,6 +382,13 @@ def check_structure():
             errors.append(f'catalog.json: mcpServers[{sid}].transport must be http|sse')
         elif s.get('url') and 'transport' not in s:
             errors.append(f'catalog.json: mcpServers[{sid}] url requires explicit transport')
+        if 'disabledTools' in s:
+            dt = s['disabledTools']
+            if not (isinstance(dt, list)
+                    and all(isinstance(t, str) for t in dt)):
+                errors.append(f'catalog.json: mcpServers[{sid}].disabledTools must be array of strings')
+            elif any(not t for t in dt):
+                errors.append(f'catalog.json: mcpServers[{sid}].disabledTools contains empty string')
     return errors
 
 
@@ -261,17 +426,31 @@ def _documented_version(skill_text):
     return max(versions) if versions else None
 
 
-def check_freshness():
-    """Upstream tags for catalog libraries vs versions pinned in SKILL.md.
+PINNED_VERSION_RE = re.compile(r'^v?(\d+)\.(\d+)(?:\.(\d+))?$')
 
-    catalog.json libraries carry an `upstream` ("owner/repo") field. Entries
-    without it (Unity-internal packages) are counted as unchecked.
+
+def _pinned_version(entry):
+    """`pinnedVersion` ("vX.Y.Z") on a catalog plugins[] entry, or None."""
+    m = PINNED_VERSION_RE.match(entry.get('pinnedVersion') or '')
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0)) if m else None
+
+
+def check_freshness():
+    """Upstream tags for catalog libraries/plugins vs pinned versions.
+
+    catalog.json libraries carry an `upstream` ("owner/repo") field; their
+    documented version is parsed from SKILL.md files. plugins[] entries take
+    part only when they have `upstream` and pin via `pinnedVersion`
+    (falling back to the SKILL.md scan when absent). Libraries without
+    `upstream` (Unity-internal packages) are counted as unchecked.
     """
     cat = json.load(open(os.path.join(ROOT, 'catalog.json')))
     rows = []
-    for lib in cat.get('libraries', []):
-        lib_id = lib.get('id', '?')
-        repo = lib.get('upstream')
+    entries = [(e, True) for e in cat.get('libraries', [])]
+    entries += [(e, False) for e in cat.get('plugins', []) if e.get('upstream')]
+    for entry, is_lib in entries:
+        lib_id = entry.get('id', '?')
+        repo = entry.get('upstream')
         if not repo:
             rows.append((lib_id, 'NONE', None, None, None))
             continue
@@ -279,12 +458,13 @@ def check_freshness():
         if err or latest is None:
             rows.append((lib_id, 'SKIP', f'{repo}: {err or "no semver tags"}', None, None))
             continue
-        sdir = os.path.join(ROOT, lib.get('pluginPath', ''), 'skills')
-        documented = None
-        for dirpath, _, files in os.walk(sdir) if os.path.isdir(sdir) else []:
-            for f in files:
-                if f == 'SKILL.md':
-                    documented = _documented_version(open(os.path.join(dirpath, f), encoding='utf8').read())
+        documented = _pinned_version(entry)
+        if documented is None:
+            sdir = os.path.join(ROOT, entry.get('pluginPath', ''), 'skills')
+            for dirpath, _, files in os.walk(sdir) if os.path.isdir(sdir) else []:
+                for f in files:
+                    if f == 'SKILL.md':
+                        documented = _documented_version(open(os.path.join(dirpath, f), encoding='utf8').read())
         if documented is None:
             rows.append((lib_id, 'INFO', 'no version pinned', latest, None))
         elif documented >= latest:
@@ -321,9 +501,38 @@ def fmt_version(v):
     return '.'.join(map(str, v)) if v else '?'
 
 
+DESC_WARN_LIMIT = 500
+
+
+def check_descriptions():
+    """WARN for skill/agent `description` over the soft budget; not an error —
+    upstream-synced plugins (ide-rider, lib-mirror) may regrow past it."""
+    warnings = []
+    for d in plugin_dirs():
+        pdir = os.path.join(PLUGINS, d)
+        sdir = os.path.join(pdir, 'skills')
+        if os.path.isdir(sdir):
+            for s in sorted(os.listdir(sdir)):
+                sf = os.path.join(sdir, s, 'SKILL.md')
+                if os.path.isfile(sf):
+                    n = len(description_of(sf))
+                    if n > DESC_WARN_LIMIT:
+                        warnings.append(f'{rel(sf)}: description {n} chars > {DESC_WARN_LIMIT}')
+        adir = os.path.join(pdir, 'agents')
+        if os.path.isdir(adir):
+            for f in sorted(os.listdir(adir)):
+                p = os.path.join(adir, f)
+                if f.endswith('.md') and os.path.isfile(p):
+                    n = len(description_of(p))
+                    if n > DESC_WARN_LIMIT:
+                        warnings.append(f'{rel(p)}: description {n} chars > {DESC_WARN_LIMIT}')
+    return warnings
+
+
 def run_validate():
     e1, w1 = check_meta()
-    return {'errors': e1 + check_structure(), 'warnings': w1}
+    return {'errors': e1 + check_structure(),
+            'warnings': w1 + check_descriptions()}
 
 
 def run_freshness():
@@ -360,6 +569,8 @@ def main(argv):
     if what in ('all', 'claims'):
         for c in collect_claims():
             print(f'{c["file"]}:{c["line"]}: {c["text"]}')
+    if what == 'budget':
+        print(check_budget())
     return 0
 
 

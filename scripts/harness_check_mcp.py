@@ -33,6 +33,14 @@ TOOLS = [
         'inputSchema': {'type': 'object', 'properties': {}},
     },
     {
+        'name': 'budget',
+        'description': 'Static context budget report: per-plugin AGENTS.md bytes, '
+            'always_on rules count/bytes, skill/subagent description lengths '
+            '(top-5), and profile totals (P-default/P-rider/P-full) with ~token '
+            'estimate (bytes/4 latin, /2.5 cyrillic).',
+        'inputSchema': {'type': 'object', 'properties': {}},
+    },
+    {
         'name': 'collect_claims',
         'description': 'Extract imperative rules (must/never/запрещено/всегда) from '
             'all shipped .md files as JSON [{file,line,text}]. Use for semantic '
@@ -59,6 +67,8 @@ def call_tool(name):
         lines = ['ERROR ' + e for e in errors] + ['WARN  ' + w for w in warnings]
         lines.append(f'{len(errors)} errors, {len(warnings)} warnings')
         return tool_result('\n'.join(lines))
+    if name == 'budget':
+        return tool_result(audit.check_budget())
     if name == 'collect_claims':
         return tool_result(json.dumps(audit.collect_claims(), ensure_ascii=False, indent=1))
     raise ValueError(f'unknown tool {name}')

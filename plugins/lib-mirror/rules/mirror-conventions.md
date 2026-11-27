@@ -26,8 +26,6 @@ Docs: https://mirror-networking.gitbook.io/docs/manual/guides/attributes
 
 ## Commands & RPCs
 - On host, `[Command]` invokes immediately — no writer/reader round-trip (BREAKING, ≥96.8.1). Timing and custom serializer paths differ from remote clients — verify with a remote build, not host-only testing.
-- Treat Command parameters as untrusted input — validate on server.
-- `[Command(requiresAuthority = false)]` demands extra validation; add optional `NetworkConnectionToClient sender = null` to know the sender (never set it yourself).
 - No Commands/RPCs every frame — batch, throttle, or use SyncVars/Sync collections.
 - `TargetRpc`: first param `NetworkConnection` → that connection receives it; otherwise the object's owner. `[ClientRpc(includeOwner = false)]` to skip the owner.
 - Allowed types: C# primitives, enums, Unity math/struct types (Vector3, Quaternion, Color…), structs/classes of supported fields, arrays/ArraySegments (not in Sync collections), `GameObject`/`NetworkIdentity` only if already spawned on both sides.

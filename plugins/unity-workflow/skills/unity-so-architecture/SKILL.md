@@ -2,11 +2,10 @@
 name: unity-so-architecture
 description: >
   Генерация систем на ScriptableObject: контейнеры данных, каналы событий, runtime set.
-  Использовать для игровых данных (оружие, враги, предметы, способности), межсистемных событий,
-  отслеживания живых объектов. Триггер: «данные оружия», «система событий», «runtime set»,
-  «decouple систем», «база предметов», «событие урона», «трекинг активных врагов», «конфиг SO»,
-  «данные настроек» — любая задача с SO-контейнерами, событийной связью или трекингом объектов.
-  Читает ProjectConfig.yaml → architecture_pattern для SO-first vs DI-first.
+  Использовать для игровых данных, межсистемных событий, трекинга живых объектов. Триггер:
+  «runtime set», «система событий», «база предметов», «событие урона», «конфиг SO» — любые
+  SO-контейнеры и событийная связь. Читает ProjectConfig.yaml → architecture_pattern
+  (SO-first vs DI-first).
 ---
 
 # ScriptableObject Architecture
@@ -198,4 +197,6 @@ If your project needs any of these, consider switching to `di-first` (see `lib-v
 - Always unsubscribe from events in `OnDisable` — matching every `Subscribe` with an `Unsubscribe`.
 - All SO code must live inside an `.asmdef`.
 - SO file names use PascalCase: `SwordData.asset`.
+- Tunable behaviour constants (thresholds, timings, coefficients) don't live as `const` in classes — move them into SO settings, scoped by context: one entity → its profile asset; shared across profiles/strategies → a shared SO; simulation-wide → a project-wide SO asset (e.g., `SimulationSettings`), not Unity Project Settings. Field defaults mirror the extracted values; an unassigned reference falls back to built-in defaults, not an exception.
+- Structural constants (string formats, keys, comparison epsilons) are not settings — they stay `const`.
 - If the Unity MCP server or `unity` CLI is connected, refresh assets via eval (`UnityEditor.AssetDatabase.Refresh()`) after creating files.

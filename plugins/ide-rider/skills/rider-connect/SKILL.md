@@ -1,14 +1,11 @@
 ---
 name: rider-connect
 description: >
-  Подключение к живому Rider MCP: найти реальный порт сервера, прописать его в
-  .devin/mcp_config.local.json и проверить ответ endpoint'а. Использовать когда
-  mcp__rider__* инструменты недоступны, MCP не подключается, сменился порт в
-  настройках Rider или MCP только что включён. Триггер: «подключи rider»,
-  «rider mcp не работает», «синхронизируй порт», «tools not appearing»,
-  «rider недоступен», «проверь rider mcp», «настрой порт rider»,
-  «Unable to determine the target project», «аргументы пустые»,
-  «вызовы rider доходят без arguments».
+  Подключение к живому Rider MCP: найти реальный порт, прописать в
+  .devin/mcp_config.local.json, проверить ответ endpoint'а. Использовать, когда
+  mcp__rider__* недоступны, MCP не подключается, сменился порт или MCP только
+  что включён. Триггер: «rider mcp не работает», «синхронизируй порт»,
+  «tools not appearing», «Unable to determine the target project».
 triggers:
   - user
   - model
@@ -65,6 +62,10 @@ allowed-tools:
 
 ## Endpoint жив, но вызовы падают
 
+- Вызов отклонён как disabled → инструмент скрыт `disabledTools` каталога
+  (см. `.devin/mcp_config.local.json`). `references/toolset.json`
+  перечисляет все инструменты сервера, включая скрытые — источник истины
+  о доступности: живой список `tools/list` или фактический вызов.
 - Endpoint отвечает на probe, `mcp__rider__*` видны, но вызовы падают
   с `Unable to determine the target project` при явно сформированных
   аргументах и проверенном `rootFolder` → сервер исправен, причина в

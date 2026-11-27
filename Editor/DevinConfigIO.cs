@@ -456,7 +456,8 @@ namespace DevinHarness.EditorTools
 
         public static void WriteUnityMcpServer(
             string unityProjectPath, string command = "unity",
-            IList<string> args = null, string envKey = null)
+            IList<string> args = null, string envKey = null,
+            IList<string> disabledTools = null)
         {
             var server = JsonValue.NewObject();
             server.Set("command", JsonValue.FromString(command));
@@ -469,6 +470,10 @@ namespace DevinHarness.EditorTools
             var env = JsonValue.NewObject();
             env.Set(envKey ?? "UNITY_PROJECT_PATH", JsonValue.FromString(unityProjectPath));
             server.Set("env", env);
+            if (disabledTools != null)
+            {
+                server.Set("disabledTools", StringArray(disabledTools));
+            }
             WriteMcpServerEntry(ManagedMcpServerId, server);
         }
 
@@ -478,9 +483,14 @@ namespace DevinHarness.EditorTools
         /// (Rider MCP port is per-machine), so Apply never clobbers a local
         /// override. Remove the entry (or toggle the server off/on) to reset it
         /// back to the catalog default. force=true overwrites the stored url —
-        /// used when the caller probed a different live endpoint.
+        /// used when the caller probed a different live endpoint. disabledTools
+        /// is catalog-managed: a non-null list replaces the stored one on every
+        /// call (including a preserved-url call); null clears it — the catalog
+        /// no longer defines the key, so a stale list must not survive.
         /// </summary>
-        public static void WriteUrlMcpServer(string id, string url, string transport = null, bool force = false)
+        public static void WriteUrlMcpServer(
+            string id, string url, string transport = null, bool force = false,
+            IList<string> disabledTools = null)
         {
             JsonValue root;
             JsonValue servers;
@@ -492,18 +502,47 @@ namespace DevinHarness.EditorTools
                 // url is a machine-local override and stays; a catalog
                 // transport change still merges onto the stored entry.
                 var t = transport ?? "http";
+                var changed = false;
                 var cur = existing["transport"];
                 if (cur == null || cur.Type != JsonValue.Kind.String || cur.StringValue != t)
                 {
                     existing.Set("transport", JsonValue.FromString(t));
-                    WriteFile(McpLocalPath, root);
+                    changed = true;
                 }
+                if (disabledTools != null)
+                {
+                    existing.Set("disabledTools", StringArray(disabledTools));
+                    changed = true;
+                }
+                else if (existing["disabledTools"] != null)
+                {
+                    existing.Remove("disabledTools");
+                    changed = true;
+                }
+                if (changed) WriteFile(McpLocalPath, root);
                 return;
             }
             var server = JsonValue.NewObject();
             server.Set("url", JsonValue.FromString(url));
             server.Set("transport", JsonValue.FromString(transport ?? "http"));
+            if (disabledTools != null)
+            {
+                server.Set("disabledTools", StringArray(disabledTools));
+            }
             WriteMcpServerEntry(id, server);
+        }
+
+        private static JsonValue StringArray(IEnumerable<string> items)
+        {
+            var arr = JsonValue.NewArray();
+            if (items == null) return arr;
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var s in items)
+            {
+                if (string.IsNullOrEmpty(s) || !seen.Add(s)) continue;
+                arr.ArrayItems.Add(JsonValue.FromString(s));
+            }
+            return arr;
         }
 
         /// <summary>url currently stored for a server in mcp_config.local.json; null when absent.</summary>
@@ -709,7 +748,13 @@ namespace DevinHarness.EditorTools
             if (existing != null && existing.Type == JsonValue.Kind.Object)
             {
                 // Merge onto the stored object: foreign fields the menu does
-                // not manage (disabled, disabledTools, user keys) survive.
+                // not manage (disabled, user keys) survive. disabledTools is
+                // catalog-managed — WriteUrl/WriteUnityMcpServer overwrite it
+                // when they supply the key and clear it when they don't.
+                if (server["disabledTools"] == null)
+                {
+                    existing.Remove("disabledTools");
+                }
                 foreach (var kv in server.ObjectItems)
                 {
                     existing.Set(kv.Key, kv.Value);

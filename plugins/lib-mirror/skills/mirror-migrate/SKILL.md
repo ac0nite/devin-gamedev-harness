@@ -19,12 +19,12 @@ allowed-tools:
 
 Docs: https://mirror-networking.gitbook.io/docs/manual/general/deprecations
 Migration guide: https://mirror-networking.gitbook.io/docs/manual/general/migration-guide
-Forbidden-API table: `rules/mirror-deprecated-api.md`
+Forbidden-API table: [references/deprecated-api.md](references/deprecated-api.md)
 
 ## Procedure
 
 1. **Inventory**: search the target files/project for the patterns from
-   `mirror-deprecated-api.md` (`SyncList*`, `MsgType`, `hasAuthority`,
+   `references/deprecated-api.md` (`SyncList*`, `MsgType`, `hasAuthority`,
    `clientAuthorityOwner`, `OnNetworkDestroy`, `Network*Checker`,
    `SpawnWithClientAuthority`, `readyConnection`, `isLocalClient`,
    `NetworkAnimator.clientAuthority`, `dontListen`, …).

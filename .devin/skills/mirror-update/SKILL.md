@@ -47,7 +47,7 @@ Mirror Networking. Выполняй ПОЛНУЮ регенерацию арте
 - Attributes, Remote Actions, SyncVars,
   Data Types, Serialization, Authority,
   GameObjects/Spawning                       → `rules/mirror-conventions.md` (globs: `["**/*.cs"]`)
-- Deprecations, Migration Guide              → `rules/mirror-deprecated-api.md`
+- Deprecations, Migration Guide              → `skills/mirror-migrate/references/deprecated-api.md`
   + `skills/mirror-migrate/` + `hooks/check-deprecated-mirror-api.sh`
   (депрекации — С ВЕРСИОННОЙ ПОМЕТКОЙ: версия, где API устарел, и жив ли он
   на последнем Asset Store build — см. КОНТРАКТ ВЫХОДА)
@@ -75,18 +75,28 @@ Mirror Networking. Выполняй ПОЛНУЮ регенерацию арте
 ## КОНТРАКТ ВЫХОДА
 
 - `skills/<name>/SKILL.md` — frontmatter: `name` (== имени каталога — проверяет
-  валидатор), `description`, `argument-hint`, `triggers`, `allowed-tools`.
+  валидатор), `description` ≤ 400 символов — что делает + когда вызывать +
+  триггер-фразы (WARN `validate` при > 500), `argument-hint`, `triggers`,
+  `allowed-tools`.
   Тело: пошаговая процедура + примеры кода из документации с полным URL-источником.
 - `skills/mirror/SKILL.md` — карточка-хаб: короткое описание, минимальный
   сниппет, таблица скиллов пакета, строка `Upstream: …, upstream-version:`.
 - `rules/*.md` — только конвенции и запреты, < 80 строк; frontmatter:
   `trigger: glob` + `globs` списком (`- "**/*.cs"` — не строкой: парсер
   правил ждёт sequence, строка молча не грузится).
+  Таблица deprecated API — НЕ glob-правило: она живёт в
+  `skills/mirror-migrate/references/deprecated-api.md` (читается по
+  требованию; ~5 КБ на каждый `*.cs`-инжект слишком дорого). Запрет в
+  rules остаётся одной строкой-ссылкой.
   Депрекации — с версионной пометкой `(≥96.x; живое поле ≤96.y)`: последний
   Asset Store build (v96.0.1) отстаёт от GitHub-релизов на месяцы — без
   пометки запрет будет ложно срабатывать на стор-установках.
 - `AGENTS.md` — < 40 строк: таблица «сценарий → `/lib-mirror:<skill>`/rule»
-  + жёсткие запреты.
+  + только те жёсткие запреты, которых нет в `rules/*.md` и скиллах
+  (rules грузятся glob-триггером сами, процедуры — по ссылке из таблицы;
+  дублирование запрещено). Исключение — версионная политика (`Target
+  version`, `≥96.x`): она интерпретирует пометки в остальных артефактах
+  и может дублироваться в скиллах — в `AGENTS.md` держать всегда.
 - `hooks.json` — PostToolUse matcher `"^(edit|write)$"` (regex по tool_name!):
   grep по deprecated API в `*.cs`, вывод `additionalContext` с заменами.
   Паттерны — scoped: для общих имён вроде `clientAuthority` обязателен

@@ -83,6 +83,12 @@
       "label": "Harness Test",
       "description": "/harness-test — контрольный прогон фиксированной задачи в дочерней devin -p сессии с отчётом ресурсов (модель, токены, время) для A/B-сравнения плагин вкл/выкл; артефакты удаляются",
       "pluginPath": "plugins/harness-test"
+    },
+    {
+      "id": "style-terse",
+      "label": "Style: Terse",
+      "description": "Эксперимент: краткий стиль ответов и прозы — ответ первым, без вводных и пересказа; правила Странка и стоп-лист AI-паттернов в references",
+      "pluginPath": "plugins/style-terse"
     }
   ],
   "libraries": [
@@ -328,7 +334,19 @@
       "label": "Rider (JetBrains MCP)",
       "description": "Rider MCP по HTTP; Apply пробует записанный и вычисленные порты (дефолт 64482), при другом порте — скилл rider-connect или правка url в .devin/mcp_config.local.json",
       "url": "http://127.0.0.1:64482/stream",
-      "transport": "http"
+      "transport": "http",
+      "disabledTools": [
+        "execute_tool",
+        "create_new_file",
+        "apply_patch",
+        "get_repositories",
+        "git_status",
+        "create_changelist",
+        "delete_changelist",
+        "get_changelists",
+        "move_changes_to_changelist",
+        "set_active_changelist"
+      ]
     }
   ]
 }

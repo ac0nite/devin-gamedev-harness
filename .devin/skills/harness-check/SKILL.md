@@ -1,6 +1,6 @@
 ---
 name: harness-check
-description: Аудит репозитория harness — валидность структуры, мета-файлы и GUID, свежесть библиотек против апстрима, сбор правил для проверки противоречий. Запускать через /harness-check [validate|meta|freshness|claims|all].
+description: Аудит репозитория harness — валидность структуры, мета-файлы и GUID, свежесть библиотек против апстрима, сбор правил для проверки противоречий, статический бюджет контекста. Запускать через /harness-check [validate|meta|freshness|claims|budget|all].
 ---
 
 # /harness-check — аудит репозитория
@@ -18,7 +18,8 @@ description: Аудит репозитория harness — валидность 
 | `meta` | `mcp__harness-check__meta_audit` | `python3 scripts/audit.py meta` | Unity .meta: пропавшие, сироты, дубли GUID |
 | `freshness` | `mcp__harness-check__freshness` | `python3 scripts/audit.py freshness` | Свежесть lib-* против апстрим-тегов GitHub (нужна сеть) |
 | `claims` | `mcp__harness-check__collect_claims` | `python3 scripts/audit.py claims` | Извлекает императивные правила из .md для проверки противоречий |
-| `all` | все по порядку | `python3 scripts/audit.py` | Полный прогон |
+| `budget` | `mcp__harness-check__budget` | `python3 scripts/audit.py budget` | Бюджет контекста: байты always-on (AGENTS.md + rules always_on), длины description, топ-5, итоги по профилям P-default/P-rider/P-full с оценкой токенов `~` |
+| `all` | все по порядку | `python3 scripts/audit.py` | Полный прогон (validate + meta + freshness + claims; `budget` — отдельно) |
 
 ## Порядок выполнения
 

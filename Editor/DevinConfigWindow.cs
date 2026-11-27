@@ -48,6 +48,8 @@ namespace DevinHarness.EditorTools
             public string Url;
             /// <summary>"http" (Streamable HTTP) или "sse"; дефолт — "http".</summary>
             public string Transport;
+            /// <summary>Инструменты сервера, скрываемые от агента (catalog-поле disabledTools); null — ключ не задан, запись снимает хранимое поле.</summary>
+            public List<string> DisabledTools;
         }
 
         /// <summary>Permission-rule lists of one toggleable catalog entry (allow/ask/deny).</summary>
@@ -185,6 +187,15 @@ namespace DevinHarness.EditorTools
                         foreach (var a in args.ArrayItems)
                         {
                             if (a.Type == JsonValue.Kind.String) entry.Args.Add(a.StringValue);
+                        }
+                    }
+                    var dt = m["disabledTools"];
+                    if (dt != null && dt.Type == JsonValue.Kind.Array)
+                    {
+                        entry.DisabledTools = new List<string>();
+                        foreach (var t in dt.ArrayItems)
+                        {
+                            if (t.Type == JsonValue.Kind.String) entry.DisabledTools.Add(t.StringValue);
                         }
                     }
                     catalog.McpServers.Add(entry);
@@ -679,7 +690,8 @@ namespace DevinHarness.EditorTools
                         if (n != null) { alive = u; serverName = n; break; }
                     }
                     var chosen = alive ?? existing ?? m.Url;
-                    DevinConfigIO.WriteUrlMcpServer(m.Id, chosen, m.Transport, force: alive != null);
+                    DevinConfigIO.WriteUrlMcpServer(m.Id, chosen, m.Transport,
+                        force: alive != null, disabledTools: m.DisabledTools);
                     string note;
                     if (alive != null)
                     {
@@ -702,7 +714,7 @@ namespace DevinHarness.EditorTools
                 }
                 else if (unityDir != null)
                 {
-                    DevinConfigIO.WriteUnityMcpServer(unityDir, m.Command, m.Args, m.EnvKey);
+                    DevinConfigIO.WriteUnityMcpServer(unityDir, m.Command, m.Args, m.EnvKey, m.DisabledTools);
                 }
             }
 

@@ -1,0 +1,7 @@
+{
+  "name": "style-terse",
+  "version": "0.1.0",
+  "description": "Эксперимент: краткий стиль ответов и прозы — ответ первым, без вводных и пересказа; правила Странка и стоп-лист AI-паттернов в references",
+  "license": "MIT",
+  "keywords": ["devin", "style", "tokens", "writing"]
+}

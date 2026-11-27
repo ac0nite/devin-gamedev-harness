@@ -1,16 +1,11 @@
 ---
 name: unity-dod-architecture
 description: >
-  Архитектурный гайд по книге «High Performance Unity Game Development (Using data-oriented
-  design)» Nitzan Wilnai (Manning). Использовать при работе над Unity-проектом по DOD-архитектуре
-  книги или когда пользователь просит: сгенерировать DOD-совместимый Unity-код, скаффолдить фичу в
-  DOD-стиле, объяснить DOD-концепции терминами книги, проверить код на DOD-нарушения, создать
-  ядерные классы архитектуры (Balance, GameData, Logic, Board, Game, AssetManager, GameDataIO,
-  MetaDataIO, GUIRef, Singleton). Триггер также на «balance data», «game data», «static logic
-  functions», «data-in/transformation/data-out», «tooltime parsing», «ScriptableObject balance»,
-  «avoiding dictionaries», «indices at tool time», «dynamic object pool», «branchless», «branch
-  prediction», «Unity null checks», «Unity DOTS», «Burst», «Jobs», «ECS», «TransformAccessArray» и
-  другие концепции книги.
+  Гайд по DOD-архитектуре книги «High Performance Unity Game Development» Nitzan Wilnai.
+  Использовать при работе по DOD-книге: генерация DOD-кода, скаффолд фичи, проверка на
+  DOD-нарушения, ядерные классы (Balance, GameData, Logic, Board, Game) и Singleton. Триггер:
+  «balance data», «static logic functions», «tooltime parsing», «DOTS», «ECS», «Jobs»,
+  «Burst» и другие концепции книги.
 triggers:
   - user
 ---
