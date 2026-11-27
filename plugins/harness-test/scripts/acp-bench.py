@@ -18,13 +18,16 @@ session/delete. Метрики — `_cognition.ai/agent_stopped.stats`,
     python3 acp-bench.py --apply-profile <имя>   # только сменить профиль
 """
 
+import argparse
 import json
 import os
+import queue
 import re
-import select
 import shutil
+import stat
 import subprocess
 import sys
+import threading
 import time
 
 BENCH_PROMPT = """Ты — бенчмарк-агент. Выполни ровно эти шаги в каталоге `.harness-test-scratch`
@@ -107,6 +110,8 @@ def find_devin():
 
 def api_key(path=CREDS):
     try:
+        if os.name == "posix" and os.stat(path).st_mode & 0o077:
+            raise RuntimeError("credentials.toml доступен не только владельцу")
         with open(path) as f:
             text = f.read()
     except OSError:
@@ -145,6 +150,11 @@ def apply_profile(cwd, profile):
         plugins = list(dict.fromkeys(
             os.path.basename(e.get("pluginPath", ""))
             for e in entries if e.get("pluginPath")))
+    missing = [p for p in plugins
+               if not os.path.isdir(os.path.join(root, p))]
+    if missing:
+        raise RuntimeError(
+            "в plugins/ нет каталогов профиля: " + ", ".join(missing))
     cfg["requiredPlugins"] = [
         {"source": "local", "path": os.path.join(root, p)}
         for p in plugins
@@ -176,7 +186,7 @@ def apply_profile(cwd, profile):
     else:
         servers.pop("rider", None)
     with open(mcp_path, "w") as f:
-        json.dump(mcp, f, ensure_ascii=False)
+        json.dump(mcp, f, indent=1, ensure_ascii=False)
     print(f"profile {profile}: {len(plugins)} plugins, "
           f"rider={'on' if profile in RIDER_PROFILES else 'off'}")
 
@@ -190,6 +200,9 @@ class Acp:
             stderr=subprocess.STDOUT, text=True, cwd=cwd)
         self.next_id = 0
         self.events = []
+        self.lines = queue.Queue()
+        self.reader = threading.Thread(target=self._read_stdout, daemon=True)
+        self.reader.start()
 
     def send(self, method, params):
         self.next_id += 1
@@ -199,19 +212,23 @@ class Acp:
         self.p.stdin.flush()
         return self.next_id
 
+    def _read_stdout(self):
+        try:
+            for line in self.p.stdout:
+                self.lines.put(line)
+        except (OSError, ValueError):
+            pass
+
     def read_json(self, timeout):
         deadline = time.time() + timeout
         while True:
             rem = deadline - time.time()
             if rem <= 0:
                 return None
-            r, _, _ = select.select(
-                [self.p.stdout], [], [], min(0.5, rem))
-            if not r:
+            try:
+                line = self.lines.get(timeout=min(0.5, rem))
+            except queue.Empty:
                 continue
-            line = self.p.stdout.readline()
-            if not line:
-                return None
             line = line.strip()
             if not line:
                 continue
@@ -278,44 +295,33 @@ def remove_scratch(cwd):
             or os.path.islink(scratch) or not os.path.isdir(scratch)):
         return False
     try:
+        st = os.lstat(scratch)
+        if (not stat.S_ISDIR(st.st_mode) or stat.S_ISLNK(st.st_mode)
+                or os.path.realpath(scratch) != real_scratch):
+            return False
         shutil.rmtree(scratch)
     except OSError:
         return False
     return True
 
 
-def main():
-    label = "no-label"
-    out_dir = os.path.join(os.getcwd(), "Logs")
-    profile = None
-    apply_only = None
-    args = sys.argv[1:]
-    i = 0
-    while i < len(args):
-        a = args[i]
-        if a == "--out" and i + 1 < len(args):
-            out_dir = args[i + 1]
-            i += 2
-        elif a == "--profile" and i + 1 < len(args):
-            profile = args[i + 1]
-            i += 2
-        elif a == "--apply-profile" and i + 1 < len(args):
-            apply_only = args[i + 1]
-            i += 2
-        elif a in ("-h", "--help"):
-            print(__doc__)
-            sys.exit(0)
-        elif not a.startswith("--"):
-            label = a
-            i += 1
-        else:
-            i += 1
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("label", nargs="?", default="no-label")
+    parser.add_argument("--out", default=os.path.join(os.getcwd(), "Logs"))
+    parser.add_argument("--profile", choices=sorted(PROFILES))
+    parser.add_argument("--apply-profile", choices=sorted(PROFILES))
+    return parser.parse_args()
 
-    for p in (profile, apply_only):
-        if p and p not in PROFILES:
-            print(f"неизвестный профиль {p}: {sorted(PROFILES)}",
-                  file=sys.stderr)
-            sys.exit(1)
+
+def main():
+    args = parse_args()
+    label = args.label
+    out_dir = args.out
+    profile = args.profile
+    apply_only = args.apply_profile
 
     cwd = os.getcwd()
     if apply_only:
@@ -440,7 +446,7 @@ def main():
     for k, v in [
         ("Задача", "harness-bench v2 (фиксированная)"),
         ("Permission mode", metrics.get("permission_mode", "n/a")),
-        ("Модель", metrics.get("model_label") or metrics.get("model", "n/a")),
+        ("Модель", metrics.get("model_label") or metrics.get("model") or "n/a"),
         ("Токены", f"in {inp} / out {outp} / total {total}"),
         ("ctx последнего запроса", metrics.get("last_req_input", "n/a")),
         ("ctx первого запроса", metrics.get("first_req_input", "n/a")),
