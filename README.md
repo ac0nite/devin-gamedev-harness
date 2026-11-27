@@ -96,14 +96,16 @@ Add to `Packages/manifest.json`:
 "com.ac0nite.devin-harness": "https://github.com/ac0nite/devin-gamedev-harness.git"
 ```
 
-Then use the `Devin` editor menu: **Инициализация** → **Конфигурирование**.
+Then use the `Devin` editor menu: **Update**. On a fresh project it
+provisions `.devin/` and writes the default `requiredPlugins`; use
+**Configure** afterwards to change the plugin set.
 
 Requires: Devin CLI/Desktop, `unity` CLI, `com.unity.pipeline` in the project
 (Unity 6+).
 
 ## The Configure window
 
-`Devin → Конфигурирование` reads `catalog.json` and writes
+`Devin → Configure` reads `catalog.json` and writes
 `<project>/.devin/config.json`:
 
 - **Plugins** — checkboxes per catalog entry; applied as `requiredPlugins`.
@@ -129,6 +131,20 @@ Requires: Devin CLI/Desktop, `unity` CLI, `com.unity.pipeline` in the project
 
 Everything the window writes is marked managed; rules you added by hand are
 preserved on the next Apply.
+
+## Updating the harness
+
+1. Update the UPM package in Unity Package Manager (re-resolve).
+2. Run `Devin → Update`.
+3. Restart the Devin session — plugins are loaded at session start.
+
+`Update` refreshes the machine tools, ensures the project wiring and rewrites
+only the `"sha"` field of existing harness entries in `requiredPlugins`. It
+does not rebuild the list, reorder entries, rewrite urls/paths, or touch
+third-party plugin entries; the plugin set is changed explicitly in
+`Devin → Configure`. When the default profile in a new package version
+contains plugins absent from the project config, `Update` reports them in the
+result dialog but does not enable them automatically.
 
 ## Permissions
 
