@@ -294,8 +294,9 @@ namespace DevinHarness.EditorTools
 
         private static void EnsureDevinDir(List<string> log)
         {
+            var existed = Directory.Exists(DevinConfigIO.DevinDir);
             Directory.CreateDirectory(DevinConfigIO.DevinDir);
-            log.Add(".devin/: создан");
+            log.Add(existed ? ".devin/: присутствует" : ".devin/: создан");
         }
 
         private static void EnsureRequiredPlugins(List<string> log)
@@ -321,6 +322,10 @@ namespace DevinHarness.EditorTools
             {
                 log.Add("requiredPlugins: " + result.Warning);
             }
+            else if (result.Pin == DevinConfigIO.PluginPin.Local)
+            {
+                log.Add("requiredPlugins: local/embedded-пакет — sha-пин не используется");
+            }
             else if (result.HarnessEntries == 0)
             {
                 log.Add("requiredPlugins: записей harness не найдено — пины не тронуты");
@@ -336,7 +341,13 @@ namespace DevinHarness.EditorTools
                 log.Add("requiredPlugins: " + pinText +
                     ", переписано записей: " + result.RewrittenEntries);
             }
-            ReportNewDefaultPlugins(catalog, paths, log);
+            var pinUnchanged = !result.Rebuilt &&
+                result.Warning == null &&
+                result.Pin == DevinConfigIO.PluginPin.GitSha &&
+                result.HarnessEntries > 0 &&
+                !result.MultipleOldShas &&
+                result.OldSha == result.NewSha;
+            if (!pinUnchanged) ReportNewDefaultPlugins(catalog, paths, log);
         }
 
         private static List<string> EffectiveDefaultPaths(

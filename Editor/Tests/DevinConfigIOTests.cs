@@ -267,6 +267,28 @@ namespace DevinHarness.EditorTools.Tests
         }
 
         [Test]
+        public void UpdatePluginPins_Embedded_Package_Is_Info_Not_Warning()
+        {
+            WritePackagesLock("embedded", null);
+            var pkgDir = Path.Combine(_root, "Packages", DevinConfigIO.HarnessPackageId);
+            Directory.CreateDirectory(Path.Combine(pkgDir, "plugins", "a"));
+            var local = JsonValue.NewObject();
+            local.Set("source", JsonValue.FromString("local"));
+            local.Set("path", JsonValue.FromString(Path.Combine(pkgDir, "plugins", "a")));
+            var arr = JsonValue.NewArray();
+            arr.ArrayItems.Add(local);
+            var cfg = JsonValue.NewObject();
+            cfg.Set("requiredPlugins", arr);
+            DevinConfigIO.WriteFile(DevinConfigIO.ConfigPath, cfg);
+
+            var result = DevinConfigIO.UpdatePluginPins(new[] { "plugins/a" }, "https://x.git");
+
+            Assert.Null(result.Warning);
+            Assert.AreEqual(DevinConfigIO.PluginPin.Local, result.Pin);
+            Assert.AreEqual(0, result.RewrittenEntries);
+        }
+
+        [Test]
         public void UpdatePluginPins_Missing_Lock_File_Is_No_Op()
         {
             var arr = JsonValue.NewArray();

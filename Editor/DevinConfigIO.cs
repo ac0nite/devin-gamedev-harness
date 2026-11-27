@@ -221,6 +221,8 @@ namespace DevinHarness.EditorTools
             public string OldSha;
             /// <summary>Current installed harness commit sha; null when unavailable.</summary>
             public string NewSha;
+            /// <summary>Pin mode resolved from packages-lock and the package location.</summary>
+            public PluginPin Pin;
             /// <summary>Entries whose sha field was written during this pass (all entries on rebuild).</summary>
             public int RewrittenEntries;
             /// <summary>git-subdir entries belonging to the harness repository.</summary>
@@ -258,18 +260,19 @@ namespace DevinHarness.EditorTools
                 result.Rebuilt = true;
                 result.TotalEntries = paths.Count;
                 result.RewrittenEntries = paths.Count;
-                result.NewSha = ReadInstalledHarnessSha();
+                result.Pin = ResolvePluginPin(out var rebuildSha);
+                result.NewSha = rebuildSha;
                 return result;
             }
 
             result.TotalEntries = existing.ArrayItems.Count;
-            var sha = ReadInstalledHarnessSha();
+            var pin = ResolvePluginPin(out var sha);
+            result.Pin = pin;
             result.NewSha = sha;
             if (sha == null)
             {
-                result.Warning = InstalledHarnessSource() == "embedded"
-                    ? "embedded-пакет не имеет git hash в packages-lock.json — sha-пины не тронуты"
-                    : "Packages/packages-lock.json отсутствует, не читается или не содержит корректный git hash — sha-пины не тронуты";
+                if (pin == PluginPin.Local) return result;
+                result.Warning = "Packages/packages-lock.json отсутствует, не читается или не содержит корректный git hash — sha-пины не тронуты";
                 return result;
             }
 
