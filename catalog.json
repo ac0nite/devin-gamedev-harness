@@ -89,6 +89,12 @@
       "label": "Style: Terse",
       "description": "Эксперимент: краткий стиль ответов и прозы — ответ первым, без вводных и пересказа; правила Странка и стоп-лист AI-паттернов в references",
       "pluginPath": "plugins/style-terse"
+    },
+    {
+      "id": "style-lean",
+      "label": "Style: Lean",
+      "description": "Стиль кода: минимальное полное изменение — лесенка выбора решения, hot-path гейт, shortcut-ledger для осознанных упрощений",
+      "pluginPath": "plugins/style-lean"
     }
   ],
   "libraries": [
