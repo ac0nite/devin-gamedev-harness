@@ -237,6 +237,30 @@ class Acp:
             except json.JSONDecodeError:
                 continue
 
+    def answer_permission(self, request):
+        options = request.get("params", {}).get("options", [])
+
+        def find_option(kind):
+            for option in options:
+                if option.get("kind") == kind:
+                    return option.get("optionId")
+            for option in options:
+                if "kind" not in option and option.get("optionId") == kind:
+                    return option.get("optionId")
+            return None
+
+        option = find_option("allow_once") or find_option("reject_once")
+        if option is None:
+            return False
+        self.p.stdin.write(json.dumps({
+            "jsonrpc": "2.0",
+            "id": request.get("id"),
+            "result": {"outcome": {
+                "outcome": "selected", "optionId": option}},
+        }) + "\n")
+        self.p.stdin.flush()
+        return True
+
     def wait_for(self, msg_id, timeout=120):
         deadline = time.time() + timeout
         while time.time() < deadline:
@@ -244,7 +268,13 @@ class Acp:
             if m is None:
                 return None
             self.events.append(m)
-            if m.get("id") == msg_id:
+            if m.get("method") == "session/request_permission":
+                self.permission_requests = getattr(
+                    self, "permission_requests", 0) + 1
+                if self.answer_permission(m):
+                    self.permission_answers = getattr(
+                        self, "permission_answers", 0) + 1
+            if m.get("id") == msg_id and m.get("method") is None:
                 return m
         return None
 
@@ -414,6 +444,9 @@ def main():
             except Exception:
                 metrics["session_deleted"] = False
         acp.kill()
+
+    metrics["permission_requests"] = getattr(acp, "permission_requests", 0)
+    metrics["permission_answers"] = getattr(acp, "permission_answers", 0)
 
     try:
         git_new = subprocess.run(
