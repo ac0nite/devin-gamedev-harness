@@ -263,10 +263,12 @@ graceful degradation к grep/Edit по дизайну rider-skills.
   `execute_tool`, `create_new_file`, `apply_patch` и VCS-контур
   (`get_repositories`, `git_status`, `create_changelist`,
   `delete_changelist`, `get_changelists`, `move_changes_to_changelist`,
-  `set_active_changelist`). Критерий — безопасность: закрыт обход
-  Write/Exec-permissions через MCP (роутер, запись файлов и операции
-  VCS). UE/CMake/dotTrace/xdebug/spec/air и дубли встроенных
-  инструментов остаются видимыми. Вызов скрытого отклоняется
+  `set_active_changelist`). Критерий — безопасность: снижена поверхность
+  обхода Write/Exec-permissions через MCP — скрыты роутер,
+  универсальная запись файлов и VCS-контур целиком. Целевые
+  IDE-операции записи/запуска остаются видимыми.
+  UE/CMake/dotTrace/xdebug/spec/air и дубли встроенных
+  инструментов тоже остаются видимыми. Вызов скрытого отклоняется
   (`Tool '…' is disabled on server 'rider'`). Это не мера экономии
   токенов: first-request input в T07 не изменился, а состав списка
   на замер не влияет. Поле управляется каталогом: Apply перезаписывает
