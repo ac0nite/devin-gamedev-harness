@@ -172,3 +172,21 @@ Upstream: `MirrorNetworking/Mirror` `v96.11.6`, commit `ff17fbd`; повторн
 - Dense-буллет про facade/server-spawn в `rules/mirror-conventions.md` разбит на два для читаемости.
 - Проверки: `git diff --check` — чисто; `python3 scripts/audit.py validate` — 0 errors, 0 warnings; `python3 scripts/audit.py freshness` — `lib-mirror` up to date.
 - Версия `package.json` не повышалась повторно: правки входят в тот же блок Mirror DI, для которого bump до `0.1.54` уже выполнен (один bump на блок по плану).
+
+## T07 — решение пользователя и merge в `main`
+
+Дата: 2026-11-30.
+
+- Перед подготовкой сводки и повторно перед merge `main` совпадал с `origin/main` на `a0dd6d6`; новых коммитов в `main` не было.
+- Пользователь выбрал порядок: сначала `integrate/doc-layout`, затем `integrate/mirror-spawn-di`.
+- Выполнены локальные merge-коммиты:
+  - `85e37e7` — слияние doc-layout;
+  - `2e72471` — слияние Mirror DI.
+- Конфликтов при merge не было. Push не выполнялся.
+- Проверки результата в `main`: `git diff --check` — чисто; `git diff --check origin/main...HEAD` — чисто; `python3 scripts/audit.py validate` — 0 errors, 0 warnings; `python3 scripts/audit.py freshness` — 14 библиотек up to date, 0 outdated, 3 unchecked без upstream.
+- После попадания `bb4918a` в `main` ложное `lib-mirror: no version pinned` не воспроизводится. `lib-prime-tween` и `lib-animancer` остаются непроверяемыми из-за отсутствия semver-тегов.
+- Остающиеся ограничения evidence не закрыты merge: проверка Mirror выполнена статически без runtime в Unity; timing `SceneManager.sceneLoaded` против `FinishLoadScene` не верифицирован; пример §7 не компилировался.
+- Untracked-файлы пользователя `.devin/plans/prompt-update-menu-rework.md` и `Logs.meta` не включались в merge и коммиты.
+- По решению пользователя статус T07 фиксируется отдельным коммитом в `main`; версия `package.json` повышена с `0.1.54` до `0.1.55`.
+
+Статус: DONE.

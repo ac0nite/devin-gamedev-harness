@@ -57,7 +57,7 @@ Merge-base: `8e1bff5`.
 | T04 | Проверить Mirror-утверждения против upstream | T03 | DONE |
 | T05 | Перенести и семантически слить Mirror DI | T04 | DONE |
 | T06 | Проверить, отревьюить и закоммитить Mirror DI | T05 | DONE |
-| T07 | Решение пользователя о merge в `main` | T06 | PENDING |
+| T07 | Решение пользователя о merge в `main` | T06 | DONE |
 
 ## Задачи
 
