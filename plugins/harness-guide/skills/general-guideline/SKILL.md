@@ -80,7 +80,9 @@ allowed-tools:
 - **Старт задачи**: когда design-lite/design-docs, когда story-loop сразу,
   когда сначала game-patterns / netcode-patterns за архитектурным решением;
   для документов о внешних системах (реверс, библиотека, протокол) —
-  claim-check + evidence-матрица до реализации;
+  claim-check + evidence-матрица до реализации; если подключён
+  `plugins/process-story`, комплект документов рекомендуется раскладывать
+  по `process-story/skills/design-docs/references/doc-layout.md`;
 - **Реализация**: codegen-скиллы vs правка вручную; lib-* скиллы
   подключённых библиотек — когда какой; unity-knowledge для вопросов по API;
 - **Проверка**: verify, evidence-check, mutation-check — порядок
