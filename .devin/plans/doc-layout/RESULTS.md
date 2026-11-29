@@ -41,3 +41,90 @@
 - Коммит содержит только doc-layout, план/результаты и bump версии; Mirror-файлов в коммите нет.
 
 Статус: DONE.
+
+## T04 — проверка Mirror-утверждений против upstream
+
+Дата: 2026-11-29.
+
+Проверен точный diff `df81e4f` по `plugins/lib-mirror` и `plugins/netcode-patterns`.
+Upstream: `MirrorNetworking/Mirror` `v96.11.6`, commit `ff17fbd`; повторная проверка GitHub API показала, что это последний semver-тег и последний опубликованный non-draft/non-prerelease GitHub release на дату проверки. Основной источник — исходный код тега `v96.11.6`; gitbook использован только как secondary source, потому что местами описывает master или устаревшее поведение.
+
+| Claim | Источник | Verdict | Действие в тексте |
+|---|---|---|---|
+| `NetworkClient.Shutdown()` очищает message handlers и spawn/unspawn handlers; перерегистрация возможна в `public virtual OnStartClient()` | [NetworkClient.cs#L2007-L2023][ref1], [NetworkClient.cs#L1042-L1047][ref2], [NetworkManager.cs#L1451-L1452][ref3] | VERIFIED | Переносить. Факт ограничить тем, что очистка происходит в `Shutdown()`; регистрация в `OnStartClient()` — рабочий extension point. |
+| `RegisterClientMessages()` является private non-virtual и не может быть extension point | [NetworkManager.cs#L757-L773][ref4], [C# access modifiers][ref5] | VERIFIED | Переносить. Метод объявлен без access modifier и без `virtual`; для члена класса это `private`. |
+| `RegisterSpawnHandler` требует non-null `UnSpawnDelegate`; null приводит к `LogError` и отсутствию регистрации | [NetworkClient.cs#L997-L1008][ref6] | VERIFIED | Переносить. |
+| `SpawnMessage` содержит `scale`; стандартный prefab-path его игнорирует, поэтому `msg.scale` надо применять вручную в handler wrapper | [Messages.cs#L65-L82][ref7], [NetworkClient.cs#L1239-L1269][ref8], [NetworkClient.cs#L1145-L1159][ref9], [NetworkClient.cs#L1598-L1605][ref10] | FALSE | Не переносить в текущем виде. `Instantiate` получает только position/rotation, но `ApplySpawnPayload` устанавливает `transform.localScale = message.scale` для любого `NetworkIdentity`, возвращённого из `SpawnPrefab`/`SpawnSceneObject`, поэтому ручное применение `msg.scale` в custom handler не требуется. Допустимо только точное замечание, что scale не передаётся в сам вызов `Instantiate`. |
+| Серверного spawn handler нет; `NetworkServer.Spawn(go)` и ready-instance `AddPlayerForConnection(conn, player)` принимают готовый объект; default player path — bare `Instantiate(playerPrefab)` | [NetworkServer.cs#L1701-L1726][ref11], [NetworkServer.cs#L1241-L1275][ref12], [NetworkManager.cs#L1366-L1374][ref13], [custom spawn functions][ref14] | VERIFIED | Переносить. Учитывать перегрузку `NetworkServer.Spawn(GameObject, uint assetId, NetworkConnectionToClient)` как вариант для dynamic prefabs, но DI по-прежнему выполнять на app-уровне до вызова. Для player использовать non-obsolete `AddPlayerForConnection(conn, player)` без `assetId`. |
+| `NetworkServer.SpawnObjects()` выполняется внутри `FinishLoadScene` перед `OnServerSceneChanged`; `FinishLoadScene` — `protected` non-virtual | [NetworkManager.cs#L993-L1018][ref15], [NetworkManager.cs#L1055-L1078][ref16] | VERIFIED | Переносить только этот факт. |
+| Для server scene pass обязательно подписаться на `SceneManager.sceneLoaded` в `Awake` до `base.Awake()`, потому что Mirror's `OnSceneLoaded` подписывается в `base.Awake()` и первым дойдёт до `SpawnObjects` | [NetworkManager.cs#L223-L236][ref17], [NetworkManager.cs#L953-L968][ref18], [NetworkManager.cs#L993-L1078][ref19], [NetworkManager.cs#L359-L379][ref20], [NetworkManager.cs#L517-L563][ref21] | FALSE | Не переносить в текущем виде. `OnSceneLoaded` вызывает `SpawnObjects()` только для `LoadSceneMode.Additive`; при normal flow `SpawnObjects()` идёт позже через `FinishLoadScene`, поэтому универсальное требование до `base.Awake()` неверно. Для runtime server-спавна используйте `OnStartServer()`; `sceneLoaded` до `base.Awake()` — только для additive scene-object pass. |
+| `ServerChangeScene` только инициирует загрузку сцены | [NetworkManager.cs#L817-L860][ref22] | VERIFIED | Переносить с уточнением: он инициирует async-загрузку, устанавливает `networkSceneName` и `NetworkServer.isLoadingScene`, вызывает `OnServerChangeScene` и при активном сервере рассылает клиентам `SceneMessage`. |
+| В `OnClientSceneChanged` код до `base` выполняется до отправки `NetworkClient.Ready()`; scene NBs идут через `PrepareToSpawnSceneObjects` + `SpawnSceneObject(sceneId)`, а не через custom spawn handlers | [NetworkManager.cs#L1427-L1437][ref23], [NetworkManager.cs#L1389-L1404][ref24], [NetworkServer.cs#L1416-L1492][ref25], [NetworkClient.cs#L1204-L1290][ref26], [NetworkClient.cs#L1303-L1341][ref27] | VERIFIED | Переносить с точностью: `Ready()` отправляется внутри default `OnClientSceneChanged`; если override не вызывает `base`, этого не происходит. `SpawnObserversForConnection` запускается из `SetClientReady` только при уже установленном `conn.identity`; в default flow spawn-сообщения идут после ready/add-player цепочки, а не мгновенно после одного `Ready()`. |
+| При overlapping `assetId` в `spawnPrefabs`/`playerPrefab` и custom handlers Mirror пишет warning/error; runtime custom handler проверяется раньше prefab-path и побеждает | [NetworkManager.cs#L768-L772][ref28], [NetworkClient.cs#L686-L699][ref29], [NetworkClient.cs#L1022-L1031][ref30], [NetworkClient.cs#L1239-L1269][ref8] | VERIFIED | Переносить рекомендацию избегать double registration. Точно указать фактическое поведение: регистрация не прерывается после warning/error, обе записи могут существовать, а runtime сначала ищет custom handler. Не использовать комментарий upstream на строке 1024 как источник: он противоречит исполняемому коду и соседнему комментарию о порядке проверки. |
+| `NetworkManager` автоматически регистрирует `playerPrefab`/`spawnPrefabs` как prefabs до `OnStartClient()`; custom handlers для тех же `assetId` создают overlap и вызывают warning/error | [NetworkManager.cs#L419-L430][ref31], [NetworkManager.cs#L757-L773][ref4], [NetworkClient.cs#L1022-L1031][ref30], [NetworkClient.cs#L951-L970][ref32] | VERIFIED | Для catalog-driven custom handlers `playerPrefab` должен быть `null`, а `spawnPrefabs` не содержать тех же `assetId`; иначе перед `RegisterSpawnHandler` нужен `NetworkClient.UnregisterPrefab(prefab)`. В примере `NetManager` для T05 явно обнулять эти поля в `Awake` или зафиксировать это как требование к настройке в Inspector. |
+| Комментарий upstream `NetworkClient.cs#L1024` («prefabs before handler») не соответствует исполняемому коду | [NetworkClient.cs#L1022-L1031][ref30], [NetworkClient.cs#L1241-L1269][ref33] | VERIFIED | Не использовать как источник. Фактическое поведение: `RegisterSpawnHandler` не прерывает регистрацию после `LogError`, а runtime `SpawnPrefab` сначала проверяет custom handler. |
+| `identity.ResetState()` вызывается после unspawn handler в актуальной версии Mirror | [NetworkClient.cs#L1975-L1980][ref34], [NetworkServer.cs#L1863-L1891][ref35] | VERIFIED | Переносить. В `v96.11.6` host-mode server unspawn вызывает client unspawn handler до последующего `ResetState()`. Это точнее gitbook-формулировки, будто в host mode unspawn handlers не вызываются. |
+| Spawn delegates синхронны: `SpawnDelegate`/`SpawnHandlerDelegate` возвращают `GameObject`, `UnSpawnDelegate` возвращает `void` | [Utils.cs#L13-L19][ref36] | VERIFIED | Переносить. |
+| `assetId` — `uint`, отображение GUID делается через `AssetGuidToUint` | [NetworkIdentity.cs#L138-L155][ref37], [NetworkIdentity.cs#L397-L400][ref38] | VERIFIED | Переносить. Точное отображение: `(uint)guid.GetHashCode()`. |
+| Unknown `assetId`: Mirror логирует `Failed to spawn server object` и не создаёт объект | [NetworkClient.cs#L1274-L1275][ref39] | VERIFIED | Переносить. |
+| `identity.ResetState()` сбрасывает network state Mirror, а не пользовательское gameplay-состояние pooled object | [NetworkIdentity.cs#L1664-L1694][ref40] | VERIFIED | Добавить уточнение, если текст про pooling останется: порядок client unspawn — `OnStopLocalPlayer`/`OnStopClient` → custom unspawn handler → `identity.ResetState()`. Mirror очищает `netId`, client/server/authority/local-player flags и connection/observer state; HP, cooldowns, gameplay flags и подписки пользователь обязан сбрасывать сам. |
+
+[ref1]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkClient.cs#L2007-L2023
+[ref2]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkClient.cs#L1042-L1047
+[ref3]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkManager.cs#L1451-L1452
+[ref4]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkManager.cs#L757-L773
+[ref5]: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-specification/classes#1536-access-modifiers
+[ref6]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkClient.cs#L997-L1008
+[ref7]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/Messages.cs#L65-L82
+[ref8]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkClient.cs#L1239-L1269
+[ref9]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkClient.cs#L1145-L1159
+[ref10]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkClient.cs#L1598-L1605
+[ref11]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkServer.cs#L1701-L1726
+[ref12]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkServer.cs#L1241-L1275
+[ref13]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkManager.cs#L1366-L1374
+[ref14]: https://mirror-networking.gitbook.io/docs/manual/guides/gameobjects/custom-spawnfunctions.md
+[ref15]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkManager.cs#L993-L1018
+[ref16]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkManager.cs#L1055-L1078
+[ref17]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkManager.cs#L223-L236
+[ref18]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkManager.cs#L953-L968
+[ref19]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkManager.cs#L993-L1078
+[ref20]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkManager.cs#L359-L379
+[ref21]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkManager.cs#L517-L563
+[ref22]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkManager.cs#L817-L860
+[ref23]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkManager.cs#L1427-L1437
+[ref24]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkManager.cs#L1389-L1404
+[ref25]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkServer.cs#L1416-L1492
+[ref26]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkClient.cs#L1204-L1290
+[ref27]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkClient.cs#L1303-L1341
+[ref28]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkManager.cs#L768-L772
+[ref29]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkClient.cs#L686-L699
+[ref30]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkClient.cs#L1022-L1031
+[ref31]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkManager.cs#L419-L430
+[ref32]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkClient.cs#L951-L970
+[ref33]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkClient.cs#L1241-L1269
+[ref34]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkClient.cs#L1975-L1980
+[ref35]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkServer.cs#L1863-L1891
+[ref36]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/Tools/Utils.cs#L13-L19
+[ref37]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkIdentity.cs#L138-L155
+[ref38]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkIdentity.cs#L397-L400
+[ref39]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkClient.cs#L1274-L1275
+[ref40]: https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkIdentity.cs#L1664-L1694
+
+Итог для T05:
+
+- Не переносить в текущем виде утверждение про игнорирование `scale` стандартным prefab-path и обязательное ручное применение `msg.scale`.
+- Не переносить универсальное требование подписки на `SceneManager.sceneLoaded` до `base.Awake()`; для runtime server-спавна использовать `OnStartServer()` как основной extension point, а `SceneManager.sceneLoaded` до `base.Awake()` описывать только для additive-случая.
+- Для catalog-driven custom handlers запретить overlap: `playerPrefab = null`, `spawnPrefabs` без тех же `assetId`; при необходимости вызывать `NetworkClient.UnregisterPrefab(prefab)` до `RegisterSpawnHandler`.
+- Остальные lifecycle-утверждения переносимы с уточнениями из колонки действий.
+- Архитектурные рекомендации про фасад, фабрику, DI и двухфазный прогрев каталога не являются утверждениями о внутреннем поведении Mirror; в T05 их следует оставлять рекомендациями, а не фактами upstream.
+
+### Ограничения evidence и риски для T05/T06
+
+- Evidence собран статическим чтением исходников, без runtime-проверки в Unity. Timing `SceneManager.sceneLoaded` против `FinishLoadScene` опирается на Unity lifecycle, а не на код Mirror, и не верифицирован.
+- Host mode не покрыт в части spawn: custom spawn handlers для host-клиента не вызываются (объект один и тот же), а `OnClientSceneChanged` при стартовой загрузке сцены в host намеренно не вызывается ([NetworkManager.cs#L1046-L1053](https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkManager.cs#L1046-L1053)). В T05 client pass формулировать с оговоркой: в host он не нужен — server pass инжектит те же самые объекты.
+- Комментарий upstream `NetworkClient.cs#L1024` противоречит коду; принято решение, что устарел комментарий, а не исполняемое поведение. Если upstream позже изменит поведение, рекомендацию double registration пересмотреть.
+- Gitbook противоречит исходнику `v96.11.6` по host unspawn handlers — область дрейфует; перед T06 повторно проверить, что `v96.11.6` всё ещё последний release.
+- `assetId = (uint)guid.GetHashCode()` — «deterministic» это комментарий Mirror, а не контракт .NET; коллизии возможны и почти не детектируются. Валидация каталога в документе закрывает это частично.
+- VERIFIED claims не гарантируют корректность композиции примера: overlap `playerPrefab` в `NetManager` всплыл только на ревью. Пример кода в §7 не компилировался.
+
+Статус: DONE.

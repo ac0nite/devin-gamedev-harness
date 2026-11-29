@@ -54,7 +54,7 @@ Merge-base: `8e1bff5`.
 | T01 | Подготовить интеграционную ветку doc-layout | — | DONE |
 | T02 | Перенести и семантически слить doc-layout | T01 | DONE |
 | T03 | Проверить, отревьюить и закоммитить doc-layout | T02 | DONE |
-| T04 | Проверить Mirror-утверждения против upstream | T03 | PENDING |
+| T04 | Проверить Mirror-утверждения против upstream | T03 | DONE |
 | T05 | Перенести и семантически слить Mirror DI | T04 | PENDING |
 | T06 | Проверить, отревьюить и закоммитить Mirror DI | T05 | PENDING |
 | T07 | Решение пользователя о merge в `main` | T06 | PENDING |
