@@ -69,7 +69,7 @@
     {
       "id": "ide-rider",
       "label": "IDE: Rider",
-      "description": "Скиллы через Rider MCP: семантический рефакторинг, навигация по индексу IDE, отладчик, поиск тестов, Unity-профайлер + rider-connect для синхронизации порта (нужен запущенный Rider с включённым MCP)",
+      "description": "Скиллы через Rider MCP: семантический рефакторинг, навигация по индексу IDE через экономный rider_nav.py, отладчик, поиск тестов, Unity-профайлер + rider-connect для синхронизации порта (нужен запущенный Rider с включённым MCP)",
       "pluginPath": "plugins/ide-rider"
     },
     {

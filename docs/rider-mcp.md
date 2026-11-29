@@ -110,21 +110,71 @@
 - Несколько запущенных Rider = несколько MCP-портов — неоднозначность
   маршрутизации.
 
-## Оценка токенов (рассуждение, не замер)
+## Замер токенов и экономный путь навигации
 
-Расход: схемы ~20 прямых инструментов ≈ 3–8k в контексте; router-only
-режим сжимает до одной схемы `execute_tool`. Скиллы грузятся по
-триггеру (~1–3k) + reference по требованию.
+Корректное сравнение первого ответа на простой semantic-запрос
+«сколько реализаций у `IValidatable`» в BattleCity (разбор локальной БД
+Devin, 2026-11-29):
 
-Экономия: `find_usages` ~0.2–1k против grep+чтение 3–8 файлов ~3–15k;
-рефакторинг ~1–2k против правок десятка файлов ~10–30k + проверочная
-компиляция; главное — устранённые провальные циклы (пропущенный
-call-сайт = компиляция + разбор + повторная правка).
+| Метрика | grep | Rider |
+|---|---:|---:|
+| Model requests | 2 | 4 |
+| Input tokens | 22 265 | 26 091 |
+| Output tokens | 405 | 861 |
+| Cached input | 45 568 | 117 760 |
 
-Ожидание: на правках существующего C# — чистая экономия
-(порядок −10…−40% на сессию) + wall-clock без domain reload;
-на тривиальных задачах — небольшой перерасход. Нужен замер на
-паре одинаковых задач с/без.
+Первоначальное сравнение (Rider: 11 requests, input 34 004, output
+1 984, cached input 401 920) было загрязнено: после исходного вопроса
+пользователь спросил «сколько токенов потребила эта сессия?», и на
+самоизмерение ушло ещё 7 model requests. Даже без этой ошибки Rider
+остался дороже для простого запроса, но разница меньше.
+
+Причина перерасхода — оркестрация, а не сам индекс Rider:
+
+1. автоматический `rider-navigating` skill — около 5 295 chars инструкций;
+2. затем `mcp_list_tools` — около 10 203 chars в transcript, в основном
+   verbose JSON schemas;
+3. вывод был обрезан и не довёл модель до нужного
+   `find_implementations`; фактически использовались знания из skill;
+4. только после этого был вызван `find_implementations`;
+5. сам semantic-результат был компактным — около 1 961 chars против
+   grep output около 3 191 chars.
+
+Следствие для политики: нельзя ни обещать «Rider всегда дешевле», ни
+возвращаться к grep для идентификаторов. Экономный путь — один вызов
+`plugins/ide-rider/scripts/rider_nav.py`:
+
+- явный `--project`/`--root` целевого Unity/Rider solution; cwd не
+  используется как project root;
+- endpoint берётся из `--url`, `RIDER_MCP_URL`,
+  `<project>/.devin/mcp_config*.json`, `mcpServer.xml`, затем дефолта
+  `http://127.0.0.1:64482/stream`;
+- прямой Streamable HTTP: `initialize` → `notifications/initialized` →
+  read-only `tools/call`; `tools/list` не вызывается;
+- для `implementations`/`usages` helper сам делает `search_symbol` и
+  fallback на ближайшее использование, если Rider ещё не разрешил
+  объявление во время индексации; в модель попадает только финальный результат;
+- дубль результата в `content[].text` и `structuredContent` схлопывается
+  в одну компактную JSON-копию (предпочитается `structuredContent`);
+- `--count` для вопросов «сколько» возвращает только счётчик +
+  `more`/`note`: `total`, если сервер его отдаёт; иначе честный
+  `returned` для усечённого поиска, без выдуманного total.
+
+Smoke 2026-11-29: перед проверкой процесс Rider был открыт на
+`/Users/andrey.sachuk/BattleCity/BattleCity.sln`; helper запускался из
+репозитория harness с явным `--project /Users/andrey.sachuk/BattleCity`.
+`implementations IValidatable --count` вернул `{"total":15,...}` без
+дубля `content`/`structuredContent`; `note` предупреждала о незавершённой
+загрузке/индексации solution. `usages IValidatable --count` в том же
+состоянии вернул `total: 23` с тем же классом `note`.
+
+Ожидание по стоимости теперь другое: простой count/list semantic-запрос
+должен стоить один вызов shell-инструмента плюс компактный stdout, без
+цепочки discovery `mcp_list_tools → mcp_call_tool`. Для сложных
+случаев (overload, ambiguity, нестандартные `paths`, точная позиция)
+остаются прямые read-only MCP tools; `execute_tool` по-прежнему
+запрещён. Вывод о чистой экономии против grep после введения helper не
+зафиксирован — нужен отдельный парный замер.
 
 ## План интеграции
 
@@ -132,8 +182,8 @@ call-сайт = компиляция + разбор + повторная пра�
    выкинуть `analyze_calls`, UE-инструменты, Claude-специфику
    (ToolSearch), description — русский по конвенции репо.
 2. MCP-проводка: `http://127.0.0.1:64482/stream` — проектный или
-   пользовательский конфиг; preflight-вилка «есть `execute_tool`
-   в tools/list» для активации веток.
+   пользовательский конфиг; preflight-вилка — живой `initialize`
+   endpoint, а не наличие disabled `execute_tool` в `tools/list`.
 3. `unity-debugging`: при живом Rider MCP — ветка на
    `rider-debugging`; лог-фреймворк остаётся fallback.
 4. `unity-test-runner`: ветка «Rider жив» — discovery через
@@ -221,8 +271,10 @@ frontmatter), поэтому обновляет точечно по отчёту
 
 Три уровня: чекбокс каталога в DevinConfigWindow; `disabled`/`devin
 mcp disable rider` на уровне MCP (плюс `disabledTools` для точечного
-сокрытия); runtime-вилка «`execute_tool` есть?» в каждом скилле —
-graceful degradation к grep/Edit по дизайну rider-skills.
+сокрытия); runtime-вилка «есть живой endpoint?» в каждом скилле —
+graceful degradation к grep/Edit. Для read-only навигации endpoint
+проверяет сам `rider_nav.py`; `execute_tool` индикатором не является
+(он disabled в каталоге).
 
 `disabledTools` управляется каталогом: Apply перезаписывает поле в
 `mcp_config.local.json` значением из `catalog.json`, локальные правки
@@ -230,7 +282,7 @@ graceful degradation к grep/Edit по дизайну rider-skills.
 (ключа `disabledTools` в записи нет — Apply снимает поле из локального
 конфига) или отключать сервер целиком.
 
-### Открытые пункты интеграции — статус на 2026-11-18
+### Открытые пункты интеграции — статус на 2026-11-29
 
 - ~~`catalog.json` `mcpServers` умеет только `command`+`args`~~ —
   решено полем `url`+`transport` (коммит aeb2a8c). stdio-ветка
@@ -253,7 +305,8 @@ graceful degradation к grep/Edit по дизайну rider-skills.
   → `findTests`/`test_run_*`, `csharp-format.sh` → `reformat_file` +
   `lint_files` с фолбэком на CSharpier (проверено живьём на
   BattleCity: reformat применился, lint вернул severity-сводку),
-  `general-guideline` рекомендует rider-скиллы вместо grep.
+  `general-guideline` рекомендует rider-скиллы для semantic-навигации
+  вместо grep.
 - ~~Формат `allowed-tools` под `mcp__rider__*`~~ — работает,
   аудит валидирует паттерн `mcp__<server>__<tool|*>`.
 - ~~`disabledTools` для точечного сокрытия~~ — реализовано (T07):
@@ -277,6 +330,10 @@ graceful degradation к grep/Edit по дизайну rider-skills.
   от `url`, который Apply не трогает).
 - Синхронизация: `/rider-check` + `/rider-update` в `.devin/skills/`
   реализованы по спецификации выше.
+- Экономный read-only путь навигации — реализован
+  `plugins/ide-rider/scripts/rider_nav.py` (2026-11-29): явный
+  `--project`/`--root`, без `tools/list`, одна компактная копия результата,
+  встроенное разрешение символа через `search_symbol` + fallback на использование.
 - End-to-end на BattleCity (Rider 2026.3.0.1, живой): `find_usages`
   → структурированные usages по MovementMath; `get_file_problems`
   → `{"errors":[]}`; `rename_refactoring` с `preview:true` →
@@ -286,7 +343,16 @@ graceful degradation к grep/Edit по дизайну rider-skills.
 ## Факты для воспроизведения
 
 - Сессия MCP: POST `initialize` → заголовок `mcp-session-id`,
-  затем `notifications/initialized`, далее `tools/list`, `tools/call`.
+  затем `notifications/initialized`; дальше `tools/call` можно вызывать
+  напрямую. `tools/list` нужен только для discovery неизвестного сервера —
+  `rider_nav.py` его не делает.
+- В raw MCP response результат может дублироваться в `content[].text` и
+  `structuredContent`; helper возвращает одну копию, предпочитая
+  `structuredContent`.
+- Во время загрузки/индексации solution Rider может не разрешить символ
+  на его собственном объявлении, хотя использование в другом файле
+  разрешается; `rider_nav.py` повторяет идентификацию через ближайшие
+  текстовые вхождения внутри того же процесса.
 - Порт вычисляется, а не хранится: `DEFAULT_MCP_PORT=64342` +
   смещение продукта (Rider=140) → **64482 — дефолт Rider**, не
   ручная установка (верифицировано дизассемблированием

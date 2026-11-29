@@ -17,6 +17,12 @@ argument-hint: "[url MCP-endpoint Rider — опционально]"
   (`triggers`, `allowed-tools` с `mcp__rider__*`);
 - прямые вызовы `mcp__rider__<tool>` вместо роутера `execute_tool`:
   `--flag`-аргументы становятся JSON-свойствами с тем же именем;
+- `rider-navigating` несёт локальный экономный путь
+  `scripts/rider_nav.py` для простой read-only C#-навигации: явный
+  `--project`/`--root`, прямой Streamable HTTP `tools/call`, без
+  `mcp_list_tools`/`tools/list`, одна компактная копия результата вместо
+  дубля `content`+`structuredContent`; при репорте этот блок не заменять
+  upstream-текстом;
 - выкинуты UE-части и `analyze_calls` (нет в toolset 2026.3);
 - upstream `reference/` → наш `references/` (множественное число).
 

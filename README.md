@@ -27,7 +27,7 @@ One repository, three parts:
 | netcode-patterns | Multiplayer approaches: topologies, authority, sync, prediction/interpolation, transport, security review checklist |
 | process-story | Task lifecycle (story-loop), design docs (design-lite + full design-docs templates), workflow log, session checkpoint/restore |
 | process-verify | verify/commit/trace/ai-slop-cleaner skills, reviewer + plan-reviewer agents, mutation checks, visual evidence gates + advisory hooks |
-| ide-rider | Rider MCP skills: semantic refactoring, IDE-index navigation, debugger, test discovery, Unity profiler + `rider-connect` port sync (needs running Rider with MCP enabled) |
+| ide-rider | Rider MCP skills: semantic refactoring, IDE-index navigation with a compact `rider_nav.py` helper, debugger, test discovery, Unity profiler + `rider-connect` port sync (needs running Rider with MCP enabled) |
 | harness-guide | /general-guideline + /liveops-guidelines — usage guides generated for the plugins actually enabled in the project |
 | harness-test | /harness-test — fixed-task benchmark run in a child `devin -p` session with a resource report (model, tokens, wall time) for A/B plugin on/off comparison |
 
@@ -78,7 +78,7 @@ One repository, three parts:
 │   ├── netcode-patterns/      # multiplayer architecture catalog
 │   ├── process-story/         # story lifecycle, design-lite, workflow log, checkpoint
 │   ├── process-verify/        # verify/commit/trace/cleanup, review agents, guards
-│   ├── ide-rider/             # Rider MCP skills (refactoring, navigation, debug, tests, profiler)
+│   ├── ide-rider/             # Rider MCP skills + rider_nav.py (refactoring, navigation, debug, tests, profiler)
 │   ├── harness-guide/         # /general-guideline + /liveops-guidelines
 │   ├── harness-test/          # /harness-test — resource-usage benchmark session
 │   └── lib-*/                 # library references (UniTask, VContainer, …)
