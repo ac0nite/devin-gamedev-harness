@@ -3,7 +3,7 @@
 Before writing `script eval` C# to *read or find* something in a live Editor,
 check this table: a dedicated Pipeline command almost always does it without
 compile errors, domain reloads or cleanup. `script eval` is for what no
-command covers. Verified live against CLI 1.1.0 + com.unity.pipeline 1.0.x —
+command covers. Verified live against CLI 1.1.0 + com.unity.pipeline 1.0.0/1.0.1 —
 re-verify with `unity command --detail full --format json` on other versions,
 since names and parameters come from the Editor.
 
@@ -11,7 +11,8 @@ Every example assumes `--project-path <project>` passed before the command
 name. Multi-result commands stream **one JSON object per line** under
 `--format json` — not a single envelope. Errors print as a plain
 `error: <message>` line even under `--format json`; hard failures exit
-non-zero (2 = invalid args, 6 = command failed, 13 = menu item missing), but
+non-zero (2 = invalid args, 6 = command failed, 13 = not found — a missing
+menu item or an unresolvable `--target`), but
 an empty result (e.g. `gameobject find` with no matches) is also silent with
 exit 0 — no output means "no matches", not proof of success or failure.
 
