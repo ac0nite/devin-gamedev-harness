@@ -15,7 +15,7 @@ description: >
 
 ## Когда что
 
-| Шаблон | Когда |
+| Файл | Когда |
 |---|---|
 | `game-design-document.md` | Полный GDD системы: pillars, fantasy, формулы, edge cases, tuning knobs, AC |
 | `technical-design-document.md` | Архитектура/техдизайн: модули, данные, решения, риски |
@@ -29,6 +29,7 @@ description: >
 | `post-mortem.md` / `incident-response.md` | Разбор после майлстоуна, реагирование на инцидент |
 | `player-journey.md` | Путь игрока: первые минуты, удержание, моменты |
 | `difficulty-curve.md` / `economy-model.md` | Кривая сложности, модель экономики |
+| `doc-layout.md` | Раскладка комплекта документов под агентные сессии: индекс, фича-доки, конверты задач, checklist, architecture |
 
 ## Правила
 
@@ -43,4 +44,7 @@ description: >
   контракты без evidence-записей не валидны. Матрица ведётся параллельно
   написанию, а не в конце — `/process-verify:claim-check` применяется
   при каждом новом факте.
-- Файлы — в `design/`, `docs/` или `production/` по конвенции проекта.
+- Одиночные файлы — в `design/`, `docs/` или `production/` по конвенции
+  проекта; единичный документ в комплект не разворачивать.
+- Многофайловый комплект документов лежит в `docs/` и раскладывается по
+  `references/doc-layout.md`.

@@ -60,6 +60,8 @@ AGENTS.md-правила, rules/ и hooks/ подключённых плагин
   какие шаблоны из `process-story/skills/design-docs/references/` под что
   (sprint-plan, milestone-definition, economy-model, player-journey,
   systems-index, test-plan/test-evidence) и когда их заводить;
+  при подключённом `plugins/process-story` раскладка комплекта документов
+  под сессии — `process-story/skills/design-docs/references/doc-layout.md`;
 - **Работа над задачей**: story-loop → этапы → stage-log; для правок
   в живом проекте — trace для расследования, mutation-check,
   ai-slop-cleaner, evidence-check;
