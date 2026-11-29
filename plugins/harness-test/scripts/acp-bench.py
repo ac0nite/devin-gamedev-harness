@@ -357,6 +357,10 @@ def parse_args():
     parser.add_argument("--auto-approve", action="store_true",
                         help="auto-answer allow_once to permission requests "
                              "(default: reject_once)")
+    parser.add_argument("--prompt-file",
+                        help="файл с текстом промпта вместо встроенного "
+                             "BENCH_PROMPT (поведенческие бенчи, например "
+                             "cli-shortlist)")
     return parser.parse_args()
 
 
@@ -423,9 +427,14 @@ def main():
                 "быть заблокированы, A/B-дельта искажена")
 
         start = time.time()
+        prompt_text = BENCH_PROMPT
+        if args.prompt_file:
+            with open(args.prompt_file, encoding="utf8") as pf:
+                prompt_text = pf.read()
+            metrics["prompt_file"] = args.prompt_file
         res = call(acp, "session/prompt", {
             "sessionId": sid,
-            "prompt": [{"type": "text", "text": BENCH_PROMPT}]},
+            "prompt": [{"type": "text", "text": prompt_text}]},
             timeout=600, step="session/prompt")
         metrics["wall_s"] = int(time.time() - start)
         metrics["stop_reason"] = res.get("stopReason")

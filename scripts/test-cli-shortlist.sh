@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+# test-cli-shortlist.sh — регрессионная проверка синтаксиса и грабель из
+# plugins/unity-baseline/skills/unity-cli/references/cli-command-shortlist.md
+# против живого Editor. Каждый кейс воспроизводит задокументированный вызов
+# и проверяет задокументированный же результат (exit-код, формат, ошибку).
+#
+# Использование:
+#   scripts/test-cli-shortlist.sh --project-path <путь-к-unity-проекту>
+#
+# Предусловие: Editor проекта запущен и в state ready (unity status).
+# Верифицировано при написании на CLI 1.1.0 + com.unity.pipeline 1.0.0/1.0.1;
+# на других версиях FAIL — это сигнал устаревания шортлиста, а не баг теста.
+# Exit: 0 — все PASS/SKIP, 1 — есть FAIL, 2 — ошибка использования.
+
+set -u
+
+PROJECT=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --project-path) PROJECT="$2"; shift 2;;
+    *) echo "unknown arg: $1" >&2; exit 2;;
+  esac
+done
+[ -n "$PROJECT" ] || { echo "usage: $0 --project-path <path>" >&2; exit 2; }
+command -v unity >/dev/null || { echo "unity CLI не найден в PATH" >&2; exit 2; }
+
+PASS=0; FAIL=0; SKIP=0; FAILED_CASES=""
+OUT=/tmp/cli-shortlist-test-out.txt
+
+# run_case <name> <expected-exit> <command args...>
+run_case() {
+  local name="$1" want="$2"; shift 2
+  unity command --project-path "$PROJECT" "$@" --format json >"$OUT" 2>&1
+  local got=$?
+  if [ "$got" = "$want" ]; then
+    echo "PASS  $name (exit $got)"
+    PASS=$((PASS+1))
+    return 0
+  else
+    echo "FAIL  $name (exit $got, ожидался $want)"
+    sed 's/^/      /' "$OUT" | head -3
+    FAIL=$((FAIL+1)); FAILED_CASES="$FAILED_CASES $name"
+    return 1
+  fi
+}
+
+skip() { echo "SKIP  $1 ($2)"; SKIP=$((SKIP+1)); }
+
+json_field() { # json_field <python-выражение от obj> — читает первую строку OUT
+  python3 - "$1" <<'PY' 2>/dev/null
+import json,sys
+line=open("/tmp/cli-shortlist-test-out.txt").readline().strip()
+if not line: sys.exit(1)
+obj=json.loads(line)
+print(eval(sys.argv[1]))
+PY
+}
+
+echo "== cli-shortlist regression против $PROJECT =="
+
+# 1. gameobject find — exit 0, строки JSONL с instanceId
+run_case find-by-type 0 gameobject find --type Camera
+CAMERA_ID=""
+if [ -s "$OUT" ]; then
+  CAMERA_ID=$(json_field "obj['instanceId']")
+  [ -n "$CAMERA_ID" ] || echo "      (вывод не пуст, но instanceId не извлечён — проверь формат)"
+else
+  echo "      (в сцене нет Camera — зависимые кейсы будут SKIP)"
+fi
+
+# 2. asset find — exit 0, JSONL с assetPath
+run_case asset-find-so 0 asset find --type ScriptableObject --limit 3
+SO_PATH=""
+if [ -s "$OUT" ]; then
+  SO_PATH=$(json_field "obj['assetPath']")
+fi
+
+# 3. component get_fields на SO — exit 0, дескрипторы полей
+FIELD_NAME=""
+if [ -n "$SO_PATH" ]; then
+  run_case get-fields-so 0 component get_fields --target "$SO_PATH"
+  FIELD_NAME=$(json_field "obj['name']")
+else
+  skip get-fields-so "нет ScriptableObject в проекте"
+fi
+
+# 4. get_fields --field X --detail value — exit 0, сырое JSON-значение
+if [ -n "$SO_PATH" ] && [ -n "$FIELD_NAME" ]; then
+  run_case get-field-value 0 component get_fields --target "$SO_PATH" --field "$FIELD_NAME" --detail value
+else
+  skip get-field-value "нет поля из кейса 3"
+fi
+
+# 5. get_properties без --type на GameObject — exit 2
+if [ -n "$CAMERA_ID" ]; then
+  run_case get-props-notype 2 component get_properties --target "$CAMERA_ID"
+else
+  skip get-props-notype "нет GameObject с Camera"
+fi
+
+# 6. get_properties с --type — exit 0, JSON с properties
+if [ -n "$CAMERA_ID" ]; then
+  if run_case get-props-typed 0 component get_properties --target "$CAMERA_ID" --type Camera; then
+    json_field "'properties' in obj" >/dev/null || echo "      (WARN: нет ключа properties — формат изменился?)"
+  fi
+else
+  skip get-props-typed "нет GameObject с Camera"
+fi
+
+# 7. editor invoke_menu Assets/Refresh — exit 0
+run_case menu-refresh 0 editor invoke_menu --path "Assets/Refresh"
+
+# 8. editor invoke_menu с несуществующим пунктом — exit 13
+run_case menu-bogus 13 editor invoke_menu --path "Assets/NoSuchMenuItemXYZ"
+
+# 9. job batch dry-run с cross-ref $0.[0].instanceId — exit 0, valid:true
+run_case batch-dryrun-crossref 0 job batch --dry-run true --operations '[{"command":"gameobject find","params":{"type":"Camera"}},{"command":"component get_properties","params":{"target":"$0.[0].instanceId","type":"Camera"}}]'
+
+# 10. job batch с неверной формой ref $0[0].instanceId — exit 6
+# (обе операции read-only; transactional откатывает применённое)
+run_case batch-badref 6 job batch --operations '[{"command":"gameobject find","params":{"type":"Camera"}},{"command":"component get_properties","params":{"target":"$0[0].instanceId","type":"Camera"}}]'
+
+echo "== итог: PASS=$PASS SKIP=$SKIP FAIL=$FAIL =="
+[ "$FAIL" = 0 ] || { echo "провалены:$FAILED_CASES"; exit 1; }
+exit 0
