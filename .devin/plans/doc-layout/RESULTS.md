@@ -128,3 +128,37 @@ Upstream: `MirrorNetworking/Mirror` `v96.11.6`, commit `ff17fbd`; повторн
 - VERIFIED claims не гарантируют корректность композиции примера: overlap `playerPrefab` в `NetManager` всплыл только на ревью. Пример кода в §7 не компилировался.
 
 Статус: DONE.
+
+## T05 — перенос и семантическое слияние Mirror DI
+
+Дата: 2026-11-30.
+
+- Патч `df81e4f^..df81e4f` по `plugins/lib-mirror` и `plugins/netcode-patterns` применён через `git apply --3way`. Конфликт в `plugins/lib-mirror/AGENTS.md` разрешён в пользу compact-версии актуального `main`; добавлена одна строка task-map про DI/spawn factory, старые hard rules не возвращались, путь `skills/mirror-migrate/references/deprecated-api.md` сохранён.
+- Актуальность upstream перепроверена на дату переноса: `v96.11.6` — последний semver-тег и последний опубликованный non-draft/non-prerelease GitHub release.
+- По evidence-таблице T04 не перенесено утверждение про игнорирование `scale` и ручное применение `msg.scale`; универсальное требование `sceneLoaded` до `base.Awake()` заменено разделением normal/additive-путей и явной проверкой Unity timing для normal flow.
+- Overlap custom handlers и prefab registrations описан по исполняемому коду: регистрация не прерывается, runtime сначала проверяет custom handler. Пример `NetManager` явно задаёт `playerPrefab = null` и очищает `spawnPrefabs` для catalog-driven режима.
+- Уточнены lifecycle-формулировки: `Shutdown()` очищает message и spawn/unspawn handlers; `RegisterClientMessages()` не extension point; `ServerChangeScene` не сведён к «только запуску загрузки»; client `Ready()` описан с условиями вызова `base` и без утверждения мгновенного spawn traffic; добавлена host-mode оговорка; `ResetState()` не выдаётся за сброс gameplay-состояния.
+- Cross-link в `plugins/netcode-patterns/.../ownership-spawning.md` сохранён в минимальной форме: одна строка-указатель «Mirror-реализация спавна через фабрику/DI: `/lib-mirror:mirror-scaffold` (§7)» вне нормативных пунктов, без дублирования архитектурного правила. Исходная строка патча, дублировавшая правило, не перенесена.
+- По результатам ревью исправлено: формулировка про `spawnPrefabs`/`assetId` уточнена до `NetworkIdentity.assetId` префаба; пример `NetManager` собран в один класс с `Awake`/`OnStartClient`/`OnServerAddPlayer`; добавлен порядок client unspawn (`OnStopLocalPlayer`/`OnStopClient` → unspawn handler → `ResetState()`); порядок шагов `ServerChangeScene` записан последовательно; host-mode оговорка снабжена ссылкой на upstream `NetworkManager.cs#L1046-L1053`.
+- Scope-проверка переносимого патча: в нём нет `plugins/process-story/**`, `plugins/harness-guide/**` и `package.json`.
+- Проверки: `git diff --cached --check` — чисто; `python3 scripts/audit.py validate` — 0 errors, 0 warnings.
+
+Статус: DONE.
+
+## T06 — проверка, ревью и коммит Mirror DI
+
+Дата: 2026-11-30.
+
+- `git diff --check` — чисто; `python3 scripts/audit.py validate` — 0 errors, 0 warnings.
+- `python3 scripts/audit.py freshness` завершился без сетевых сбоев: 13 библиотек up to date, 0 outdated; `lib-prime-tween` и `lib-animancer` не проверяются из-за отсутствия semver-тегов. Строка `lib-mirror: no version pinned` — PENDING как результат проверки pinned-версии: сканер перезаписывает найденный `upstream-version` последним `SKILL.md` без маркера. Ручная проверка показала `upstream-version: 96.11.6` в `plugins/lib-mirror/skills/mirror/SKILL.md`.
+- Актуальность upstream перепроверена напрямую: последний semver-тег Mirror — `v96.11.6` (`ff17fbd`); последний опубликованный GitHub release — `v96.11.6`, non-draft/non-prerelease, published at `2026-11-18T11:17:41Z`.
+- Маркеры во всех изменённых Mirror-файлах согласованы: `AGENTS.md`, `rules/mirror-conventions.md`, `skills/mirror-scaffold/SKILL.md`, `skills/mirror/SKILL.md` используют `Mirror v96.11.6`; hub-skill также несёт `upstream-version: 96.11.6`. Неизменённые артефакты плагина с `v96.11.4` в scope этого diff не входили и не выдаются за регенерированные.
+- Точечный mirror-check сгенерированного содержимого: `hooks.json` парсится через `jq`; оба hook-скрипта исполняемые, deprecated-hook на positive-input выдаёт валидный JSON с warning, на negative-input молчит, оба выхода с кодом 0; deprecated API из `skills/mirror-migrate/references/deprecated-api.md` в §7 `mirror-scaffold` не используется.
+- Финальный ревью-проход нашёл две проблемы композиции/фактологии, исправленные до коммита:
+  - вариант с `playerPrefab = null` ломал стандартный add-player flow: `OnServerAddPlayerInternal` при `autoCreatePlayer && playerPrefab == null` пишет ошибку и возвращается до вызова `OnServerAddPlayer` ([NetworkManager.cs#L1192-L1208](https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkManager.cs#L1192-L1208)). Пример переведён на разрешённый evidence-путь: `playerPrefab` остаётся назначенным для manager flow, а client-side prefab registrations с overlapping `assetId` снимаются через `NetworkClient.UnregisterPrefab(prefab)` перед `RegisterSpawnHandler`.
+  - универсальный порядок `OnStopLocalPlayer`/`OnStopClient` → unspawn handler → `ResetState()` верен только для client destroy-message path ([NetworkClient.cs#L1965-L1980](https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkClient.cs#L1965-L1980)); в host-mode server unspawn handler вызывается раньше stop-callbacks ([NetworkServer.cs#L1863-L1891](https://github.com/MirrorNetworking/Mirror/blob/v96.11.6/Assets/Mirror/Core/NetworkServer.cs#L1863-L1891)). Формулировка в §7 разделена по путям, pooling не опирается на единый порядок.
+- `rules/mirror-conventions.md` дополнительно сжат до нормативных правил; детали lifecycle, порядка регистрации и пример остаются только в `/lib-mirror:mirror-scaffold` §7.
+- Scope коммита проверен: нет `plugins/process-story/**`, `plugins/harness-guide/**`; untracked-файлы пользователя `.devin/plans/prompt-update-menu-rework.md` и `Logs.meta` не staged.
+- `origin/main` после `git fetch origin main` не ушёл вперёд (`a0dd6d6`, версия `0.1.52`). Ветка уже содержит doc-layout bump до `0.1.53`, поэтому версия для Mirror DI повышена до `0.1.54`.
+
+Статус: DONE.

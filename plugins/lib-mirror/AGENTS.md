@@ -1,6 +1,6 @@
 # Mirror Networking — Rules (lib-mirror)
 
-<!-- docs version: Mirror v96.11.4 (latest release) -->
+<!-- docs version: Mirror v96.11.6 (latest release) -->
 
 Applies to projects using [Mirror](https://mirror-networking.gitbook.io/docs) for multiplayer networking.
 
@@ -10,6 +10,7 @@ Applies to projects using [Mirror](https://mirror-networking.gitbook.io/docs) fo
 |---|---|
 | Any Mirror API question / "how do I …" | `/lib-mirror:mirror-docs` (official docs + DeepWiki) |
 | NetworkBehaviour / NetworkManager / prefab setup | `/lib-mirror:mirror-scaffold` |
+| DI into spawned objects / custom spawn factory | `/lib-mirror:mirror-scaffold` (§7) + `rules/mirror-conventions.md` |
 | Components (NetworkTransform, Room, Discovery…) | `/lib-mirror:mirror-components` |
 | Transport choice / config | `/lib-mirror:mirror-transports` |
 | Visibility / observers / scaling | `/lib-mirror:mirror-interest-mgmt` |
