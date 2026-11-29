@@ -12,7 +12,7 @@ allowed-tools:
   - glob
 ---
 
-<!-- docs version: Mirror v96.11.4 (latest release) -->
+<!-- docs version: Mirror v96.11.6 (latest release) -->
 
 # Mirror
 
@@ -36,6 +36,7 @@ public sealed class Player : NetworkBehaviour
 |---|---|
 | Вопрос по Mirror API (официальные доки + DeepWiki) | `/lib-mirror:mirror-docs` |
 | NetworkManager, player prefab, спавн, сцены | `/lib-mirror:mirror-scaffold` |
+| Спавн через фабрику / DI в спавнимые объекты | `/lib-mirror:mirror-scaffold` (§7) + `rules/mirror-conventions.md` |
 | Выбор и настройка компонентов | `/lib-mirror:mirror-components` |
 | Выбор и настройка транспорта | `/lib-mirror:mirror-transports` |
 | Видимость / observers / масштабирование | `/lib-mirror:mirror-interest-mgmt` |
@@ -48,4 +49,4 @@ public sealed class Player : NetworkBehaviour
 Хуки (`hooks/`): PostToolUse предупреждает
 о deprecated API в отредактированных `.cs`, SessionStart детектит Mirror в проекте.
 
-Upstream: MirrorNetworking/Mirror, upstream-version: 96.11.4
+Upstream: MirrorNetworking/Mirror, upstream-version: 96.11.6

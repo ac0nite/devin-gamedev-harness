@@ -464,10 +464,25 @@ def check_freshness():
         documented = _pinned_version(entry)
         if documented is None:
             sdir = os.path.join(ROOT, entry.get('pluginPath', ''), 'skills')
+            explicit, heuristic = [], []
             for dirpath, _, files in os.walk(sdir) if os.path.isdir(sdir) else []:
-                for f in files:
-                    if f == 'SKILL.md':
-                        documented = _documented_version(open(os.path.join(dirpath, f), encoding='utf8').read())
+                for f in sorted(files):
+                    if f != 'SKILL.md':
+                        continue
+                    text = open(os.path.join(dirpath, f), encoding='utf8').read()
+                    m = UPSTREAM_VERSION_RE.search(text)
+                    if m:
+                        explicit.append((int(m.group(1)), int(m.group(2)), int(m.group(3) or 0)))
+                    else:
+                        v = _documented_version(text)
+                        if v is not None:
+                            heuristic.append(v)
+            # explicit upstream-version markers win over per-file number heuristics;
+            # without them the max heuristic is at least deterministic across files.
+            if explicit:
+                documented = max(explicit)
+            elif heuristic:
+                documented = max(heuristic)
         if documented is None:
             rows.append((lib_id, 'INFO', 'no version pinned', latest, None))
         elif documented >= latest:
