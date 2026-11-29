@@ -23,11 +23,15 @@ L6 в `plugins/process-verify/`) против свежего upstream
   Аргумент команды переопределяет целевой тег. При сетевой ошибке —
   сообщить и остановиться, не применять правок.
 - Если пин == целевой тег — отчёт «дрейфа нет», стоп.
-- Эталонные файлы upstream тянуть по тегу. Основной способ — shallow
-  clone во временную папку (`git clone --depth 1 --branch <tag>
-  https://github.com/DietrichGebert/ponytail`, удалить после): защищает
-  от форс-пуша тега между `ls-remote` и скачиванием. Fallback —
-  raw.githubusercontent.com, если clone недоступен:
+- SHA целевого тега зафиксировать из того же `ls-remote` (перед
+  отсечением `refs/tags/`). Эталонные файлы upstream тянуть по тегу.
+  Основной способ — shallow clone во временную папку (`git clone
+  --depth 1 --branch <tag> https://github.com/DietrichGebert/ponytail`,
+  удалить после); сразу после clone сверить `git rev-parse HEAD` с
+  зафиксированным SHA — расхождение значит форс-пуш тега между
+  `ls-remote` и скачиванием: остановиться и сообщить. Этот же SHA
+  записывать в пин `SOURCE.md`. Fallback —
+  raw.githubusercontent.com (по SHA, не по тегу), если clone недоступен:
   - `skills/ponytail/SKILL.md` — лесенка, never-cut, shortcut-конвенция,
     прозрачность пропусков;
   - `skills/ponytail-debt/SKILL.md` — ledger-механика;

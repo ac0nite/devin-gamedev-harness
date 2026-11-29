@@ -257,13 +257,17 @@ class Acp:
             option = find_option("allow_once") or find_option("reject_once")
         else:
             option = find_option("reject_once")
-        if option is None:
-            return False
+        if option is not None:
+            outcome = {"outcome": "selected", "optionId": option}
+        else:
+            # Подходящей опции нет (например, только allow_always/
+            # reject_always): отменяем запрос — молчание вешало бы
+            # session/prompt до таймаута.
+            outcome = {"outcome": "cancelled"}
         self.p.stdin.write(json.dumps({
             "jsonrpc": "2.0",
             "id": request.get("id"),
-            "result": {"outcome": {
-                "outcome": "selected", "optionId": option}},
+            "result": {"outcome": outcome},
         }) + "\n")
         self.p.stdin.flush()
         return True

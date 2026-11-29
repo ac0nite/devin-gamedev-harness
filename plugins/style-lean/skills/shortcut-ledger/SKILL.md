@@ -15,7 +15,7 @@ description: >
 В корне целевого репозитория:
 
 ```bash
-git grep -I --no-index --exclude-standard -nE '(//|#|/\*) ?shortcut:' -- '*.cs' '*.py' '*.js' '*.jsx' '*.ts' '*.tsx' '*.sh' '*.rb' '*.go' '*.rs' '*.java' '*.kt' '*.c' '*.cc' '*.cpp' '*.h' '*.hpp'
+git grep -I --no-index --exclude-standard -nE '(//|#|/\*) ?shortcut:' -- '*.cs' '*.py' '*.js' '*.jsx' '*.ts' '*.tsx' '*.sh' '*.rb' '*.go' '*.rs' '*.java' '*.kt' '*.c' '*.cc' '*.cpp' '*.h' '*.hpp' '*.shader' '*.hlsl' '*.cginc' '*.compute'
 ```
 
 `--no-index` нужен для untracked файлов, `--exclude-standard` пропускает
