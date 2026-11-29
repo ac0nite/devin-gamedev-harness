@@ -3,12 +3,11 @@ name: unity-profiler
 description: >
   Профайлинг Unity через Rider MCP: данные Unity Profiler из живой связки Rider + Editor —
   тайминги кадров, GC-аллокации, горячие точки, стек вызовов, агрегация по кадрам. Триггер:
-  «тормозит», «фризы», «кадр долгий», «что аллоцирует», «профилируй». Требуются живой Rider
+  «тормозит», «фризы», «кадр долгий», «что аллоцирует», «профилируй». Требуются активированный rider MCP (devin mcp enable rider), живой Rider
   с солюшеном и подключённый Editor с кадрами в Profiler; без них данных нет —
   ответы по коду (unity-performance).
 triggers:
   - user
-  - model
 allowed-tools:
   - read
   - grep

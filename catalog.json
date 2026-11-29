@@ -69,7 +69,7 @@
     {
       "id": "ide-rider",
       "label": "IDE: Rider",
-      "description": "Скиллы через Rider MCP: семантический рефакторинг, навигация по индексу IDE через экономный rider_nav.py, отладчик, поиск тестов, Unity-профайлер + rider-connect для синхронизации порта (нужен запущенный Rider с включённым MCP)",
+      "description": "Скиллы через Rider MCP: навигация по индексу IDE через экономный rider_nav.py (работает всегда), семантический рефакторинг, отладчик, поиск тестов, Unity-профайлер — после явной активации; dormant by default: MCP пишется выключенным и не тратит контекст, rider-connect — точка активации",
       "pluginPath": "plugins/ide-rider"
     },
     {
@@ -340,9 +340,10 @@
     {
       "id": "rider",
       "label": "Rider (JetBrains MCP)",
-      "description": "Rider MCP по HTTP; Apply пробует записанный и вычисленные порты (дефолт 64482), при другом порте — скилл rider-connect или правка url в .devin/mcp_config.local.json",
+      "description": "Rider MCP по HTTP; пишется выключенным (disabled) — активация на время задачи: devin mcp enable rider или /ide-rider:rider-connect. Apply пробует записанный и вычисленные порты (дефолт 64482), флаг disabled пользовательский и не перезаписывается",
       "url": "http://127.0.0.1:64482/stream",
       "transport": "http",
+      "disabledByDefault": true,
       "disabledTools": [
         "execute_tool",
         "create_new_file",

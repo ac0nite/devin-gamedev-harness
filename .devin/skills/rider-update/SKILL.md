@@ -23,6 +23,12 @@ argument-hint: "[url MCP-endpoint Rider — опционально]"
   `mcp_list_tools`/`tools/list`, одна компактная копия результата вместо
   дубля `content`+`structuredContent`; при репорте этот блок не заменять
   upstream-текстом;
+- dormant-by-default (локальное решение 2026-11-29): тяжёлые скиллы
+  (`rider-refactoring`, `rider-debugging`, `rider-finding-tests`,
+  `unity-profiler`) держат `triggers: [user]` — не возвращать
+  `[user, model]` из upstream-конвенции; `rider-navigating` и
+  `rider-connect` остаются `[user, model]`; `AGENTS.md` плагина —
+  короткий stub, не раздувать переносом правил обратно из скиллов;
 - выкинуты UE-части и `analyze_calls` (нет в toolset 2026.3);
 - upstream `reference/` → наш `references/` (множественное число).
 

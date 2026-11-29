@@ -4,11 +4,10 @@ description: >
   Отладка через живой дебаггер Rider: root cause по рантайм-состоянию солюшена (.NET/C#, Unity),
   attach к Unity Editor. Триггер: нужны фактические значения, ветка исполнения, доход до
   строки — не выводится из кода и логов; просьба отладить, брейкпоинты, пошагать. Требуется
-  живой rider MCP; без него — unity-debugging. Не использовать для ошибок компиляции и
+  активированный rider MCP (devin mcp enable rider); без него — unity-debugging. Не использовать для ошибок компиляции и
   очевидных багов.
 triggers:
   - user
-  - model
 allowed-tools:
   - read
   - grep

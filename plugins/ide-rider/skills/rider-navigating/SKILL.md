@@ -38,7 +38,7 @@ Commands: `symbol`, `implementations`, `usages`, `info`, `text`, `regex`. For `i
 ## When the helper is not enough
 
 - Endpoint missing or not Rider: use `/ide-rider:rider-connect`; grep is the fallback only when Rider cannot be made live.
-- Ambiguous symbols, overloads, exact line/column selection, unusual `paths` filtering: call the direct read-only MCP tool (`search_symbol`, `find_usages`, `find_implementations`, `get_symbol_info`, `search_text`, `search_regex`) with explicit arguments. Per-tool details live in [references/tools.md](references/tools.md); read only the file for the tool you are about to call.
+- Ambiguous symbols, overloads, exact line/column selection, unusual `paths` filtering: call the direct read-only MCP tool (`search_symbol`, `find_usages`, `find_implementations`, `get_symbol_info`, `search_text`, `search_regex`) with explicit arguments — always passing `rootFolder` (the `.sln` directory; without it the server answers `Unable to determine the target project`). Per-tool details live in [references/tools.md](references/tools.md); read only the file for the tool you are about to call.
 - Never route through `execute_tool`: it has no `readOnlyHint` and is disabled in this harness.
 
 ## Rules

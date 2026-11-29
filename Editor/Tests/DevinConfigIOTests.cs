@@ -545,6 +545,48 @@ namespace DevinHarness.EditorTools.Tests
         }
 
         [Test]
+        public void WriteUrlMcpServer_DisabledByDefault_Writes_Disabled_On_First_Registration()
+        {
+            DevinConfigIO.WriteUrlMcpServer("rider", "http://127.0.0.1:64482/stream", "http",
+                disabledByDefault: true);
+
+            var server = JsonParser.Parse(File.ReadAllText(DevinConfigIO.McpLocalPath))
+                ["mcpServers"]["rider"];
+            Assert.NotNull(server["disabled"]);
+            Assert.AreEqual(JsonValue.Kind.Bool, server["disabled"].Type);
+            Assert.IsTrue(server["disabled"].BoolValue);
+            Assert.IsTrue(DevinConfigIO.GetMcpServerDisabled("rider"));
+        }
+
+        [Test]
+        public void WriteUrlMcpServer_DisabledByDefault_Does_Not_Clobber_User_Enable()
+        {
+            DevinConfigIO.WriteUrlMcpServer("rider", "http://127.0.0.1:1/stream", "http",
+                disabledByDefault: true);
+            var root = JsonParser.Parse(File.ReadAllText(DevinConfigIO.McpLocalPath));
+            root["mcpServers"]["rider"].Remove("disabled");
+            DevinConfigIO.WriteFile(DevinConfigIO.McpLocalPath, root);
+
+            DevinConfigIO.WriteUrlMcpServer("rider", "http://127.0.0.1:64482/stream", "http",
+                force: true, disabledByDefault: true);
+
+            var server = JsonParser.Parse(File.ReadAllText(DevinConfigIO.McpLocalPath))
+                ["mcpServers"]["rider"];
+            Assert.IsNull(server["disabled"]);
+            Assert.IsFalse(DevinConfigIO.GetMcpServerDisabled("rider"));
+        }
+
+        [Test]
+        public void WriteUrlMcpServer_Without_DisabledByDefault_Writes_No_Disabled_Key()
+        {
+            DevinConfigIO.WriteUrlMcpServer("rider", "http://127.0.0.1:64482/stream", "http");
+
+            var server = JsonParser.Parse(File.ReadAllText(DevinConfigIO.McpLocalPath))
+                ["mcpServers"]["rider"];
+            Assert.IsNull(server["disabled"]);
+        }
+
+        [Test]
         public void WriteUrlMcpServer_Writes_DisabledTools()
         {
             DevinConfigIO.WriteUrlMcpServer("rider", "http://127.0.0.1:64482/stream", "http",

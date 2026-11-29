@@ -21,7 +21,15 @@ Port adaptations (kept as a stable diff for `/rider-check`):
 - direct `mcp__rider__<tool>` calls instead of the `execute_tool`
   router: `--flag` arguments become JSON properties of the same name
 - frontmatter per repo convention (`triggers`, `allowed-tools` with
-  `mcp__rider__*` entries)
+  `mcp__rider__*` entries); dormant-by-default deviation (2026-11-29):
+  heavy skills (`rider-refactoring`, `rider-debugging`,
+  `rider-finding-tests`, `unity-profiler`) carry `triggers: [user]` —
+  explicit invocation only; `rider-navigating` and `rider-connect`
+  stay `[user, model]`
+- `AGENTS.md` is a minimal dormant stub, not a rules copy: the hard
+  rules live in the skills that need them; the plugin is designed for
+  near-zero cost while the MCP server is disabled — `rider_nav.py`
+  talks to Rider over HTTP directly and needs no MCP registration
 - `unity-profiler` is repo-own (not in upstream): covers
   `unity_profiler_overview` / `unity_profiler_frame` /
   `unity_profiler_analyze`

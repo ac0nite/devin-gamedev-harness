@@ -487,10 +487,14 @@ namespace DevinHarness.EditorTools
         /// is catalog-managed: a non-null list replaces the stored one on every
         /// call (including a preserved-url call); null clears it — the catalog
         /// no longer defines the key, so a stale list must not survive.
+        /// disabledByDefault writes "disabled": true only on first registration
+        /// (no stored entry at all): afterwards the flag is user-managed —
+        /// `devin mcp enable/disable` owns it and Apply never clobbers it
+        /// (foreign keys survive the merge in WriteMcpServerEntry).
         /// </summary>
         public static void WriteUrlMcpServer(
             string id, string url, string transport = null, bool force = false,
-            IList<string> disabledTools = null)
+            IList<string> disabledTools = null, bool disabledByDefault = false)
         {
             JsonValue root;
             JsonValue servers;
@@ -529,7 +533,24 @@ namespace DevinHarness.EditorTools
             {
                 server.Set("disabledTools", StringArray(disabledTools));
             }
+            if (disabledByDefault && existing == null)
+            {
+                server.Set("disabled", JsonValue.FromBool(true));
+            }
             WriteMcpServerEntry(id, server);
+        }
+
+        /// <summary>true when the stored entry carries "disabled": true; false otherwise or when absent.</summary>
+        public static bool GetMcpServerDisabled(string id)
+        {
+            if (!File.Exists(McpLocalPath)) return false;
+            JsonValue root;
+            try { root = JsonParser.Parse(File.ReadAllText(McpLocalPath)); }
+            catch { return false; }
+            var s = root["mcpServers"];
+            var e = s != null && s.Type == JsonValue.Kind.Object ? s[id] : null;
+            var d = e != null && e.Type == JsonValue.Kind.Object ? e["disabled"] : null;
+            return d != null && d.Type == JsonValue.Kind.Bool && d.BoolValue;
         }
 
         private static JsonValue StringArray(IEnumerable<string> items)

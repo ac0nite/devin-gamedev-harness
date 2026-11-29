@@ -118,10 +118,18 @@
 - **Профили** — пресеты наборов плагинов (напр. `default` =
   unity-baseline + unity-mcp).
 - **MCP-серверы** — записи попадают в `.devin/mcp_config.local.json`
-  (в .gitignore; секреты остаются локальными). Сервер `rider` — по HTTP;
-  Apply пробует записанный url, кастомный `mcpServerPort` из настроек
-  Rider и дефолт 64482 и пишет первый живой endpoint. Из сессии Devin
-  то же делает скилл `/ide-rider:rider-connect`.
+  (в .gitignore; секреты остаются локальными). Сервер `rider` — по HTTP
+  и при первой регистрации пишется **выключенным** (`"disabled": true`,
+  dormant-by-default: схемы `mcp__rider__*` не входят в контекст сессии,
+  пока инструменты не нужны). Активация: `devin mcp enable rider` —
+  инструменты появятся в новой сессии, горячей перезагрузки нет;
+  `devin mcp disable rider` — возврат в dormant. Дальше флаг
+  пользовательский — Apply его не перезаписывает. Apply пробует
+  записанный url, кастомный `mcpServerPort` из настроек Rider и дефолт
+  64482 и пишет первый живой endpoint. Из сессии Devin активацию,
+  синхронизацию порта и диагностику делает скилл
+  `/ide-rider:rider-connect`. Read-only навигация по C# активации не
+  требует: `rider_nav.py` ходит в Rider по HTTP напрямую.
 - **Эксклюзивные выборы** (`exclusiveGroups`) — радио-варианты, где выбор
   одного отменяет остальные. `logging`: `game-debug` (генерируемая
   обёртка из `unity-debugging`) или `zlogger`. Пишется в

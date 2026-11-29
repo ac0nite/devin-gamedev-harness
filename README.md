@@ -117,11 +117,18 @@ Requires: Devin CLI/Desktop, `unity` CLI, `com.unity.pipeline` in the project
   sources linked at the live package copy.
 - **Profiles** — preset plugin sets (e.g. `default` = unity-baseline + unity-mcp).
 - **MCP servers** — entries are written to `.devin/mcp_config.local.json`
-  (gitignored; secrets stay local). The `rider` server uses HTTP; Apply
-  probes the recorded url, custom `mcpServerPort` from Rider settings and
-  the 64482 default, and writes the first live endpoint. From a Devin
-  session, `/ide-rider:rider-connect` does the same port sync and
-  diagnostics.
+  (gitignored; secrets stay local). The `rider` server uses HTTP and is
+  written **disabled** on first registration (`"disabled": true`,
+  dormant-by-default: no `mcp__rider__*` schemas in the session context
+  until the tools are actually needed). Activation: `devin mcp enable
+  rider` — tools appear in the next session, there is no hot reload;
+  `devin mcp disable rider` returns to dormant. The flag is
+  user-managed afterwards — Apply never overwrites it. Apply probes the
+  recorded url, custom `mcpServerPort` from Rider settings and the 64482
+  default, and writes the first live endpoint. From a Devin session,
+  `/ide-rider:rider-connect` does activation + port sync + diagnostics
+  in one place. Read-only C# navigation does not need activation at
+  all: `rider_nav.py` talks to Rider over HTTP directly.
 - **Exclusive choices** (`exclusiveGroups`) — radio-style picks where one
   option cancels the others. `logging`: `game-debug` (the generated wrapper
   from `unity-debugging`) or `zlogger`. Written to

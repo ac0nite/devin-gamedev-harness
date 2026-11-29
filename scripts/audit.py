@@ -383,6 +383,8 @@ def check_structure():
             errors.append(f'catalog.json: mcpServers[{sid}].transport must be http|sse')
         elif s.get('url') and 'transport' not in s:
             errors.append(f'catalog.json: mcpServers[{sid}] url requires explicit transport')
+        if 'disabledByDefault' in s and not isinstance(s['disabledByDefault'], bool):
+            errors.append(f'catalog.json: mcpServers[{sid}].disabledByDefault must be boolean')
         if 'disabledTools' in s:
             dt = s['disabledTools']
             if not (isinstance(dt, list)

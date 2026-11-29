@@ -33,27 +33,32 @@
 | Аудит netcode-диффа на уязвимости | `netcode-patterns/security-checklist.md` (читает `reviewer` при netcode-диффе) |
 | Ответ по Unity API | `unity-knowledge` skills (26 штук по областям) |
 | Библиотека X — как применять | `lib-*` skills (UniTask, VContainer, Mirror…) |
-| Семантический рефакторинг C# (rename, extract, move — все ссылки разом) | `/ide-rider:rider-refactoring` |
-| Навигация по коду (usages, implementations, символы по индексу IDE) | `/ide-rider:rider-navigating` — простые count/list-запросы через `rider_nav.py`, без MCP discovery |
-| Отладка через IDE (attach к Unity Editor, брейкпоинты, стек) | `/ide-rider:rider-debugging` |
-| Найти существующие тесты класса/метода | `/ide-rider:rider-finding-tests` |
-| Профилирование Unity через Rider | `/ide-rider:unity-profiler` |
-| Rider MCP недоступен / сменился порт | `/ide-rider:rider-connect` |
+| Навигация по коду (usages, implementations, символы по индексу IDE) | `/ide-rider:rider-navigating` — простые count/list-запросы через `rider_nav.py`, без MCP discovery; работает и в dormant-режиме |
+| Семантический рефакторинг C# (rename, extract, move — все ссылки разом) | `/ide-rider:rider-refactoring` — после активации MCP |
+| Отладка через IDE (attach к Unity Editor, брейкпоинты, стек) | `/ide-rider:rider-debugging` — после активации MCP |
+| Найти существующие тесты класса/метода | `/ide-rider:rider-finding-tests` — после активации MCP |
+| Профилирование Unity через Rider | `/ide-rider:unity-profiler` — после активации MCP |
+| Активировать Rider MCP / недоступен / сменился порт | `/ide-rider:rider-connect` |
 | Гайд «что вызывать» под подключённые плагины | `/harness-guide:general-guideline` |
 | Тратить меньше токенов | раздел «Экономия токенов» в гайде `general-guideline` (модель под задачу, сессии, `/compact`, `/usage`, субагенты) |
 | Гайд по liveops-ритму под подключённые плагины | `/harness-guide:liveops-guidelines` |
 | Обновить harness в проекте | re-resolve UPM-пакета → `Devin → Update` → перезапуск сессии Devin |
 | Замер ресурсов сессии (A/B: плагин вкл/выкл) | `/harness-test` |
 
-Скиллы `/ide-rider:*` через MCP (все, кроме `rider-connect`) требуют
-запущенный Rider с включённым MCP и открытым проиндексированным
-солюшеном. `rider-connect` — диагностика и синхронизация порта, живой
-MCP ему не нужен; после него `mcp__rider__*` появятся в следующей
-сессии. Для простой read-only C#-навигации `rider-navigating` использует
-`rider_nav.py` с явным `--project`/`--root`: прямой `tools/call` без
-`mcp_list_tools`/`tools/list`, дублирующийся MCP-response схлопывается
-в один компактный JSON. Без живого MCP остальные скиллы сами падают на
-grep/текстовые правки/логи.
+Плагин `ide-rider` устроен dormant-by-default: сервер `rider` пишется
+в `.devin/mcp_config.local.json` с `"disabled": true`, схемы
+`mcp__rider__*` не входят в контекст сессии, и Rider почти ничего не
+стоит, пока не нужен. Read-only навигация доступна и в dormant-режиме:
+`rider_nav.py` ходит в Rider по HTTP напрямую (явный `--project`/`--root`,
+прямой `tools/call` без `mcp_list_tools`/`tools/list`, дублирующийся
+MCP-response схлопывается в один компактный JSON). Тяжёлые скиллы
+(рефакторинг, отладка, тесты, профайлер) требуют активации:
+`devin mcp enable rider` → инструменты появятся в новой сессии
+(горячей перезагрузки нет), плюс запущенный Rider с включённым MCP и
+открытым проиндексированным солюшеном. `rider-connect` — активация,
+диагностика и синхронизация порта в одной точке; живой MCP ему не нужен.
+После rider-задач — `devin mcp disable rider`, возврат в dormant.
+Без живого Rider скиллы сами падают на grep/текстовые правки/логи.
 
 ## Комбинированные сценарии
 

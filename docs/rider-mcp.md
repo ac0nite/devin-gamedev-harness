@@ -267,14 +267,44 @@ frontmatter), поэтому обновляет точечно по отчёту
 - toolset: после каждого обновления Rider — `tools/list` + diff,
   одна команда.
 
-### Отключаемость (зафиксированное решение)
+### Отключаемость (зафиксированное решение) — dormant by default
 
-Три уровня: чекбокс каталога в DevinConfigWindow; `disabled`/`devin
-mcp disable rider` на уровне MCP (плюс `disabledTools` для точечного
-сокрытия); runtime-вилка «есть живой endpoint?» в каждом скилле —
-graceful degradation к grep/Edit. Для read-only навигации endpoint
-проверяет сам `rider_nav.py`; `execute_tool` индикатором не является
-(он disabled в каталоге).
+Модель с 2026-11-29: плагин **dormant по умолчанию**. Сервер `rider`
+при первой регистрации пишется меню с `"disabled": true` (каталожное
+поле `mcpServers[].disabledByDefault`) — выключенный сервер пропускается
+при tool discovery: ни процесса-подключения, ни схем `mcp__rider__*`
+в контексте сессии. Это главная мера экономии: у сервера 97
+инструментов, их схемы — самый крупный постоянный расход плагина.
+Дальше флаг пользовательский: merge-логика меню сохраняет `disabled`
+как чужое поле и никогда его не перезаписывает (в отличие от
+`disabledTools`, которое каталог-managed). Активация на время задачи:
+`devin mcp enable rider` → инструменты появятся в **новой** сессии
+(горячей перезагрузки нет); возврат в dormant: `devin mcp disable rider`.
+Проверено CLI 2026-11-29: enable снимает ключ `disabled` из
+project-local конфига, disable возвращает `"disabled": true`, оба
+сохраняют `disabledTools` и прочие поля записи; `devin mcp list`
+показывает disabled-сервер как пропущенный.
+
+В dormant-режиме продолжает работать read-only навигация:
+`rider_nav.py` ходит в Rider по HTTP напрямую, регистрация MCP ему
+не нужна (smoke 2026-11-29: `implementations IValidatable --count` →
+`total: 15` при выключенной регистрации). Поэтому `rider-navigating`
+остаётся `[user, model]`, а тяжёлые скиллы (`rider-refactoring`,
+`rider-debugging`, `rider-finding-tests`, `unity-profiler`) переведены
+на `triggers: [user]` — только явный вызов, автозагрузки их тел в
+неактивном состоянии нет. `rider-connect` оставлен `[user, model]`:
+это точка активации/диагностики, она должна быть вызываемой в момент
+поломки, а в dormant-состоянии её триггер-условия не возникают.
+Постоянный остаток стоимости dormant-режима: описания шести скиллов
+в system prompt (~1–1.5k chars) и stub `AGENTS.md` (~1 КБ); нулевой
+стоимости добиваются снятием чекбокса плагина в Configure.
+
+Уровни отключаемости: чекбокс каталога в DevinConfigWindow (ноль);
+`disabled` на уровне MCP (dormant, см. выше; плюс `disabledTools` для
+точечного сокрытия); runtime-вилка «есть живой endpoint?» в каждом
+скилле — graceful degradation к grep/Edit. Для read-only навигации
+endpoint проверяет сам `rider_nav.py`; `execute_tool` индикатором не
+является (он disabled в каталоге).
 
 `disabledTools` управляется каталогом: Apply перезаписывает поле в
 `mcp_config.local.json` значением из `catalog.json`, локальные правки
@@ -334,6 +364,15 @@ graceful degradation к grep/Edit. Для read-only навигации endpoint
   `plugins/ide-rider/scripts/rider_nav.py` (2026-11-29): явный
   `--project`/`--root`, без `tools/list`, одна компактная копия результата,
   встроенное разрешение символа через `search_symbol` + fallback на использование.
+- Dormant-by-default — реализовано (2026-11-29): каталожное поле
+  `mcpServers[].disabledByDefault`, проброс через `WriteUrlMcpServer`
+  (флаг пишется только при первой регистрации), `GetMcpServerDisabled`
+  для подсказки в Apply-note, EditMode-тесты на первую запись и на
+  неклобберинг пользовательского enable. Скиллы: тяжёлые переведены на
+  `triggers: [user]`, `AGENTS.md` плагина сокращён до stub (~1 КБ),
+  жёсткие правила распределены по скиллам; `rider-connect` — точка
+  активации. Парный токен-замер dormant vs active не проводился —
+  стоимость dormant оценена по составу контекста, не замером.
 - End-to-end на BattleCity (Rider 2026.3.0.1, живой): `find_usages`
   → структурированные usages по MovementMath; `get_file_problems`
   → `{"errors":[]}`; `rename_refactoring` с `preview:true` →

@@ -50,6 +50,8 @@ namespace DevinHarness.EditorTools
             public string Transport;
             /// <summary>Инструменты сервера, скрываемые от агента (catalog-поле disabledTools); null — ключ не задан, запись снимает хранимое поле.</summary>
             public List<string> DisabledTools;
+            /// <summary>При первой регистрации сервер пишется выключенным ("disabled": true); дальше флаг принадлежит пользователю (devin mcp enable/disable), меню его не трогает.</summary>
+            public bool DisabledByDefault;
         }
 
         /// <summary>Permission-rule lists of one toggleable catalog entry (allow/ask/deny).</summary>
@@ -181,6 +183,8 @@ namespace DevinHarness.EditorTools
                         Url = Str(m, "url"),
                         Transport = Str(m, "transport")
                     };
+                    var dbd = m["disabledByDefault"];
+                    if (dbd != null && dbd.Type == JsonValue.Kind.Bool) entry.DisabledByDefault = dbd.BoolValue;
                     var args = m["args"];
                     if (args != null && args.Type == JsonValue.Kind.Array)
                     {
@@ -567,7 +571,8 @@ namespace DevinHarness.EditorTools
                 {
                     EditorGUILayout.HelpBox(
                         "Rider включён (плагин/MCP-сервер), но разрешение «Rider MCP: инструменты IDE» выключено — " +
-                        "mcp__rider__* попадут в deny и сессия будет работать через grep вместо навигации IDE.",
+                        "mcp__rider__* попадут в deny, и даже после активации сервера (devin mcp enable rider) " +
+                        "инструменты будут блокироваться.",
                         MessageType.Warning);
                 }
             }
@@ -691,7 +696,8 @@ namespace DevinHarness.EditorTools
                     }
                     var chosen = alive ?? existing ?? m.Url;
                     DevinConfigIO.WriteUrlMcpServer(m.Id, chosen, m.Transport,
-                        force: alive != null, disabledTools: m.DisabledTools);
+                        force: alive != null, disabledTools: m.DisabledTools,
+                        disabledByDefault: m.DisabledByDefault);
                     string note;
                     if (alive != null)
                     {
@@ -709,6 +715,11 @@ namespace DevinHarness.EditorTools
                                 (DevinConfigIO.RiderMcpEnabled() == false
                                     ? " — в настройках enableMcpServer=false" : string.Empty);
                         }
+                    }
+                    if (DevinConfigIO.GetMcpServerDisabled(m.Id))
+                    {
+                        note += "; сервер записан выключенным (disabled) — активация на время задачи: " +
+                            "devin mcp enable rider или /ide-rider:rider-connect, обратно: devin mcp disable rider";
                     }
                     mcpNotes.Add(note);
                 }

@@ -4,11 +4,10 @@ description: >
   Семантический рефакторинг в солюшене Rider (.NET/C#, Unity): rename типа/члена/namespace,
   смена сигнатуры, move type, safe delete, extract interface/base class/method, sync namespaces
   с папками. Даже при однофайловой правке — IDE меняет все ссылки разом. Без
-  живого rider MCP — текстовые правки с пометкой. Не использовать для файлов,
+  активированного rider MCP (devin mcp enable rider) — текстовые правки с пометкой. Не использовать для файлов,
   конфигов, строк, сгенерированного кода и правок без смены имён.
 triggers:
   - user
-  - model
 allowed-tools:
   - read
   - edit
