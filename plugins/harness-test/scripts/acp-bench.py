@@ -194,10 +194,11 @@ def apply_profile(cwd, profile):
 class Acp:
     """Минимальный ACP-клиент: JSON-RPC по stdio, не-JSON строки пропускает."""
 
-    def __init__(self, devin, cwd):
+    def __init__(self, devin, cwd, auto_approve=False):
         self.p = subprocess.Popen(
             [devin, "acp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT, text=True, cwd=cwd)
+        self.auto_approve = auto_approve
         self.next_id = 0
         self.events = []
         self.lines = queue.Queue()
@@ -238,6 +239,9 @@ class Acp:
                 continue
 
     def answer_permission(self, request):
+        # По умолчанию запросы отклоняются: автоодобрение подменяло бы
+        # проверку smart-режима и скрыло бы нарушение запретов промпта.
+        # allow_once — только при auto_approve=True (флаг --auto-approve).
         options = request.get("params", {}).get("options", [])
 
         def find_option(kind):
@@ -249,7 +253,10 @@ class Acp:
                     return option.get("optionId")
             return None
 
-        option = find_option("allow_once") or find_option("reject_once")
+        if self.auto_approve:
+            option = find_option("allow_once") or find_option("reject_once")
+        else:
+            option = find_option("reject_once")
         if option is None:
             return False
         self.p.stdin.write(json.dumps({
@@ -343,6 +350,9 @@ def parse_args():
     parser.add_argument("--out", default=os.path.join(os.getcwd(), "Logs"))
     parser.add_argument("--profile", choices=sorted(PROFILES))
     parser.add_argument("--apply-profile", choices=sorted(PROFILES))
+    parser.add_argument("--auto-approve", action="store_true",
+                        help="auto-answer allow_once to permission requests "
+                             "(default: reject_once)")
     return parser.parse_args()
 
 
@@ -373,7 +383,7 @@ def main():
     os.makedirs(scratch, exist_ok=True)
     os.makedirs(out_dir, exist_ok=True)
 
-    acp = Acp(devin, cwd)
+    acp = Acp(devin, cwd, auto_approve=args.auto_approve)
     sid = None
     try:
         call(acp, "initialize", {
@@ -487,6 +497,8 @@ def main():
         ("Время (wall)", f"{metrics.get('wall_s', 'n/a')}s"),
         ("Tool calls / files", f"{metrics.get('tool_calls', 'n/a')} / "
          f"{metrics.get('files_changed', 'n/a')}"),
+        ("Permission requests", f"{metrics.get('permission_requests', 0)}"
+         f" (answers {metrics.get('permission_answers', 0)})"),
         ("Очистка", f"{scratch_msg}, {sess_msg}"),
     ]:
         if metrics.get("error") and k == "Токены":

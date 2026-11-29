@@ -17,7 +17,7 @@ L6 в `plugins/process-verify/`) против свежего upstream
   ```bash
   git ls-remote --tags --refs https://github.com/DietrichGebert/ponytail \
     | sed 's#^.*refs/tags/##' \
-    | grep -vE '[-.](rc|alpha|beta|preview|dev)[0-9]*$' \
+    | grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+$' \
     | sort -V | tail -1
   ```
   Аргумент команды переопределяет целевой тег. При сетевой ошибке —
