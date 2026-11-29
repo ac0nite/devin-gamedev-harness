@@ -1,0 +1,104 @@
+# CLI command shortlist — use these instead of throwaway C#
+
+Before writing `script eval` C# to *read or find* something in a live Editor,
+check this table: a dedicated Pipeline command almost always does it without
+compile errors, domain reloads or cleanup. `script eval` is for what no
+command covers. Verified live against CLI 1.1.0 + com.unity.pipeline 1.0.x —
+re-verify with `unity command --detail full --format json` on other versions,
+since names and parameters come from the Editor.
+
+Every example assumes `--project-path <project>` passed before the command
+name. Multi-result commands stream **one JSON object per line** under
+`--format json` — not a single envelope. Errors print as a plain
+`error: <message>` line even under `--format json`; hard failures exit
+non-zero (2 = invalid args, 6 = command failed, 13 = menu item missing), but
+an empty result (e.g. `gameobject find` with no matches) is also silent with
+exit 0 — no output means "no matches", not proof of success or failure.
+
+## Intent → command
+
+| You were about to script | Use instead |
+|---|---|
+| Read fields of a ScriptableObject / asset | `component get_fields --target <asset path>` |
+| Read one field incl. array elements | `component get_fields --target <ref> --field items.Array.data[0] --detail value` |
+| Find GameObjects by name/tag/type/path | `gameobject find [--name X] [--type Rigidbody] [--tag Player] [--hierarchy-path /Root/Child]` |
+| Read a component's properties | `component get_properties --target <instanceId> --type Camera` |
+| List assets by type/name/label | `asset find --type Material [--name X] [--label Y] [--search-in folder]` |
+| Write one serialized field | `component set_field --target <ref> --field speed --value 5` |
+| Refresh after editing files externally | `editor invoke_menu --path "Assets/Refresh"` |
+| Several dependent steps in one Undo/transaction | `job batch --operations '[...]'` |
+
+## Object references
+
+`--target` accepts an asset path (`Assets/…`), GUID, instanceId, globalId or
+hierarchy path. Prefer the `instanceId`/`globalId` returned by
+`gameobject find` — a bare object name is parsed as a hierarchy path and
+fails to resolve unless it sits at the scene root.
+
+## Verified syntax (live calls that worked)
+
+```bash
+# All serialized fields of a SO asset — one JSON object per field,
+# object references come back as re-usable handles {globalId, assetPath, guid}:
+unity command --project-path <p> component get_fields \
+  --target Assets/Settings/Frog.asset --format json
+
+# One field, raw value only (prints "Prey" — bare JSON value):
+unity command --project-path <p> component get_fields \
+  --target Assets/Settings/Frog.asset --field _role --detail value --format json
+
+# Find, then read a component — note --type is mandatory when target is a GameObject:
+unity command --project-path <p> gameobject find --type Camera --format json
+#   → {"instanceId":1099511647617,"hierarchyPath":"/Main Camera",...}
+unity command --project-path <p> component get_properties \
+  --target 1099511647617 --type Camera --format json
+
+# Asset search:
+unity command --project-path <p> asset find --type ScriptableObject --limit 5 --format json
+
+# Menu item — a missing/disabled item exits 13 with an error line naming it;
+# run without --path to list what exists:
+unity command --project-path <p> editor invoke_menu --path "Assets/Refresh" --format json
+```
+
+## job batch — dependent steps in one transactional request
+
+```bash
+unity command --project-path <p> job batch --format json --operations '[
+  {"command":"gameobject find","params":{"type":"Camera"}},
+  {"command":"component get_properties","params":{"target":"$0.[0].instanceId","type":"Camera"}}
+]'
+```
+
+- Commands inside `params` are written `"<group> <name>"`; parameters in
+  kebab-case as in the schema.
+- Later ops reference earlier results as `$<index>.<jsonPath>`. When the
+  earlier result is an **array** (`gameobject find` returns one), the element
+  syntax is `$0.[0].instanceId` — `$0[0].instanceId` and `$0.result[0]...`
+  both fail with "did not resolve" (verified).
+- `transactional` defaults to true: one Undo group, and every applied op is
+  reverted if any op fails. A failed batch exits 6; check per-op `success`
+  in `results[]`, not just the exit code.
+- `--dry-run true` validates command names, parameters and reference
+  topology without mutating anything — use it before a destructive batch.
+
+## Pitfalls (all verified live)
+
+- **`--type` is required** in `component get_properties` when `--target` is a
+  GameObject (exit 2 otherwise); omit it when the target is already a
+  component handle. Same for `--component` in `get_fields`/`set_field`.
+- **Parameters are kebab-case**: `--hierarchy-path`, `--include-inactive`,
+  `--search-in`, `--detail`. An unknown parameter errors with the valid
+  list — read it instead of guessing again.
+- `gameobject find` has **no `--detail`** flag; the row already is the full
+  identity. `component get_fields` has `--detail full|value`.
+- A missing serialized field errors by name
+  (`Field 'speed' was not found on 'AnimalDefinition'`) — the field list is
+  the ground truth, don't retry with guessed renames.
+- `editor invoke_menu` is destructive-flagged: it can run *any* menu item,
+  including ones that delete or overwrite. Read-only verification never
+  needs it.
+- Don't conclude a command is missing because you remember otherwise: the
+  command surface depends on the project's package versions. Discover with
+  `unity command --detail full --format json` or search with
+  `unity commands --grep <pattern>`.

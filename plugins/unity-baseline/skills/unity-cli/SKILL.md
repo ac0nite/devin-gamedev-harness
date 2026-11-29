@@ -44,6 +44,11 @@ unity command editor.playmode start   # run one — e.g. enter Play mode
 unity command script eval 'new UnityEngine.GameObject("Joe");'
 ```
 
+> **About to write `script eval` C# just to read or find something** (a ScriptableObject's fields,
+> GameObjects, a component's properties, assets)? Dedicated commands do it without compile errors:
+> [cli-command-shortlist.md](references/cli-command-shortlist.md) — intent → command map with
+> verified syntax and pitfalls, incl. `job batch` for dependent steps.
+
 > **Verifying a running game, not just editing a scene?** Entering Play mode is setup, not proof:
 > an unfocused Editor or a locked desktop can freeze at frame 1 while `unity status` still reports it
 > as playing, and a screenshot can render a frozen frame that looks alive, or a flat color. The
