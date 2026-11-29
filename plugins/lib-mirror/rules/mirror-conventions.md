@@ -43,7 +43,8 @@ Docs: https://mirror-networking.gitbook.io/docs/manual/guides/attributes
 ## Spawning & DI
 - Treat spawn handlers as synchronous factories: warm the asset catalog async before any spawn; inside handlers serve only cache hits. `RegisterSpawnHandler` requires a non-null `UnSpawnDelegate` — without a pool pass `go => Object.Destroy(go)` explicitly.
 - Re-register client spawn/unspawn handlers on every client start in `NetworkManager.OnStartClient()`; `NetworkClient.Shutdown()` clears them.
-- Keep Mirror spawn types behind the network facade; the app factory creates and injects ready instances. No server-side spawn handler exists — inject before `NetworkServer.Spawn` / ready-instance `AddPlayerForConnection`.
+- Keep Mirror spawn types behind the network facade; the app factory creates and injects ready instances.
+- No server-side spawn handler exists — inject before `NetworkServer.Spawn` / ready-instance `AddPlayerForConnection`.
 - Avoid double registration: a prefab covered by a custom handler must not stay registered through `playerPrefab`/`spawnPrefabs`; unregister overlaps before `RegisterSpawnHandler`.
 - Scene objects are a post-load injection pass, not a factory; timing depends on the scene-loading path. Validate the shared `assetId` catalog for completeness and collisions.
 - Full pattern + example: `/lib-mirror:mirror-scaffold` §7.

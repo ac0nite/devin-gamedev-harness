@@ -162,3 +162,13 @@ Upstream: `MirrorNetworking/Mirror` `v96.11.6`, commit `ff17fbd`; повторн
 - `origin/main` после `git fetch origin main` не ушёл вперёд (`a0dd6d6`, версия `0.1.52`). Ветка уже содержит doc-layout bump до `0.1.53`, поэтому версия для Mirror DI повышена до `0.1.54`.
 
 Статус: DONE.
+
+## Правки по ревью T06 (post-commit)
+
+Дата: 2026-11-30.
+
+- Исправлен баг агрегации в `scripts/audit.py check_freshness`: раньше `documented` перезаписывался результатом каждого `SKILL.md` в walk-порядке, и финальный файл без маркера обнулял найденный `upstream-version` (отсюда ложное `lib-mirror: no version pinned`). Теперь explicit `upstream-version` маркеры собираются по всем skill-файлам и побеждают number-heuristic; эвристика без explicit-маркеров детерминирована (max). После правки: `14 libs up to date, 0 outdated`, `lib-mirror` больше не в unchecked — PENDING из секции T06 закрыт.
+- В примере `NetManager` (§7 mirror-scaffold) добавлен комментарий, что поля `factory`/`catalog`/`playerAssetId` связываются composition root до старта сети, — иначе при копировании примера без DI-контекста читатель получал бы NRE.
+- Dense-буллет про facade/server-spawn в `rules/mirror-conventions.md` разбит на два для читаемости.
+- Проверки: `git diff --check` — чисто; `python3 scripts/audit.py validate` — 0 errors, 0 warnings; `python3 scripts/audit.py freshness` — `lib-mirror` up to date.
+- Версия `package.json` не повышалась повторно: правки входят в тот же блок Mirror DI, для которого bump до `0.1.54` уже выполнен (один bump на блок по плану).

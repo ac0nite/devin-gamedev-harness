@@ -126,6 +126,7 @@ public sealed class SpawnedObjectFactory
 // network layer — the only place touching Mirror
 public sealed class NetManager : NetworkManager
 {
+    // wired by the composition root before StartClient/StartHost — omitted here for brevity
     SpawnedObjectFactory factory;                          // built from catalog + provider + container
     IReadOnlyDictionary<uint, AssetKey<GameObject>> catalog;
     uint playerAssetId;                                    // catalog key for the player prefab
