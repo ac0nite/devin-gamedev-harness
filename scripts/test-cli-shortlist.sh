@@ -17,7 +17,9 @@ set -u
 PROJECT=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    --project-path) PROJECT="$2"; shift 2;;
+    --project-path)
+      [ $# -ge 2 ] || { echo "--project-path требует аргумент" >&2; exit 2; }
+      PROJECT="$2"; shift 2;;
     *) echo "unknown arg: $1" >&2; exit 2;;
   esac
 done
@@ -25,7 +27,8 @@ done
 command -v unity >/dev/null || { echo "unity CLI не найден в PATH" >&2; exit 2; }
 
 PASS=0; FAIL=0; SKIP=0; FAILED_CASES=""
-OUT=/tmp/cli-shortlist-test-out.txt
+OUT=$(mktemp -t cli-shortlist-test.XXXXXX) || exit 2
+trap 'rm -f "$OUT"' EXIT
 
 # run_case <name> <expected-exit> <command args...>
 run_case() {
@@ -47,9 +50,9 @@ run_case() {
 skip() { echo "SKIP  $1 ($2)"; SKIP=$((SKIP+1)); }
 
 json_field() { # json_field <python-выражение от obj> — читает первую строку OUT
-  python3 - "$1" <<'PY' 2>/dev/null
-import json,sys
-line=open("/tmp/cli-shortlist-test-out.txt").readline().strip()
+  OUT="$OUT" python3 - "$1" <<'PY' 2>/dev/null
+import json,os,sys
+line=open(os.environ["OUT"]).readline().strip()
 if not line: sys.exit(1)
 obj=json.loads(line)
 print(eval(sys.argv[1]))
@@ -79,7 +82,19 @@ fi
 FIELD_NAME=""
 if [ -n "$SO_PATH" ]; then
   run_case get-fields-so 0 component get_fields --target "$SO_PATH"
-  FIELD_NAME=$(json_field "obj['name']")
+  # первое скалярное поле — value-формат у массивов/объектов версионируется
+  # отдельно и не должен делать тест флейки
+  FIELD_NAME=$(OUT="$OUT" python3 - <<'PY' 2>/dev/null
+import json,os
+for line in open(os.environ["OUT"]):
+    line=line.strip()
+    if not line: continue
+    try: obj=json.loads(line)
+    except json.JSONDecodeError: continue
+    if obj.get("propertyType") in ("String","Integer","Float","Boolean","Enum") and not obj.get("isArray"):
+        print(obj["name"]); break
+PY
+)
 else
   skip get-fields-so "нет ScriptableObject в проекте"
 fi

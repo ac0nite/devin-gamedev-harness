@@ -25,16 +25,27 @@ exit 0 — no output means "no matches", not proof of success or failure.
 | Find GameObjects by name/tag/type/path | `gameobject find [--name X] [--type Rigidbody] [--tag Player] [--hierarchy-path /Root/Child]` |
 | Read a component's properties | `component get_properties --target <instanceId> --type Camera` |
 | List assets by type/name/label | `asset find --type Material [--name X] [--label Y] [--search-in folder]` |
-| Write one serialized field | `component set_field --target <ref> --field speed --value 5` |
-| Refresh after editing files externally | `editor invoke_menu --path "Assets/Refresh"` |
 | Several dependent steps in one Undo/transaction | `job batch --operations '[...]'` |
+
+Full scene tree (`scene get_hierarchy`) is intentionally not here — it is
+cheap to discover, but when the task is "show me the scene" prefer it over
+per-object probing with `gameobject find`.
+
+Write counterparts exist when the task *is* a change — never for read-only
+verification: `component set_field --target <ref> --field speed --value 5`
+(one field) and `editor invoke_menu --path "Assets/Refresh"` (reimport after
+external file edits). Both mutate Editor state; see the pitfalls before
+using them.
 
 ## Object references
 
 `--target` accepts an asset path (`Assets/…`), GUID, instanceId, globalId or
 hierarchy path. Prefer the `instanceId`/`globalId` returned by
 `gameobject find` — a bare object name is parsed as a hierarchy path and
-fails to resolve unless it sits at the scene root.
+fails to resolve unless it sits at the scene root. `instanceId`/`globalId`
+are ephemeral: they die with the domain reload, scene reload or Editor
+restart — re-resolve them instead of caching across commands. Asset paths
+and GUIDs are persistent.
 
 ## Verified syntax (live calls that worked)
 

@@ -376,6 +376,18 @@ def main():
         apply_profile(cwd, apply_only)
         sys.exit(0)
 
+    prompt_text = BENCH_PROMPT
+    if args.prompt_file:
+        if not os.path.isfile(args.prompt_file):
+            print(f"--prompt-file не найден: {args.prompt_file}",
+                  file=sys.stderr)
+            sys.exit(2)
+        with open(args.prompt_file, encoding="utf8") as pf:
+            prompt_text = pf.read()
+        if not prompt_text.strip():
+            print(f"--prompt-file пуст: {args.prompt_file}", file=sys.stderr)
+            sys.exit(2)
+
     devin = find_devin()
     if not devin:
         print("devin CLI не найден", file=sys.stderr)
@@ -426,12 +438,9 @@ def main():
                 f"режим {actual or 'unknown'} — MCP-инструменты могли "
                 "быть заблокированы, A/B-дельта искажена")
 
-        start = time.time()
-        prompt_text = BENCH_PROMPT
         if args.prompt_file:
-            with open(args.prompt_file, encoding="utf8") as pf:
-                prompt_text = pf.read()
             metrics["prompt_file"] = args.prompt_file
+        start = time.time()
         res = call(acp, "session/prompt", {
             "sessionId": sid,
             "prompt": [{"type": "text", "text": prompt_text}]},
