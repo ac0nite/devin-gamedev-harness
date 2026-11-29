@@ -53,11 +53,13 @@ and GUIDs are persistent.
 # All serialized fields of a SO asset — one JSON object per field,
 # object references come back as re-usable handles {globalId, assetPath, guid}:
 unity command --project-path <p> component get_fields \
-  --target Assets/Settings/Frog.asset --format json
+  --target <asset path> --format json
+#   verified example: --target Assets/Settings/AnimalDefinitions/Frog.asset
 
-# One field, raw value only (prints "Prey" — bare JSON value):
+# One field, raw value only (prints the bare JSON value, e.g. "Prey"):
 unity command --project-path <p> component get_fields \
-  --target Assets/Settings/Frog.asset --field _role --detail value --format json
+  --target <asset path> --field <field name> --detail value --format json
+#   verified example: --field _role → prints "Prey"
 
 # Find, then read a component — note --type is mandatory when target is a GameObject:
 unity command --project-path <p> gameobject find --type Camera --format json
@@ -105,7 +107,7 @@ unity command --project-path <p> job batch --format json --operations '[
 - `gameobject find` has **no `--detail`** flag; the row already is the full
   identity. `component get_fields` has `--detail full|value`.
 - A missing serialized field errors by name
-  (`Field 'speed' was not found on 'AnimalDefinition'`) — the field list is
+  (`Field 'speed' was not found on '<type>'`) — the field list is
   the ground truth, don't retry with guessed renames.
 - `editor invoke_menu` is destructive-flagged: it can run *any* menu item,
   including ones that delete or overwrite. Read-only verification never

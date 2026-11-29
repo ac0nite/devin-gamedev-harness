@@ -49,13 +49,15 @@ run_case() {
 
 skip() { echo "SKIP  $1 ($2)"; SKIP=$((SKIP+1)); }
 
-json_field() { # json_field <python-выражение от obj> — читает первую строку OUT
+json_field() { # json_field <ключ> — печатает obj[ключ] из первой строки OUT
   OUT="$OUT" python3 - "$1" <<'PY' 2>/dev/null
 import json,os,sys
 line=open(os.environ["OUT"]).readline().strip()
 if not line: sys.exit(1)
 obj=json.loads(line)
-print(eval(sys.argv[1]))
+key=sys.argv[1]
+if key not in obj: sys.exit(1)
+print(obj[key])
 PY
 }
 
@@ -65,7 +67,7 @@ echo "== cli-shortlist regression против $PROJECT =="
 run_case find-by-type 0 gameobject find --type Camera
 CAMERA_ID=""
 if [ -s "$OUT" ]; then
-  CAMERA_ID=$(json_field "obj['instanceId']")
+  CAMERA_ID=$(json_field "instanceId")
   [ -n "$CAMERA_ID" ] || echo "      (вывод не пуст, но instanceId не извлечён — проверь формат)"
 else
   echo "      (в сцене нет Camera — зависимые кейсы будут SKIP)"
@@ -75,7 +77,7 @@ fi
 run_case asset-find-so 0 asset find --type ScriptableObject --limit 3
 SO_PATH=""
 if [ -s "$OUT" ]; then
-  SO_PATH=$(json_field "obj['assetPath']")
+  SO_PATH=$(json_field "assetPath")
 fi
 
 # 3. component get_fields на SO — exit 0, дескрипторы полей
@@ -116,7 +118,12 @@ fi
 # 6. get_properties с --type — exit 0, JSON с properties
 if [ -n "$CAMERA_ID" ]; then
   if run_case get-props-typed 0 component get_properties --target "$CAMERA_ID" --type Camera; then
-    json_field "'properties' in obj" >/dev/null || echo "      (WARN: нет ключа properties — формат изменился?)"
+    OUT="$OUT" python3 - <<'PY' >/dev/null 2>&1 || echo "      (WARN: нет ключа properties — формат изменился?)"
+import json,os,sys
+line=open(os.environ["OUT"]).readline().strip()
+obj=json.loads(line) if line else {}
+sys.exit(0 if "properties" in obj else 1)
+PY
   fi
 else
   skip get-props-typed "нет GameObject с Camera"

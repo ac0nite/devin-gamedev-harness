@@ -88,12 +88,13 @@
 `t2-vold-*`, `t2-vnew-*` — всего 12 сессий:
 
 ```bash
-python3 plugins/harness-test/scripts/acp-bench.py t1-vnew-1 \
-  --prompt-file .devin/plans/cli-shortlist-test/prompts/t1-read-so.txt \
+python3 Packages/com.ac0nite.devin-harness/plugins/harness-test/scripts/acp-bench.py \
+  t1-vnew-1 \
+  --prompt-file <абсолютный-путь-к-ветке>/.devin/plans/cli-shortlist-test/prompts/t1-read-so.txt \
   --auto-approve --out Logs/cli-shortlist
 ```
 
-(путь к acp-bench.py — внутри symlink-пакета: `Packages/com.ac0nite.devin-harness/plugins/harness-test/scripts/acp-bench.py`;
+(путь к acp-bench.py — внутри symlink-пакета `Packages/com.ac0nite.devin-harness/`;
 путь к промптам — из этой ветки, скопировать или указать абсолютный)
 
 AC: 12 прогонов с events-логами в `Logs/cli-shortlist/`.
