@@ -1,7 +1,8 @@
 # IDE: Rider — правила работы с C# (ide-rider)
 
-Действует при наличии в сессии инструментов `mcp__rider__*`. Нет их —
-работаем grep/Edit; диагностика подключения — `/ide-rider:rider-connect`.
+Действует при живом Rider с открытым солюшеном. `rider_nav.py` может
+вызывать Rider MCP по HTTP даже без `mcp__rider__*` в сессии. Нет живого
+endpoint — grep/Edit; диагностика — `/ide-rider:rider-connect`.
 
 ## Задача → скилл
 
@@ -21,10 +22,17 @@
 - `execute_tool` не вызывать: роутер без `readOnlyHint`, в Ask/read-only
   заблокирован всегда; его «unavailable» ≠ «Rider недоступен» — не повод
   для фолбэка на grep.
-- Идентификаторы — через `mcp__rider__*`, не grep. grep — fallback:
-  инструмента нет в сессии, таймаут, файл вне солюшена, язык вне Rider.
-- Строки, комментарии, конфиги и сообщения логов — через
-  `mcp__rider__search_text` / `search_regex`; grep — fallback.
+- Простая read-only C#-навигация (count/list реализаций, usages,
+  объявление символа) идёт через `rider_nav.py` по инструкции
+  `/ide-rider:rider-navigating`: без `mcp_list_tools`/`tools/list`;
+  `--project` обязателен, для «сколько» — `--count`, файлы ради числа
+  не читать.
+- Идентификаторы — через semantic helper или прямые `mcp__rider__*`,
+  не grep. grep — fallback: нет живого endpoint, таймаут, файл вне
+  солюшена, язык вне Rider.
+- Строки, комментарии, конфиги и сообщения логов — через helper
+  `text`/`regex` или `mcp__rider__search_text` / `search_regex`;
+  grep — fallback.
 - «Ноль usages» не доказывает мёртвый код: рефлексия, сериализация,
   Unity-сообщения и ассеты вне индекса.
 - Rename `[SerializeField]`-поля ломает сериализованные данные — запрет

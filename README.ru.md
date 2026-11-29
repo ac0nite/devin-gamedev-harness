@@ -27,7 +27,7 @@
 | netcode-patterns | Подходы к мультиплееру: топологии, авторитет, синхронизация, prediction/interpolation, транспорт, security-чеклист ревью |
 | process-story | Жизненный цикл задачи (story-loop), дизайн-доки (design-lite + полные шаблоны design-docs), workflow-log, checkpoint/restore сессии |
 | process-verify | Скиллы verify/commit/trace/ai-slop-cleaner, агенты reviewer + plan-reviewer, мутационные проверки, evidence-гейты + advisory-хуки |
-| ide-rider | Скиллы через Rider MCP: семантический рефакторинг, навигация по индексу IDE, отладчик, поиск тестов, Unity-профайлер + синхронизация порта `rider-connect` (нужен запущенный Rider с включённым MCP) |
+| ide-rider | Скиллы через Rider MCP: семантический рефакторинг, навигация по индексу IDE через компактный `rider_nav.py`, отладчик, поиск тестов, Unity-профайлер + синхронизация порта `rider-connect` (нужен запущенный Rider с включённым MCP) |
 | harness-guide | /general-guideline + /liveops-guidelines — гайды «что вызывать», генерируемые под реально подключённые плагины проекта |
 | harness-test | /harness-test — контрольный прогон фиксированной задачи в дочерней `devin -p` сессии, отчёт ресурсов (модель, токены, время) для A/B-сравнения плагин вкл/выкл |
 
@@ -78,7 +78,7 @@
 │   ├── netcode-patterns/      # каталог подходов к мультиплееру
 │   ├── process-story/         # жизненный цикл задачи, design-lite, workflow-log, checkpoint
 │   ├── process-verify/        # verify/commit/trace/cleanup, ревью-агенты, guard'ы
-│   ├── ide-rider/             # скиллы Rider MCP (рефакторинг, навигация, отладка, тесты, профайлер)
+│   ├── ide-rider/             # скиллы Rider MCP + rider_nav.py (рефакторинг, навигация, отладка, тесты, профайлер)
 │   ├── harness-guide/         # /general-guideline + /liveops-guidelines
 │   ├── harness-test/          # /harness-test — бенчмарк-сессия с замером ресурсов
 │   └── lib-*/                 # справочники библиотек (UniTask, VContainer, …)

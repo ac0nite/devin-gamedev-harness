@@ -34,7 +34,7 @@
 | Ответ по Unity API | `unity-knowledge` skills (26 штук по областям) |
 | Библиотека X — как применять | `lib-*` skills (UniTask, VContainer, Mirror…) |
 | Семантический рефакторинг C# (rename, extract, move — все ссылки разом) | `/ide-rider:rider-refactoring` |
-| Навигация по коду (usages, implementations, символы по индексу IDE) | `/ide-rider:rider-navigating` |
+| Навигация по коду (usages, implementations, символы по индексу IDE) | `/ide-rider:rider-navigating` — простые count/list-запросы через `rider_nav.py`, без MCP discovery |
 | Отладка через IDE (attach к Unity Editor, брейкпоинты, стек) | `/ide-rider:rider-debugging` |
 | Найти существующие тесты класса/метода | `/ide-rider:rider-finding-tests` |
 | Профилирование Unity через Rider | `/ide-rider:unity-profiler` |
@@ -49,8 +49,11 @@
 запущенный Rider с включённым MCP и открытым проиндексированным
 солюшеном. `rider-connect` — диагностика и синхронизация порта, живой
 MCP ему не нужен; после него `mcp__rider__*` появятся в следующей
-сессии. Без живого MCP остальные скиллы сами падают на grep/текстовые
-правки/логи.
+сессии. Для простой read-only C#-навигации `rider-navigating` использует
+`rider_nav.py` с явным `--project`/`--root`: прямой `tools/call` без
+`mcp_list_tools`/`tools/list`, дублирующийся MCP-response схлопывается
+в один компактный JSON. Без живого MCP остальные скиллы сами падают на
+grep/текстовые правки/логи.
 
 ## Комбинированные сценарии
 

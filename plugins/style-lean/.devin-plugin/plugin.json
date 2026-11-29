@@ -1,0 +1,12 @@
+{
+  "name": "style-lean",
+  "version": "0.1.0",
+  "description": "Стиль кода: минимальное полное изменение — лесенка выбора решения, hot-path гейт, shortcut-ledger для осознанных упрощений",
+  "license": "MIT",
+  "keywords": [
+    "devin",
+    "style",
+    "yagni",
+    "unity"
+  ]
+}

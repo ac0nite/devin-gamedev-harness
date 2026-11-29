@@ -194,10 +194,11 @@ def apply_profile(cwd, profile):
 class Acp:
     """Минимальный ACP-клиент: JSON-RPC по stdio, не-JSON строки пропускает."""
 
-    def __init__(self, devin, cwd):
+    def __init__(self, devin, cwd, auto_approve=False):
         self.p = subprocess.Popen(
             [devin, "acp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT, text=True, cwd=cwd)
+        self.auto_approve = auto_approve
         self.next_id = 0
         self.events = []
         self.lines = queue.Queue()
@@ -237,6 +238,40 @@ class Acp:
             except json.JSONDecodeError:
                 continue
 
+    def answer_permission(self, request):
+        # По умолчанию запросы отклоняются: автоодобрение подменяло бы
+        # проверку smart-режима и скрыло бы нарушение запретов промпта.
+        # allow_once — только при auto_approve=True (флаг --auto-approve).
+        options = request.get("params", {}).get("options", [])
+
+        def find_option(kind):
+            for option in options:
+                if option.get("kind") == kind:
+                    return option.get("optionId")
+            for option in options:
+                if "kind" not in option and option.get("optionId") == kind:
+                    return option.get("optionId")
+            return None
+
+        if self.auto_approve:
+            option = find_option("allow_once") or find_option("reject_once")
+        else:
+            option = find_option("reject_once")
+        if option is not None:
+            outcome = {"outcome": "selected", "optionId": option}
+        else:
+            # Подходящей опции нет (например, только allow_always/
+            # reject_always): отменяем запрос — молчание вешало бы
+            # session/prompt до таймаута.
+            outcome = {"outcome": "cancelled"}
+        self.p.stdin.write(json.dumps({
+            "jsonrpc": "2.0",
+            "id": request.get("id"),
+            "result": {"outcome": outcome},
+        }) + "\n")
+        self.p.stdin.flush()
+        return True
+
     def wait_for(self, msg_id, timeout=120):
         deadline = time.time() + timeout
         while time.time() < deadline:
@@ -244,7 +279,13 @@ class Acp:
             if m is None:
                 return None
             self.events.append(m)
-            if m.get("id") == msg_id:
+            if m.get("method") == "session/request_permission":
+                self.permission_requests = getattr(
+                    self, "permission_requests", 0) + 1
+                if self.answer_permission(m):
+                    self.permission_answers = getattr(
+                        self, "permission_answers", 0) + 1
+            if m.get("id") == msg_id and m.get("method") is None:
                 return m
         return None
 
@@ -313,6 +354,9 @@ def parse_args():
     parser.add_argument("--out", default=os.path.join(os.getcwd(), "Logs"))
     parser.add_argument("--profile", choices=sorted(PROFILES))
     parser.add_argument("--apply-profile", choices=sorted(PROFILES))
+    parser.add_argument("--auto-approve", action="store_true",
+                        help="auto-answer allow_once to permission requests "
+                             "(default: reject_once)")
     return parser.parse_args()
 
 
@@ -343,7 +387,7 @@ def main():
     os.makedirs(scratch, exist_ok=True)
     os.makedirs(out_dir, exist_ok=True)
 
-    acp = Acp(devin, cwd)
+    acp = Acp(devin, cwd, auto_approve=args.auto_approve)
     sid = None
     try:
         call(acp, "initialize", {
@@ -415,6 +459,9 @@ def main():
                 metrics["session_deleted"] = False
         acp.kill()
 
+    metrics["permission_requests"] = getattr(acp, "permission_requests", 0)
+    metrics["permission_answers"] = getattr(acp, "permission_answers", 0)
+
     try:
         git_new = subprocess.run(
             ["git", "status", "--porcelain"], cwd=cwd,
@@ -454,6 +501,8 @@ def main():
         ("Время (wall)", f"{metrics.get('wall_s', 'n/a')}s"),
         ("Tool calls / files", f"{metrics.get('tool_calls', 'n/a')} / "
          f"{metrics.get('files_changed', 'n/a')}"),
+        ("Permission requests", f"{metrics.get('permission_requests', 0)}"
+         f" (answers {metrics.get('permission_answers', 0)})"),
         ("Очистка", f"{scratch_msg}, {sess_msg}"),
     ]:
         if metrics.get("error") and k == "Токены":
