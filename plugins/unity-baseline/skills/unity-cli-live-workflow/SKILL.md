@@ -1,11 +1,10 @@
 ---
 name: unity-cli-live-workflow
 description: >
-  Использовать при работе с живым Unity Editor через `unity` CLI — статус, перекомпиляция, прогон
-  тестов, eval скриптов, скриншоты — и при диагностике глюков Pipeline listener. Живой Editor в
-  приоритете: сцены правятся через `unity command`, а не патчем YAML; batch mode — только когда
-  Editor не может остаться открытым. Триггер: любое использование `unity command`, прогоны тестов
-  в живом Editor, диагностика Pipeline.
+  Использовать при любом `unity command` с живым Editor: статус, перекомпиляция, тесты, eval,
+  скриншоты, диагностика Pipeline listener. Сцены правятся через `unity command`, не патчем YAML;
+  batch — только если Editor нельзя оставить открытым. Перед `script eval` для чтения/поиска проверь
+  [cli-command-shortlist.md](../unity-cli/references/cli-command-shortlist.md).
 ---
 
 # Unity CLI против живого Editor
