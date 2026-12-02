@@ -1,10 +1,11 @@
 ---
 name: unity-cli-live-workflow
 description: >
-  Использовать при любом `unity command` с живым Editor: статус, перекомпиляция, тесты, eval,
-  скриншоты, диагностика Pipeline listener. Сцены правятся через `unity command`, не патчем YAML;
-  batch — только если Editor нельзя оставить открытым. Перед `script eval` для чтения/поиска проверь
-  [cli-command-shortlist.md](../unity-cli/references/cli-command-shortlist.md).
+  Использовать при любом `unity command` с живым Editor: статусы, тесты, eval, скриншоты,
+  диагностика listener. Сцены править через `unity command`, не YAML; batch — если Editor нельзя
+  оставить. Для чтения/поиска предпочитать прямую команду или короткий batch; read-only `script eval`
+  допустим для вычислимой инспекции, фильтрации, сравнения или агрегации без готовой команды. Не
+  строить длинную цепочку ради отказа от eval. [Карта покрытых команд](../unity-cli/references/cli-command-shortlist.md).
 ---
 
 # Unity CLI против живого Editor
@@ -14,10 +15,12 @@ description: >
 а не правкой YAML-файлов сцен. Batch (`unity run` / `unity test` /
 `unity build`) — только когда Editor нельзя оставить открытым.
 
-> **About to write `script eval` C# just to read or find something** (a ScriptableObject's fields,
-> GameObjects, a component's properties, assets)? Dedicated commands do it without compile errors:
-> [cli-command-shortlist.md](../unity-cli/references/cli-command-shortlist.md) — intent → command map with
-> verified syntax and pitfalls, incl. `job batch` for dependent steps.
+> **Choosing a read/search path?** Use the shortlist as a coverage map: prefer a ready command or
+> short batch when it directly returns the answer. Read-only eval remains valid for computed
+> inspection, filtering, comparison or aggregation over live objects when no command returns it.
+> Avoid a long chain built only to avoid eval; a short, direct chain is fine.
+> [cli-command-shortlist.md](../unity-cli/references/cli-command-shortlist.md) lists covered intents,
+> verified syntax and pitfalls, including `job batch` for dependent steps.
 
 ## Команды
 

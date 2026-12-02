@@ -1,11 +1,15 @@
-# CLI command shortlist — use these instead of throwaway C#
+# CLI command shortlist — map of ready-made commands
 
-Before writing `script eval` C# to *read or find* something in a live Editor,
-check this table: a dedicated Pipeline command almost always does it without
-compile errors, domain reloads or cleanup. `script eval` is for what no
-command covers. Verified live against CLI 1.1.0 + com.unity.pipeline 1.0.0/1.0.1 —
-re-verify with `unity command --detail full --format json` on other versions,
-since names and parameters come from the Editor.
+Use this table as a map of covered read/search tasks. Prefer a listed command,
+alone or in a short batch, when it directly returns the answer. Read-only
+`script eval` remains appropriate for computed inspection, filtering,
+comparison or aggregation over live objects when no command returns the
+needed answer. Do not build a long CLI chain solely to avoid eval; a short,
+precise chain is fine when it answers the question directly and cheaply. This
+shortlist is not a ban on eval. Verified live against CLI 1.1.0 +
+com.unity.pipeline 1.0.0/1.0.1 — re-verify with
+`unity command --detail full --format json` on other versions, since names and
+parameters come from the Editor.
 
 Every example assumes `--project-path <project>` passed before the command
 name. Multi-result commands stream **one JSON object per line** under
