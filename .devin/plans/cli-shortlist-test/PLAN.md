@@ -238,7 +238,7 @@ output/in/cached токены, число запросов, first/last req input
 
 ### FU3. Новая поведенческая серия после переделки доставки
 
-**Статус: PENDING.**
+**Статус: DONE (2026-12-02), детали в RESULTS.md.**
 
 - Повторить сравнение V-old/V-new на перепроектированной T1
   (`prompts/t1-live-so.txt` с обязательным setup/reset по

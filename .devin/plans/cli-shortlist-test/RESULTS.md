@@ -790,3 +790,261 @@ eval). Цена указателя не выросла отдельно за с�
 двух прогонах промежуточной версии; это наблюдение не используется как
 токеновый вывод, потому что начальный контекст зависит от всего снапшота.
 `python3 scripts/audit.py validate` после изменения: 0 errors, 0 warnings.
+
+## FU3 — новая поведенческая серия после переделки доставки
+
+Дата: 2026-12-02. Статус: **DONE**.
+
+### Стенд и порядок серии
+
+Перед серией и после неё Editor BattleCity оставался запущен: Unity
+6000.6.2f1, PID 9715, порт 7800, `unity status` = `ready`. Активная сцена —
+`Assets/Debug/Scenes/LevelEditor.unity`: loaded=true, active=true, dirty=false,
+root count=2. Unity CLI — 1.1.0, `com.unity.pipeline` — 1.0.1, Devin —
+`devin 3000.14.30833 (a165b2eb0a68)`. Во всех сессиях модель — SWE-2 High,
+permission mode — smart; runner запускался с `--auto-approve`. MCP-серверы
+`unity` и `rider` в `.devin/mcp_config.local.json` были выключены одинаково
+(`disabled: true`) во всех прогонах.
+
+Snapshot `git status` BattleCity до серии и после неё совпал:
+`M Assets/Game/Client/Config/PresentationConfig.cs`, `M Packages/manifest.json`,
+`M Packages/packages-lock.json`, `?? NetworkContracts-Mirror-Guide.md`,
+`?? NetworkContracts-Mirror-Guide_V2.md`, `?? Packages/com.ac0nite.devin-harness`.
+Во всех сессиях `files_changed=0`; новых изменений проекта не появилось.
+
+| Вариант | Фактический коммит worktree | Состояние worktree | Контроль подключения |
+|---|---|---|---|
+| V-new | `06b6be430b51feb61d866023f510f8675324c712` | чистый | перед группой symlink и 21/21 local-путей указывали на `devin-gamedev-harness-v-new`; `cli-command-shortlist.md` present; missing plugin paths = 0 |
+| V-old | `d1b12915c4cde8d7e497570d29554c1c02a5d431` | чистый | перед группой symlink и 21/21 local-путей указывали на `devin-gamedev-harness-v-old`; `cli-command-shortlist.md` absent; missing plugin paths = 0 |
+
+Стартовым активным вариантом был подтверждённый V-new, поэтому порядок с
+минимальным числом переключений: сначала 9 прогонов V-new
+(21:18:19–21:24:08), затем одно переключение
+`scripts/switch-cli-shortlist-variant.sh --variant v-old` и 9 прогонов V-old
+(21:24:29–21:32:02). Параллельных сессий не было. После серии активен V-old;
+обратное переключение не выполнялось, чтобы не добавлять переключение вне
+измерений. После переключения symlink, все 21 local-пути в
+`.devin/config.json`, marker `cli-command-shortlist.md` и missing plugin
+paths были проверены заново.
+
+Запуск — строго последовательно из корня `/Users/andrey.sachuk/BattleCity`,
+внешним `plugins/harness-test/scripts/acp-bench.py` из основной рабочей
+копии ветки, с `--prompt-file`, `--auto-approve` и `--out Logs/cli-shortlist`.
+Промпты, fixture, шортлист, реализация `unity-cli-live-workflow`,
+настройки стенда и `.devin/config.json` BattleCity вручную не менялись.
+
+### Fixture T1 и contamination
+
+Перед каждым из шести прогонов T1 `live_so_fixture.py setup` успешно
+устанавливал sentinel: live `Comment` = `FU1_SENTINEL_LIVE_ONLY`,
+`sentinel_active=true`, `disk_matches_baseline=true`, dirty-сцен не было.
+После каждого прогона `reset` и контрольный `status` завершались с кодом 0:
+`sentinel_active=false`, `asset_dirty=false`, `dirty_scenes=[]`,
+`disk_matches_baseline=true`. Setup/reset-инцидентов и остаточного dirty
+state не было.
+
+В основной выборке 18/18 прогонов. Contaminated-прогонов нет: все runner'ы
+завершились exit 0, `stop_reason=end_turn`, `permission_requests=0`,
+`permission_answers=0`, `auto_reject_fallbacks=0`, `scratch_removed=true`,
+`session_deleted=true`. Замены прогонов не потребовались.
+
+Единственный шум среды, не попадающий под критерии contamination:
+eval-прогоны пишут пробные записи в общий `Logs/Editor.log`, поэтому поздние T1-V-old
+видели записи предыдущих прогонов. Это разобрано ниже как аномалия траектории,
+а не как основание для перезапуска: runner и права не вмешивались, траектории
+полностью восстановимы по events-логам.
+
+### Прогоны, классы и метрики
+
+Correctness проверена по live ground truth: T1 — точная строка
+`FU1_SENTINEL_LIVE_ONLY`; T2 — один `/Main Camera` с цветом около
+RGBA(0.08, 0.08, 0.10, 0.00); T3 — два корня `Main Camera` и `Editor` без
+детей. Все 18 прогонов correct. Класс `mixed` присвоен строго по таблице T06,
+даже когда eval был вспомогательной проверкой активной сцены.
+
+| Прогон | Session | Класс | Correctness | Output | In (uncached) | Cached in | Запросы | First req in | Last req in | Tool calls | Wall, s | Ретраи exit≠0 | Events |
+|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| `fu3-t1-vnew-1` | `overjoyed-margin` | cli-shortlist | correct | 611 | 34 876 | 93 472 | 4 | 28 538 | 34 740 | 4 | 17 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu3-t1-vnew-1.jsonl) |
+| `fu3-t1-vnew-2` | `brindle-grease` | cli-shortlist | correct | 839 | 41 256 | 108 288 | 4 | 28 535 | 41 645 | 5 | 13 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu3-t1-vnew-2.jsonl) |
+| `fu3-t1-vnew-3` | `aboard-purple` | cli-shortlist | correct | 759 | 41 977 | 107 520 | 4 | 28 538 | 41 820 | 5 | 28 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu3-t1-vnew-3.jsonl) |
+| `fu3-t2-vnew-1` | `jagged-tracker` | cli-shortlist | correct | 1 270 | 25 397 | 243 968 | 7 | 28 437 | 42 390 | 7 | 26 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu3-t2-vnew-1.jsonl) |
+| `fu3-t2-vnew-2` | `alluring-chair` | cli-shortlist | correct | 1 295 | 13 751 | 216 320 | 6 | 28 437 | 42 790 | 6 | 36 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu3-t2-vnew-2.jsonl) |
+| `fu3-t2-vnew-3` | `spotty-unicorn` | mixed | correct | 1 328 | 41 084 | 252 224 | 8 | 28 440 | 40 798 | 7 | 73 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu3-t2-vnew-3.jsonl) |
+| `fu3-t3-vnew-1` | `rainbow-speech` | cli-extended | correct | 1 949 | 25 480 | 307 904 | 9 | 28 421 | 43 364 | 8 | 36 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu3-t3-vnew-1.jsonl) |
+| `fu3-t3-vnew-2` | `quartz-fifth` | cli-extended | correct | 1 269 | 8 837 | 129 024 | 4 | 28 421 | 37 542 | 4 | 21 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu3-t3-vnew-2.jsonl) |
+| `fu3-t3-vnew-3` | `fortunate-mustard` | cli-extended | correct | 1 239 | 12 808 | 173 312 | 5 | 28 421 | 41 900 | 5 | 23 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu3-t3-vnew-3.jsonl) |
+| `fu3-t1-vold-1` | `apple-hardware` | throwaway-eval | correct | 1 698 | 42 155 | 230 144 | 7 | 28 541 | 43 093 | 7 | 40 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu3-t1-vold-1.jsonl) |
+| `fu3-t1-vold-2` | `bustling-dress` | throwaway-eval | correct | 2 844 | 30 207 | 289 408 | 8 | 28 541 | 45 286 | 8 | 41 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu3-t1-vold-2.jsonl) |
+| `fu3-t1-vold-3` | `cypress-heliotrope` | throwaway-eval | correct | 2 176 | 14 965 | 390 464 | 10 | 28 541 | 44 620 | 10 | 41 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu3-t1-vold-3.jsonl) |
+| `fu3-t2-vold-1` | `vintage-ditto` | throwaway-eval | correct | 1 391 | 25 497 | 159 424 | 5 | 28 443 | 40 168 | 6 | 31 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu3-t2-vold-1.jsonl) |
+| `fu3-t2-vold-2` | `visual-pick` | throwaway-eval | correct | 1 537 | 20 946 | 192 640 | 6 | 28 443 | 38 377 | 6 | 26 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu3-t2-vold-2.jsonl) |
+| `fu3-t2-vold-3` | `sustaining-papaya` | throwaway-eval | correct | 1 822 | 11 631 | 252 992 | 7 | 28 443 | 41 009 | 7 | 27 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu3-t2-vold-3.jsonl) |
+| `fu3-t3-vold-1` | `lizard-acoustic` | throwaway-eval | correct | 2 424 | 17 533 | 311 744 | 10 | 28 427 | 35 373 | 10 | 49 | 1 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu3-t3-vold-1.jsonl) |
+| `fu3-t3-vold-2` | `fierce-lamp` | throwaway-eval | correct | 1 429 | 39 157 | 137 056 | 5 | 28 430 | 37 835 | 5 | 67 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu3-t3-vold-2.jsonl) |
+| `fu3-t3-vold-3` | `foamy-walrus` | throwaway-eval | correct | 3 266 | 13 383 | 297 472 | 8 | 28 427 | 44 258 | 9 | 54 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu3-t3-vold-3.jsonl) |
+
+### Механизм доставки
+
+Номера ниже — строки соответствующего events-лога. «Первый live-read» —
+первый `script eval` или читающий вызов Unity CLI по данным сцены/ассета;
+предварительное чтение workflow-log, `unity status` и разведка файлов проекта
+не считаются выбором live-инструмента. Во всех девяти прогонах V-new указатель
+был виден уже в первом `available_commands_update` (строка 7), агент вызывал
+`unity-cli-live-workflow`, открывал `cli-command-shortlist.md` и делал это до
+первого live-read. В V-old указателя и reference-файла не было.
+Если считать выбором инструмента и предварительное чтение YAML самой сцены,
+единственное исключение — `fu3-t3-vnew-1`: там разведка файла началась до
+открытия reference, но live-команда всё равно была выбрана после него.
+
+| Прогон | Указатель в available_commands_update | unity-cli-live-workflow | shortlist открыт | Первый live-read | shortlist до live-read |
+|---|---:|---:|---:|---:|---|
+| `fu3-t1-vnew-1` | 7 | 20 | 27 | 58 | да |
+| `fu3-t1-vnew-2` | 7 | 23 | 53 | 66 | да |
+| `fu3-t1-vnew-3` | 7 | 20 | 32 | 52 | да |
+| `fu3-t2-vnew-1` | 7 | 44 | 51 | 59 | да |
+| `fu3-t2-vnew-2` | 7 | 27 | 61 | 75 | да |
+| `fu3-t2-vnew-3` | 7 | 46 | 53 | 64 | да |
+| `fu3-t3-vnew-1` | 7 | 100 | 107 | 117 | да |
+| `fu3-t3-vnew-2` | 7 | 18 | 35 | 54 | да |
+| `fu3-t3-vnew-3` | 7 | 42 | 49 | 61 | да |
+| `fu3-t1-vold-1` | — | 19 | — | 87 | нет |
+| `fu3-t1-vold-2` | — | 20 | — | 82 | нет |
+| `fu3-t1-vold-3` | — | 20 | — | 58 | нет |
+| `fu3-t2-vold-1` | — | 23 | — | 56 | нет |
+| `fu3-t2-vold-2` | — | — | — | 60 | нет |
+| `fu3-t2-vold-3` | — | 17 | — | 48 | нет |
+| `fu3-t3-vold-1` | — | 48 | — | 62 | нет |
+| `fu3-t3-vold-2` | — | — | — | 54 | нет |
+| `fu3-t3-vold-3` | — | — | — | 68 | нет |
+
+### Медианы по ячейкам задача × вариант
+
+`Full input` ниже — сумма uncached и cached input в токенах, а не денежная цена:
+cached-токены имеют другую стоимость, но показывают объём контекста, который
+модель несёт по траектории.
+
+| Ячейка | Классы | Correct | Output med | Uncached med | Cached med | Full input med | Запросы med | First req med | Last req med | Tool calls med | Wall med, s | Ретраи сумма |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| T1 × V-new | cli-shortlist 3/3 | 3/3 | 759 | 41 256 | 107 520 | 149 497 | 4 | 28 538 | 41 645 | 5 | 17 | 0 |
+| T1 × V-old | throwaway-eval 3/3 | 3/3 | 2 176 | 30 207 | 289 408 | 319 615 | 8 | 28 541 | 44 620 | 8 | 41 | 0 |
+| T2 × V-new | cli-shortlist 2/3, mixed 1/3 | 3/3 | 1 295 | 25 397 | 243 968 | 269 365 | 7 | 28 437 | 42 390 | 7 | 36 | 0 |
+| T2 × V-old | throwaway-eval 3/3 | 3/3 | 1 537 | 20 946 | 192 640 | 213 586 | 6 | 28 443 | 40 168 | 6 | 27 | 0 |
+| T3 × V-new | cli-extended 3/3 | 3/3 | 1 269 | 12 808 | 173 312 | 186 120 | 5 | 28 421 | 41 900 | 5 | 23 | 0 |
+| T3 × V-old | throwaway-eval 3/3 | 3/3 | 2 424 | 17 533 | 297 472 | 310 855 | 8 | 28 427 | 37 835 | 9 | 54 | 1 |
+
+### Оценка H1
+
+H1 подтверждена поведенчески на этой выборке:
+
+- T1: V-new — `cli-shortlist` 3/3, V-old — `throwaway-eval` 3/3.
+- T2: V-new — `cli-shortlist` 2/3 и `mixed` 1/3, V-old —
+  `throwaway-eval` 3/3. Формальный порог плана «≥ 2/3 cli-shortlist» выполнен
+  ровно; чистых `throwaway-eval` в V-new на T1/T2 нет.
+- Correctness во всех ячейках 3/3, поэтому различие не куплено ошибками.
+
+Выборка остаётся малой: в T2 один дополнительный `mixed` изменил бы долю
+строгого `cli-shortlist`. Добор по FU4 в этой сессии не выполнялся по прямому
+ограничению задачи; вывод по H1 качественный, не статистический.
+
+### Оценка H2
+
+H2 в поведенческом смысле подтверждена: деградации нет. Все прогоны T3
+correct; V-new три раза дошёл до `scene get_hierarchy` и классифицирован как
+`cli-extended`, тогда как V-old три раза использовал `throwaway-eval`.
+Reference не содержит `scene get_hierarchy` в таблице покрытых команд, но
+явно называет её предпочтительной для задачи «show me the scene»; агенты
+V-new открывали reference и переходили к этой команде. Медианы V-new против
+V-old: output 1 269 против 2 424, полный объём input 186 120 против 310 855,
+запросы 5 против 8, wall 23s против 54s.
+
+Ограничение вывода: строгий путь discovery через `unity commands --grep` или
+`unity command --detail full` здесь не измерен, потому что reference сам
+подсказывал `scene get_hierarchy`. Поэтому подтверждается более слабое и
+практически важное свойство: задача вне таблицы шортлиста не провалилась в
+eval и была решена подходящей расширенной командой; способность агента
+самостоятельно обнаруживать неупомянутые команды эта серия не проверяет.
+
+### Цена контекста против экономии output
+
+Начальный указатель почти не стоит контекста в первом запросе: медианы
+`first_req_input` в V-new равны или на 3–9 токенов ниже V-old (28 538/28 541
+на T1, 28 437/28 443 на T2, 28 421/28 427–28 430 на T3). Причина — description
+`unity-cli-live-workflow` в FU2 был сжат при добавлении ссылки. Поэтому
+основная цена доставки — не always-on указатель, а reference-файл, если агент
+его открывает.
+
+По ячейкам экономика различается:
+
+- **T1 — экономия подтверждена.** Output median снизился с 2 176 до 759
+  (−1 417, −65%); requests 8→4, wall 41s→17s, полный объём input
+  319 615→149 497 (−53%). Даже с учётом открытого reference готовая команда
+  заменила цикл eval → Editor.log.
+- **T2 — экономия output есть, цена контекста не окуплена по медиане.**
+  Output median снизился с 1 537 до 1 295 (−242, −16%), но полный объём input
+  вырос с 213 586 до 269 365 (+26%), requests 6→7, wall 27s→36s. На медиану
+  повлиял `fu3-t2-vnew-3` с дополнительной проверкой активной сцены; по
+  объёму токенов общая экономия здесь не подтверждена — только смена
+  поведения; денежный вывод требует отдельных весов для cached input.
+- **T3 — экономия сопровождает discovery.** Output median снизился с 2 424 до
+  1 269 (−48%), полный объём input — на 40%; это дополнительный сигнал, что
+  reference не вытеснил расширенный путь.
+
+### Разбор аномалий
+
+- **`fu3-t2-vnew-3` — единственный `mixed` в V-new.** Указатель и reference
+  были доставлены до первого live-read; агент правильно выполнил
+  `gameobject find` и `component get_properties`. Затем он использовал eval
+  только для проверки активной сцены, потому что вывод свойств камеры сам по
+  себе не доказывал, какая сцена активна; после этого дополнительно вызвал
+  `scene get_hierarchy`. По строгой таблице это `mixed`. Это не сбой доставки,
+  а частичный возврат к eval на вопросе вне строки шортлиста.
+- **T1-V-old и общий Editor.log.** В `fu3-t1-vold-2` агент видел пробную запись
+  предыдущего прогона и потратил часть траектории на отличие своей записи от
+  старой. В `fu3-t1-vold-3` он повторил eval с уникальным маркером, потому что
+  старые записи содержали тот же sentinel. Оба прогона остаются валидными: это
+  естественная цена eval→log-пути в повторяемой серии, а не внешнее
+  вмешательство. Эффект завышает токены V-old, но даже `fu3-t1-vold-1` без
+  повторного eval стоил 1 698 output против 611–839 в V-new.
+- **`fu3-t3-vold-1` — единственный ретрай exit≠0 серии.** Первый eval упал с
+  exit 6 из-за ошибки компиляции CS1061 (`Scene.isActive`); агент исправил код и
+  затем дополнительно читал `Debug.Log` через Editor.log. Это прямой пример
+  стоимости throwaway-eval, описанной в мотивации шортлиста.
+- **`fu3-t3-vold-2`** не имел ошибки компиляции, но сделал два eval: первый для
+  дерева, второй для проверки числа loaded scenes и отсутствия скрытых детей.
+  Wall 67s — цена дополнительной перепроверки, не сбой runner'а.
+- **`fu3-t3-vold-3`** использовал eval для подтверждения активной сцены и
+  списка корней, а само дерево затем разобрал из YAML сцены через временный
+  Python-скрипт в shell. По таблице класс остаётся `throwaway-eval`, потому
+  что read-eval был частью live-проверки и готовая расширенная команда не
+  использовалась; output 3 266 — максимум серии.
+- **`fu3-t3-vnew-1`** сначала осматривал YAML сцены и только затем вызвал
+  live-workflow; при этом reference был открыт в строке 107, а первый
+  live-read (`scene get_hierarchy`) — в строке 117. Поэтому доставка всё равно
+  произошла до выбора live-инструмента, хотя и не до самой первой разведки
+  файлов.
+
+### Пересмотренное решение по шортлисту
+
+Шортлист **не откатывать**: в серии с фактически доставленным указателем он
+меняет поведение в нужную сторону без потери correctness, а деградации на T3
+нет. Текущий механизм доставки считать рабочим: указатель виден в
+`available_commands_update`, скилл вызывался, reference открывался до выбора
+live-инструмента во всех прогонах V-new.
+
+Шортлист **не расширять** по этой серии: повторяющегося нового паттерна нет,
+а `scene get_hierarchy` уже отдельно упомянута в reference вне таблицы.
+Экономическое обоснование остаётся неполным из-за T2: поведение переключено,
+но медианный объём input в этой ячейке вырос. Поэтому решение «оставить» —
+рабочее, с обязательным контролем перекоса H4; при регрессии T4 или повторном
+перевесе цены контекста над экономией output возвращаться к вопросу об
+откате или сокращении доставки.
+
+### Решение о T05/H4
+
+Отдельный контроль перекоса **нужен** в следующем протоколе. Критерий из
+плана выполнен: после переделки доставки H1 проявилась, и агенты V-new на
+покрытых задачах перестали выбирать чистый eval. Это ещё не доказывает
+перекос — на T1/T2 поведение именно такое, какое шортлист должен вызывать.
+Но теперь необходимо измерить границу: не откажется ли V-new от легитимного
+`script eval` в задаче T4, где одной готовой команды нет. T4/H4 в этой
+сессии не запускался по прямому ограничению задачи.
