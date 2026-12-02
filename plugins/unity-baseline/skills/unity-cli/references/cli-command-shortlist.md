@@ -1,13 +1,12 @@
 # CLI command shortlist — map of ready-made commands
 
-Use this table as a map of covered read/search tasks. First check whether a
-ready command, alone or in a short batch, directly returns the answer; if so,
-prefer that path. Read-only `script eval` remains appropriate for computed
-inspection, filtering, comparison or aggregation over live objects when
-neither a ready command nor a short batch returns the needed answer. Do not
-build a long CLI chain solely to avoid eval; a short, precise chain is fine
-when it answers the question directly and cheaply. This shortlist is not a
-ban on eval. Verified live against CLI 1.1.0 +
+For an intent covered here, run its mapped command (or a short batch) first
+when it returns the requested data. Do not start with `script eval` as an
+equivalent shortcut for that read. Use read-only eval if the command result is
+incomplete or the request needs computation, filtering, comparison or
+aggregation over live objects. Do not build a long CLI chain solely to avoid
+eval; a short, direct chain is fine when it answers the question cheaply.
+This shortlist is not a ban on eval. Verified live against CLI 1.1.0 +
 com.unity.pipeline 1.0.0/1.0.1 — re-verify with
 `unity command --detail full --format json` on other versions, since names and
 parameters come from the Editor.

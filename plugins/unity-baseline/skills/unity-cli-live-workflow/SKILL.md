@@ -1,11 +1,12 @@
 ---
 name: unity-cli-live-workflow
 description: >
-  Использовать при любом `unity command` с живым Editor: статусы, тесты, eval, скриншоты,
-  диагностика listener. Сцены — через `unity command`, не YAML; batch — если Editor нельзя оставить.
-  Для чтения/поиска проверь, даёт ли готовая команда или короткий batch прямой ответ;
-  если да — предпочти его. Read-only `script eval` допустим, если команда/batch не дают нужный ответ.
-  Не строить длинную цепочку ради отказа от eval. [Карта команд](../unity-cli/references/cli-command-shortlist.md).
+  Использовать при `unity command` с живым Editor: статус, тесты, eval, скриншоты.
+  Сцены — через CLI, не YAML; batch — если Editor надо закрыть. Для read/search-интента
+  из shortlist сначала выполни указанную команду/короткий batch, если он возвращает ответ;
+  не начинай с eval для того же чтения. Eval допустим при неполном ответе или для
+  вычислений, фильтрации и агрегации. Не строй длинную CLI-цепочку ради отказа от eval.
+  [Карта команд](../unity-cli/references/cli-command-shortlist.md).
 ---
 
 # Unity CLI против живого Editor
@@ -15,10 +16,10 @@ description: >
 а не правкой YAML-файлов сцен. Batch (`unity run` / `unity test` /
 `unity build`) — только когда Editor нельзя оставить открытым.
 
-> **Choosing a read/search path?** First check whether a ready command or short batch directly returns
-> the requested answer; if so, prefer it. Read-only eval remains valid for computed inspection,
-> filtering, comparison or aggregation over live objects when neither returns the needed answer.
-> Avoid a long chain built only to avoid eval; a short, direct chain is fine.
+> **Command-first gate for reads/searches:** Match the intent to the shortlist before writing eval.
+> If its command or a short batch returns the requested data, run that path first; do not start with
+> eval as an equivalent shortcut. Use read-only eval if the command result is incomplete or the
+> request requires computation, filtering, comparison or aggregation. Avoid long command chains.
 > [cli-command-shortlist.md](../unity-cli/references/cli-command-shortlist.md) lists covered intents,
 > verified syntax and pitfalls, including `job batch` for dependent steps.
 

@@ -44,10 +44,12 @@ unity command editor.playmode start   # run one — e.g. enter Play mode
 unity command script eval 'new UnityEngine.GameObject("Joe");'
 ```
 
-> **Reading or searching live data?** First check whether a ready command or short batch directly
-> returns the requested answer; if so, prefer it. Read-only `script eval` remains valid when neither
-> returns the needed answer. The [cli-command-shortlist.md](references/cli-command-shortlist.md) maps
-> covered intents to commands, with verified syntax and pitfalls, including `job batch`.
+> **Command-first for covered reads:** Match the intent to
+> [cli-command-shortlist.md](references/cli-command-shortlist.md) before writing eval. If its ready
+> command or a short batch returns the requested data, run that path first; do not start with eval as
+> an equivalent shortcut. Use read-only eval if the result is incomplete or the request needs
+> computation, filtering, comparison or aggregation. The shortlist includes verified syntax and
+> pitfalls, including `job batch`.
 
 > **Verifying a running game, not just editing a scene?** Entering Play mode is setup, not proof:
 > an unfocused Editor or a locked desktop can freeze at frame 1 while `unity status` still reports it
