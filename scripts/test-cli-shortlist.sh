@@ -122,11 +122,17 @@ fi
 # первое скалярное поле — value-формат у массивов/объектов версионируется
 # отдельно и не должен делать тест флейки
 FIELD_NAME=""
+FIELDS_SCANNED=0
+FIELDS_FAILED=0
 if [ -n "$SO_CANDIDATES" ]; then
   while IFS= read -r candidate; do
     [ -n "$candidate" ] || continue
     unity command --project-path "$PROJECT" component get_fields --target "$candidate" --format json >"$OUT" 2>"$ERR" </dev/null
-    [ $? -eq 0 ] || continue
+    if [ $? -ne 0 ]; then
+      FIELDS_FAILED=$((FIELDS_FAILED+1))
+      continue
+    fi
+    FIELDS_SCANNED=$((FIELDS_SCANNED+1))
     CANDIDATE_FIELD=$(OUT="$OUT" python3 - <<'PY'
 import json,os
 for line in open(os.environ["OUT"]):
@@ -157,6 +163,8 @@ fi
 # 4. get_fields --field X --detail value — exit 0, сырое JSON-значение
 if [ -n "$SO_PATH" ] && [ -n "$FIELD_NAME" ]; then
   run_case get-field-value 0 component get_fields --target "$SO_PATH" --field "$FIELD_NAME" --detail value
+elif [ -n "$SO_PATH" ]; then
+  skip get-field-value "нет скалярного поля у первых SO-кандидатов (прочитано $FIELDS_SCANNED, ошибок get_fields $FIELDS_FAILED)"
 else
   skip get-field-value "нет поля из кейса 3"
 fi
