@@ -15,6 +15,11 @@ description: >
 а не правкой YAML-файлов сцен. Batch (`unity run` / `unity test` /
 `unity build`) — только когда Editor нельзя оставить открытым.
 
+> **About to write `script eval` C# just to read or find something** (a ScriptableObject's fields,
+> GameObjects, a component's properties, assets)? Dedicated commands do it without compile errors:
+> [cli-command-shortlist.md](../unity-cli/references/cli-command-shortlist.md) — intent → command map with
+> verified syntax and pitfalls, incl. `job batch` for dependent steps.
+
 ## Команды
 
 ```bash
