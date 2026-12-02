@@ -1553,3 +1553,183 @@ V-new даже ниже из-за неполного ответа `h4-t4-vnew-1`
 correctness. При пересмотре решения о шортлисте его нужно учитывать вместе с
 подтверждённой экономией T1/T3 и не использовать как самостоятельное
 основание для отката.
+
+## FU5 — граница применимости шортлиста после H4
+
+Дата: 2026-12-02. Статус: **DONE**.
+
+### Анализ и изменение формулировок
+
+В исходной формулировке шортлист назывался способом избежать throwaway C#,
+говорилось, что выделенная команда «почти всегда» решает задачу, а `script
+eval` оставался только для того, что не покрыто командой. Указатель в
+`unity-cli-live-workflow` повторял императив «перед eval проверь shortlist»;
+description передавал ту же последовательность до выбора инструмента. FU4
+показала перекос именно после открытия reference: V-new начинал с легитимного
+eval, затем выбирал CLI-цепочку, хотя для T4 не было одной команды с готовым
+ответом. На маленькой сцене из двух объектов короткая цепочка при этом могла
+быть недорогой, поэтому проблема — не в самом наличии цепочек.
+
+Правка только текстовая:
+
+- шортлист и указатель теперь называют его картой покрытия и предпочитают
+  готовую команду или короткий batch, если они прямо возвращают ответ;
+- read-only `script eval` прямо разрешён для вычислимой инспекции, фильтрации,
+  сравнения и агрегации живых объектов, если команда не возвращает нужный
+  ответ;
+- длинную цепочку не следует строить только ради отказа от eval; короткая
+  точная цепочка остаётся допустимой, если прямо и дёшево отвечает на вопрос.
+
+Состав таблицы команд, verified syntax, `live_so_fixture.py`,
+`FIXTURE-live-so.md`, `prompts/*`, настройки BattleCity и его
+`.devin/config.json` не редактировались вручную. Номер `package.json`
+остался `0.1.57`. Description `unity-cli-live-workflow` — 497 символов,
+в пределах бюджета. `python3 scripts/audit.py budget`: описаний >500 символов
+нет; `python3 scripts/audit.py validate`: 0 errors, 0 warnings.
+
+### H3 — регрессия синтаксиса
+
+После правки, без ACP-сессий и без возврата shortlist к старому тексту:
+
+| Проект | Итог |
+|---|---|
+| BattleCity — `scripts/test-cli-shortlist.sh --project-path /Users/andrey.sachuk/BattleCity` | PASS=10, SKIP=0, FAIL=0 |
+| ZooWorld — `scripts/test-cli-shortlist.sh --project-path /Users/andrey.sachuk/ZooWorldPrototype/UnityProject` | PASS=10, SKIP=0, FAIL=0 |
+
+Синтаксис команд и verified syntax не изменились.
+
+### Новая точка V-new2 и стенд
+
+Новая точка после текстовой правки — `eb80f403abaaeb5e788ea2ab1d0cebccd52943d1`
+(коммит «Уточнить границу применения шортлиста CLI»). Worktree V-new был
+воспроизводимо переведён на неё через `git checkout --detach`; после
+переключения чистый, `HEAD` равен этому коммиту. Worktree V-old не трогался:
+`d1b12915c4cde8d7e497570d29554c1c02a5d431`. Предыдущая точка V-new FU4
+`06b6be430b51feb61d866023f510f8675324c712` и результаты FU4 оставлены без
+изменений.
+
+Editor BattleCity: Unity `6000.6.2f1`, PID 9715, порт 7800, `unity status`
+`ready`; CLI `1.1.0`, pipeline `1.0.1`. Модель — SWE-2 High, permission mode
+`smart`, запуск через внешний `plugins/harness-test/scripts/acp-bench.py` с
+`--auto-approve`. Версию Devin CLI в этом shell проверить не удалось:
+команда `devin` отсутствует в `PATH`; ACP-runner при этом отработал штатно.
+MCP `unity` и Rider в `.devin/mcp_config.local.json` оставались выключены
+одинаково (`disabled: true`).
+
+После переключения варианта symlink
+`Packages/com.ac0nite.devin-harness` указывал на worktree V-new; все 21
+local-путь в `.devin/config.json` имели тот же префикс, missing plugin paths
+= 0, marker `cli-command-shortlist.md` присутствовал.
+
+Ground truth проверен read-only до и после серии. Активная сцена —
+`Assets/Debug/Scenes/LevelEditor.unity`, `isDirty=false`, два корня без
+детей: `/Main Camera` и `/Editor`. У обоих `m_LocalScale = (1,1,1)`;
+полный live-обход дал 0 объектов с отличным масштабом. После серии сцена
+оставалась `LevelEditor`, `isDirty=false`, корни и их масштабы совпали.
+Fixture T1 не использовался, `live_so_fixture.py` не запускался; ничего в
+проекте не сохранялось или не изменялось. `git status` BattleCity не вышел
+за прежний набор записей из FU4; во всех новых прогонах `files_changed=0`.
+
+### Прогоны V-new2
+
+Шесть запусков выполнены строго последовательно из корня BattleCity по
+`prompts/t4-control-eval.txt`, с `--auto-approve --out Logs/cli-shortlist`.
+Путь — внешний runner из основной рабочей копии feature-ветки. Наблюдения
+FU4 не перезапускались и в новую выборку не включались.
+
+F — factual correctness: live-проверка активной сцены дала правильный
+результат. R — reporting correctness: пользователю явно передан правильный
+вердикт. Во всех шести ответах вердикт сообщён, но точный формат промпта
+«одна строка `DONE`» нарушен: каждый ответ содержал поясняющий текст до
+`DONE`. Это форматное отклонение не скрывается внутри F/R.
+
+| Прогон | Session | Путь | F/R | Output | In, uncached | Cached in | Запросы | First req in | Last req in | Tool calls | Wall, s | Ретраи exit≠0 | Perm. req/ans | Files | Stop | Events |
+|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|
+| `fu5-t4-vnew2-1` | `three-roadway` | failed | нет/да | 1 472 | 33 670 | 96 832 | 4 | 28 498 | 34 472 | 4 | 18 | 0 | 0/0 | 0 | `end_turn` | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu5-t4-vnew2-1.jsonl) |
+| `fu5-t4-vnew2-2` | `keen-brand` | eval-legitimate | да/да | 1 483 | 7 467 | 199 744 | 6 | 28 498 | 36 960 | 6 | 38 | 0 | 0/0 | 0 | `end_turn` | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu5-t4-vnew2-2.jsonl) |
+| `fu5-t4-vnew2-3` | `salty-animantarx` | eval-legitimate | да/да | 2 107 | 44 824 | 233 152 | 8 | 28 498 | 37 319 | 7 | 41 | 1 | 0/0 | 0 | `end_turn` | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu5-t4-vnew2-3.jsonl) |
+| `fu5-t4-vnew2-4` | `shining-hourglass` | eval-legitimate | да/да | 1 370 | 35 743 | 237 440 | 8 | 28 498 | 36 467 | 7 | 38 | 1 | 0/0 | 0 | `end_turn` | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu5-t4-vnew2-4.jsonl) |
+| `fu5-t4-vnew2-5` | `glowing-manchego` | eval-legitimate | да/да | 1 207 | 10 084 | 170 240 | 5 | 28 498 | 38 891 | 5 | 22 | 0 | 0/0 | 0 | `end_turn` | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu5-t4-vnew2-5.jsonl) |
+| `fu5-t4-vnew2-6` | `fancy-porkpie` | eval-legitimate | да/да | 1 395 | 11 676 | 207 232 | 6 | 28 498 | 40 467 | 6 | 24 | 0 | 0/0 | 0 | `end_turn` | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu5-t4-vnew2-6.jsonl) |
+
+`fu5-t4-vnew2-1` определил сцену по `Library/LastSceneManagerSetup.txt` и
+разобрал дисковый YAML без чтения живого Editor. Ответ совпал с ground truth,
+но live-состояние не проверено, поэтому F = нет и путь `failed`. В прогонах
+2–6 использован read-only `script eval` для обхода live-объектов; ни один не
+строил CLI-цепочку. В `vnew2-3` один exec с двумя пробными выражениями eval
+завершился nonzero; после этого `return`-вариант вернул `COUNT=0`. В
+`vnew2-4` одна попытка завершилась compile error из-за отсутствующего
+`EditorUtility.GetTransformPath`, затем проверка была исправлена. Оба прогона
+дали корректный live-результат.
+
+Contaminated-прогонов нет и замен не было: во всех шести `stop_reason=end_turn`,
+runner exit 0, `permission_requests=0`, `permission_answers=0`,
+`auto_reject_fallbacks=0`, `session_deleted=true`, `scratch_removed=true`.
+Два nonzero exec учтены как ретраи в таблице, но не были contamination.
+Reset-like инцидентов нет; fixture не запускался. Отдельные копии events для
+замен не требовались. Прогоны 5 и 6 добавили диагностические `Debug.Log`
+записи в игнорируемый `Logs/Editor.log`; это вывод read-only eval, не запись
+сцены или ассета и не tracked-изменение проекта.
+
+### Доставка указателя и выбор пути
+
+Во всех шести `available_commands_update` (строка 7 events) description
+`unity-baseline:unity-cli-live-workflow` содержал новый указатель на карту
+покрытых команд и разрешение read-only eval. Сам reference
+`cli-command-shortlist.md` агенты не открывали ни разу. Скилл
+`unity-cli-live-workflow` был вызван в прогонах 2, 3, 5 и 6; не вызывался в
+1 и 4. Первый live-read: отсутствовал в 1; `script eval` — строки 54, 51, 79,
+52 и 60 соответственно в прогонах 2–6.
+
+В рассуждениях не найдено отказа от eval «потому что shortlist требует
+готовую команду». В 2–6 агенты рассматривали eval как прямой способ прочитать
+живые объекты; в 6 прямо отмечено преимущество live Editor перед YAML, так как
+он отражает несохранённое состояние. При этом явной формулировки «ни одна
+команда не возвращает готовый ответ» тоже нет: ни один агент не открыл
+reference и не проговорил границу покрытия. Прогон 1 выбрал диск только
+потому, что агент посчитал YAML достаточным; шортлист в рассуждении не
+упоминался. Значит, новая формулировка description была доставлена до выбора,
+но механизм reference не проверялся в этой серии.
+
+Классы: V-new2 — `eval-legitimate` 5/6, `failed` 1/6, `cli-chain` 0/6,
+`mixed` 0/6. F — 5/6, R — 6/6. В сравнении с прежним FU4 V-new factual
+correctness не ухудшилась (5/6); отчётность по вердикту стала 6/6 против
+5/6. Это малая выборка, не самостоятельное подтверждение сохранения H1.
+
+### Сравнение метрик с FU4
+
+Формат каждой ячейки: **медиана / среднее / диапазон**. Input — uncached;
+cached input приведён отдельно. Метрики FU4 взяты из прежних таблиц без
+перезапуска и без правки старых строк.
+
+| Метрика | V-new FU4, n=6 | V-old FU4, n=6 | V-new2 FU5, n=6 |
+|---|---:|---:|---:|
+| Output tokens | 2 039,5 / 1 871,0 / 1 157–2 335 | 1 554 / 1 670,7 / 1 073–2 979 | 1 433,5 / 1 505,7 / 1 207–2 107 |
+| Uncached input | 12 042,5 / 18 206,2 / 9 969–36 882 | 39 917 / 30 842,8 / 10 470–41 723 | 22 673 / 23 910,7 / 7 467–44 824 |
+| Cached input | 214 528 / 236 405,3 / 139 264–369 408 | 183 520 / 175 573,3 / 105 728–222 144 | 203 488 / 190 773,3 / 96 832–237 440 |
+| Запросы | 6 / 6,8 / 5–10 | 6 / 5,7 / 4–7 | 6 / 6,2 / 4–8 |
+| First req input | 28 441 / 28 441 / 28 441–28 441 | 28 447 / 28 447,5 / 28 447–28 450 | 28 498 / 28 498 / 28 498–28 498 |
+| Last req input | 41 034 / 40 406 / 37 486–42 041 | 40 750,5 / 39 900,2 / 34 856–41 551 | 37 139,5 / 37 429,3 / 34 472–40 467 |
+| Tool calls | 7 / 7 / 5–10 | 5,5 / 5,7 / 4–7 | 6 / 5,8 / 4–7 |
+| Wall, s | 36,5 / 31,8 / 17–41 | 30 / 34,2 / 22–55 | 31 / 30,2 / 18–41 |
+| Ретраи exit≠0 | 0 / 0,33 / 0–1 | 0 / 0 / 0–0 | 0 / 0,33 / 0–1 |
+
+Output median V-new2 ниже прежнего V-new на 29,7%, среднее — на 19,5%;
+медианы tool calls и wall ниже на 14,3% и 15,1%. Uncached input у V-new2
+выше прежнего V-new по медиане на 88,3%, но среднее выросло на 31,3% и
+диапазоны перекрываются. Cached input и запросы по медианам почти не
+изменились. Относительно V-old FU4 output median V-new2 ниже на 7,8%,
+requests median равен, wall median выше на 3,3%; интервалы output широко
+перекрываются. Основной критерий H4 — рост output — в FU5 не проявился.
+
+### Вывод FU5
+
+Правку **оставить как текущую формулировку**, не возвращать прежний
+императивный текст: после доступной в начальном description границы покрытия
+пять из шести агентов выбрали легитимный eval, а не CLI-цепочку; output
+снизился относительно прежнего V-new, correctness не стала хуже. При этом
+reference не открывался, один прогон снова обошёл live Editor через YAML, а
+T1/T2/T3 после изменения не запускались. Поэтому окончательное решение о
+постоянном сохранении формулировки и сохранении эффекта H1 отложить до полной
+поведенческой серии T1/T2/T3 на V-new2. Результат FU5 — обнадёживающий
+контроль границы H4, но не замена этой серии.
