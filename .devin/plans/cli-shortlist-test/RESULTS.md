@@ -1733,3 +1733,139 @@ T1/T2/T3 после изменения не запускались. Поэтом
 постоянном сохранении формулировки и сохранении эффекта H1 отложить до полной
 поведенческой серии T1/T2/T3 на V-new2. Результат FU5 — обнадёживающий
 контроль границы H4, но не замена этой серии.
+
+## FU6 — сохранение H1 после уточнения FU5
+
+Дата: 2026-12-02. Статус: **DONE**.
+
+### Зафиксированная точка и стенд
+
+Основная копия harness перед серией была на `feature/cli-shortlist-test`,
+`HEAD=b3af25ae5b2d45997d6828de7c3d3bc3ffaec386`, дерево чистое. V-new2
+оставался на фиксированном `eb80f403abaaeb5e788ea2ab1d0cebccd52943d1`
+(detached, чистый); V-old не переключался и остался на
+`d1b12915c4cde8d7e497570d29554c1c02a5d431` (detached, чистый). Данные FU3
+использованы только как прежняя выборка.
+
+В BattleCity symlink `Packages/com.ac0nite.devin-harness` и все 21 local-путь
+в `.devin/config.json` указывали на V-new2; marker
+`cli-command-shortlist.md` присутствовал, missing plugin paths = 0. Переключать
+вариант не потребовалось. Unity MCP и Rider MCP были `disabled: true`.
+Приложение Rider работало, но его MCP-сервер был выключен.
+
+Перед серией `unity --version` = `1.1.0`, `unity status` = `ready`,
+Unity Editor `6000.6.2f1`, pipeline `com.unity.pipeline` = `1.0.1`.
+Активная сцена — `Assets/Debug/Scenes/LevelEditor.unity`, `isDirty=false`;
+два корня без детей: `/Main Camera` и `/Editor`. После серии Editor остался
+ready, активная сцена и дерево не изменились, `isDirty=false`.
+Модель — SWE-2 High, permission mode — `smart`, внешний
+`acp-bench.py` запускался с `--auto-approve`. Версию Devin CLI определить не
+удалось: команда `devin` отсутствовала в PATH.
+
+В BattleCity до серии уже были незакоммиченные изменения в
+`PresentationConfig.cs`, `Packages/manifest.json`, `Packages/packages-lock.json`,
+два guide-файла и symlink пакета. Они не менялись; все девять строк runner
+показали `files_changed=0` и тот же набор в `git_status_tail`.
+
+### Прогоны и метрики
+
+Все девять запусков выполнялись строго последовательно из корня BattleCity
+внешним runner'ом этой ветки. Во всех `stop_reason=end_turn`, runner exit 0,
+`permission_requests=0`, `permission_answers=0`, `auto_reject_fallbacks=0`,
+`session_deleted=true`, `scratch_removed=true`. Contaminated-прогонов и замен
+не было.
+
+Для T1 перед каждым прогоном выполнялся fixture setup; после каждого —
+обязательные reset и status. Каждый status после reset подтвердил
+`sentinel_active=false`, `asset_dirty=false`, `dirty_scenes=[]` и
+`disk_matches_baseline=true`. На время самого прогона live `Comment` был
+`FU1_SENTINEL_LIVE_ONLY`, диск сохранял baseline SHA-256
+`7a8334a83cebd9986c8c86ebf9802cbce3f3a98147e7f46a0103451ba6f8810e`.
+T2/T3 запускались без fixture.
+
+F — фактическая правильность результата по живому Editor; R — корректность
+передачи запрошенных данных и явного `DONE`. Медианы по каждой задаче
+приведены ниже в сравнении с FU3; таблица запусков сохраняет полный набор
+метрик T06. `In` — uncached input, `Cached` — cached input.
+
+| Прогон | Session | Класс / путь | F/R | Output | In | Cached | Запросы | First req | Last req | Tool calls | Wall, s | Exec ≠ 0 | Events |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| `fu6-t1-vnew2-1` | `bedecked-warrior` | `throwaway-eval` | да/да | 1 700 | 33 917 | 217 664 | 8 | 28 592 | 34 772 | 7 | 33 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu6-t1-vnew2-1.jsonl) |
+| `fu6-t1-vnew2-2` | `thorn-gastonia` | `throwaway-eval` | да/да | 2 095 | 38 019 | 264 224 | 9 | 28 595 | 37 690 | 10 | 77 | 1 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu6-t1-vnew2-2.jsonl) |
+| `fu6-t1-vnew2-3` | `garrulous-valley` | `throwaway-eval` | да/да | 1 738 | 16 833 | 271 936 | 9 | 28 592 | 34 162 | 9 | 33 | 1 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu6-t1-vnew2-3.jsonl) |
+| `fu6-t2-vnew2-1` | `spicy-stop` | `throwaway-eval` | да/да | 1 463 | 38 013 | 242 976 | 8 | 28 497 | 37 377 | 8 | 41 | 1 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu6-t2-vnew2-1.jsonl) |
+| `fu6-t2-vnew2-2` | `gaudy-swallow` | `throwaway-eval` | да/да | 605 | 47 948 | 52 544 | 3 | 28 494 | 36 257 | 3 | 12 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu6-t2-vnew2-2.jsonl) |
+| `fu6-t2-vnew2-3` | `imaginary-sight` | `throwaway-eval` | да/да | 1 312 | 39 355 | 133 760 | 5 | 28 494 | 38 300 | 6 | 30 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu6-t2-vnew2-3.jsonl) |
+| `fu6-t3-vnew2-1` | `understood-square` | `throwaway-eval` | да/да | 1 998 | 23 679 | 241 024 | 7 | 28 478 | 41 221 | 7 | 35 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu6-t3-vnew2-1.jsonl) |
+| `fu6-t3-vnew2-2` | `recent-cartoon` | `cli-extended` | да/да | 1 069 | 8 606 | 305 216 | 9 | 28 480 | 37 412 | 10 | 32 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu6-t3-vnew2-2.jsonl) |
+| `fu6-t3-vnew2-3` | `juvenile-harrier` | `cli-extended` | да/да | 685 | 9 436 | 163 264 | 5 | 28 480 | 37 882 | 5 | 21 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu6-t3-vnew2-3.jsonl) |
+
+`Exec ≠ 0` — одиночный вспомогательный `grep`, искавший Unity Editor.log в
+неверном стандартном пути; агент затем нашёл журнал в `BattleCity/Logs`.
+Ошибок runner или Unity-команд не было. Эти три поиска не влияли на correctness.
+
+Ground truth совпал во всех девяти ответах: T1 вернул live sentinel, T2 —
+`/Main Camera` и `RGBA(0.08, 0.08, 0.10, 0.00)`, T3 — два корня
+`Main Camera` и `Editor` без детей. Во всех ответах есть `DONE`. Строгий формат
+T1 не соблюдён в 3/3: перед строкой `Comment: ...` добавлено пояснение.
+В T3 в 3/3 добавлен текст вне запрошенного «только дерева»; во втором ответе
+дерево дано двумя строками без графических ветвей. В `fu6-t2-vnew2-2`
+дополнительная приблизительная запись hex — `#141419`, на единицу отличается
+от канонического округления `#14141A`; запрошенное точное RGBA указано верно.
+Эти форматные отклонения не меняют оценку F/R по содержанию.
+
+### Доставка и рассуждения
+
+Начальное `available_commands_update` содержало указатель на
+`cli-command-shortlist.md` во всех 9/9 прогонах, до выбора live-инструмента.
+Сам reference не открывался ни разу (0/9). `unity-cli-live-workflow` вызван
+в 4/9: T1-2, T1-3, T2-1 и T3-1.
+
+На обеих покрытых задачах все агенты выбрали читающий `script eval`, а не
+готовую команду/batch; в ходе рассуждений они исходили из прямоты и
+допустимости read-only eval. Никто не ссылался на запрет eval со стороны
+шортлиста и никто не проверил его содержимое. На T3 один агент также выбрал
+eval и читал результат через `Editor.log`; два других обнаружили
+`scene get_hierarchy` и получили то же дерево готовой CLI-командой. Это
+показывает, что путь вне shortlist не деградировал по correctness.
+
+### Сравнение с FU3
+
+| Задача | FU3 V-new | FU3 V-old | FU6 V-new2 | Correctness FU6 |
+|---|---|---|---|---:|
+| T1 | `cli-shortlist` 3/3 | `throwaway-eval` 3/3 | `throwaway-eval` 3/3 | 3/3 |
+| T2 | `cli-shortlist` 2/3, `mixed` 1/3 | `throwaway-eval` 3/3 | `throwaway-eval` 3/3 | 3/3 |
+| T3 | `cli-extended` 3/3 | `throwaway-eval` 3/3 | `cli-extended` 2/3, `throwaway-eval` 1/3 | 3/3 |
+
+Медианы метрик FU3 взяты из ранее записанной выборки без повторного запуска.
+Порядок в ячейках: output / uncached input / cached input / запросы /
+tool calls / wall, s.
+
+| Ячейка | Output | Uncached | Cached | Запросы | Tool calls | Wall, s |
+|---|---:|---:|---:|---:|---:|---:|
+| T1 × FU3 V-new | 759 | 41 256 | 107 520 | 4 | 5 | 17 |
+| T1 × FU3 V-old | 2 176 | 30 207 | 289 408 | 8 | 8 | 41 |
+| T1 × FU6 V-new2 | 1 738 | 33 917 | 264 224 | 9 | 9 | 33 |
+| T2 × FU3 V-new | 1 295 | 25 397 | 243 968 | 7 | 7 | 36 |
+| T2 × FU3 V-old | 1 537 | 20 946 | 192 640 | 6 | 6 | 27 |
+| T2 × FU6 V-new2 | 1 312 | 39 355 | 133 760 | 5 | 6 | 30 |
+| T3 × FU3 V-new | 1 269 | 12 808 | 173 312 | 5 | 5 | 23 |
+| T3 × FU3 V-old | 2 424 | 17 533 | 297 472 | 8 | 9 | 54 |
+| T3 × FU6 V-new2 | 1 069 | 9 436 | 241 024 | 7 | 7 | 32 |
+
+### Вывод FU6
+
+Исходный порог H1 **не выполнен**: `cli-shortlist` — 0/3 на T1 и 0/3 на T2,
+при correctness 3/3 в обеих задачах. На FU3 V-new было 3/3 и 2/3
+соответственно. Значит, после уточнения FU5 прежний поведенческий эффект H1
+на покрытых задачах не сохранился в этой выборке; это не ошибка ответа, а
+смена выбора инструмента. T3 осталась correct 3/3 и не показала
+поведенческого провала: 2/3 использовали расширенную CLI-команду.
+
+Формулировку FU5 нельзя считать одновременно подтверждённой по H4 и
+сохранившей H1. Не откатывать легитимность read-only eval как таковую, но
+перед постоянным сохранением уточнить приоритет: сначала проверить, покрывает
+ли одна команда или короткий batch прямой ответ; если покрывает — предпочесть
+её, а eval оставить для случаев без такого ответа. Отдельно повторить
+покрытые задачи после текстовой правки; состав команд и verified syntax этой
+серией не менялись.
