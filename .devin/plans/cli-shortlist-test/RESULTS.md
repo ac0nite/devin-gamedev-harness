@@ -162,9 +162,10 @@ ZooWorld не мог проверить `--field X --detail value`. Скрипт
 `Assets/Debug/Scenes/LevelEditor.unity`: loaded=true, active=true, dirty=false,
 root count=2. Unity CLI — 1.1.0, `com.unity.pipeline` — 1.0.1, Devin —
 `devin 3000.14.30833 (a165b2eb0a68)`. Во всех сессиях модель — SWE-2 High,
-permission mode — smart; runner запускался с `--auto-approve`. MCP-серверы
-`unity` и `rider` в `.devin/mcp_config.local.json` оставались выключенными
-(`disabled: true`).
+permission mode — smart; runner запускался с `--auto-approve`. Отличие режима
+и модели от прямого shell-прогона T02 здесь ожидаемо: T03 шёл через ACP-runner.
+MCP-серверы `unity` и `rider` в `.devin/mcp_config.local.json` оставались
+выключенными (`disabled: true`).
 
 Порядок серии: сначала шесть прогонов V-new (стенд уже был в этом варианте),
 затем одно переключение `scripts/switch-cli-shortlist-variant.sh` на V-old и
@@ -180,7 +181,8 @@ permission mode — smart; runner запускался с `--auto-approve`. MCP-
 `M Assets/Game/Client/Config/PresentationConfig.cs`, `M Packages/manifest.json`,
 `M Packages/packages-lock.json`, `?? NetworkContracts-Mirror-Guide.md`,
 `?? NetworkContracts-Mirror-Guide_V2.md`, `?? Packages/com.ac0nite.devin-harness`.
-Во всех сессиях `files_changed=0`; эти записи — фон стенда, не изменения прогонов.
+Во всех сессиях `files_changed=0`; это подтверждает отсутствие дрейфа во время
+серии, но не заменяет отдельный snapshot `git status` до первого прогона.
 
 ### Прогоны
 
@@ -208,5 +210,10 @@ permission mode — smart; runner запускался с `--auto-approve`. MCP-
 Contaminated-прогонов нет: во всех 12 сессиях `permission_requests=0`,
 `permission_answers=0`, `auto_reject_fallbacks=0`, runner завершился с exit 0,
 `session_deleted=true`, `scratch_removed=true`. Перезапуски не потребовались.
+
+Аномалия для разбора в T06: `t1-vnew-1` завершился за 7s с 1 tool call против
+9–16 tool calls и 53–131s у остальных прогонов T1. При классификации нужно
+отдельно проверить его correctness и состав вызовов, а не считать автоматически
+эталонным быстрым решением.
 
 Классификация вызовов, correctness и токены здесь не разбираются — это T06.
