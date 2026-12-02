@@ -262,8 +262,22 @@ Snapshot `git status` BattleCity перед первым прогоном T04:
 | 5 | `t3-vnew-2` | `mesquite-aardvark` | `end_turn` | 37 | 8 | 0 | [events-t3-vnew-2.jsonl](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-t3-vnew-2.jsonl) |
 | 6 | `t3-vnew-3` | `humdrum-plywood` | `end_turn` | 59 | 7 | 0 | [events-t3-vnew-3.jsonl](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-t3-vnew-3.jsonl) |
 
+Сводный журнал runner'а: [runs.jsonl](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/runs.jsonl).
+
 Contaminated-прогонов нет: во всех 6 сессиях `permission_requests=0`,
 `permission_answers=0`, `auto_reject_fallbacks=0`, runner завершился с exit 0,
 `session_deleted=true`, `scratch_removed=true`. Перезапуски не потребовались.
+
+Оговорки для T06:
+
+- в данных runner'а `last_req_input` местами превышает `cum_input_tokens`;
+  перед сравнением токенов нужно уточнить семантику этих полей по
+  `usage_update` в events-логах;
+- `t3-vnew-3` занял 59s против 36–37s у первых двух V-new при сопоставимом
+  числе tool calls — разбирать как возможный шум, а не как регрессию по одному
+  прогону;
+- `first_req_input` в V-new выше V-old только на 16 токенов: в начальный
+  контекст попала указательная строка, но не reference-файл; механизм эффекта
+  (pointer vs reference) проверять по факту открытия reference в events-логах.
 
 Классификация вызовов, correctness и токены здесь не разбираются — это T06.
