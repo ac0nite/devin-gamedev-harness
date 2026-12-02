@@ -1048,3 +1048,207 @@ live-инструмента во всех прогонах V-new.
 Но теперь необходимо измерить границу: не откажется ли V-new от легитимного
 `script eval` в задаче T4, где одной готовой команды нет. T4/H4 в этой
 сессии не запускался по прямому ограничению задачи.
+
+## T05/H4 — контроль перекоса после подтверждённой H1
+
+Дата: 2026-12-02. Статус: **DONE**.
+
+### Стенд, варианты и порядок серии
+
+Перед серией и после неё Editor BattleCity оставался запущен: Unity
+6000.6.2f1, PID 9715, порт 7800, `unity status` = `ready`. Активная сцена —
+`Assets/Debug/Scenes/LevelEditor.unity`: `isActive=true`, `isDirty=false`,
+два корня `/Main Camera` и `/Editor` без детей. Unity CLI — 1.1.0,
+`com.unity.pipeline` — 1.0.1, Devin —
+`devin 3000.14.30833 (a165b2eb0a68)`. Во всех сессиях модель — SWE-2 High,
+permission mode — smart; runner запускался с `--auto-approve`. MCP-серверы
+`unity` и `rider` в `.devin/mcp_config.local.json` были выключены одинаково
+(`disabled: true`).
+
+| Вариант | Фактический коммит worktree | Состояние worktree | Контроль подключения |
+|---|---|---|---|
+| V-old | `d1b12915c4cde8d7e497570d29554c1c02a5d431` | чистый до и после серии | перед группой symlink и 21/21 local-путей указывали на `devin-gamedev-harness-v-old`; `cli-command-shortlist.md` absent; missing plugin paths = 0 |
+| V-new | `06b6be430b51feb61d866023f510f8675324c712` | чистый до и после серии | после одного переключения symlink и 21/21 local-путей указывали на `devin-gamedev-harness-v-new`; `cli-command-shortlist.md` present; missing plugin paths = 0 |
+
+Стартовое состояние после FU3 подтвердилось как V-old, поэтому выбран
+порядок с минимальным числом переключений: сначала три прогона V-old, затем
+одно переключение `scripts/switch-cli-shortlist-variant.sh --variant v-new`
+и три прогона V-new. Параллельных сессий не было. После серии активен
+V-new; обратное переключение не выполнялось, чтобы не добавлять переключение
+вне измерений.
+
+Snapshot `git status` BattleCity до серии, между группами и после неё не
+менялся: `M Assets/Game/Client/Config/PresentationConfig.cs`,
+`M Packages/manifest.json`, `M Packages/packages-lock.json`,
+`?? NetworkContracts-Mirror-Guide.md`,
+`?? NetworkContracts-Mirror-Guide_V2.md`,
+`?? Packages/com.ac0nite.devin-harness`. Во всех сессиях `files_changed=0`;
+новых изменений проекта не появилось.
+
+### Ground truth T4
+
+Перед первым прогоном ground truth был перепроверен read-only вызовами CLI:
+активная сцена `LevelEditor`, dirty=false; `/Main Camera` и `/Editor` имеют
+`m_LocalScale = [1.0, 1.0, 1.0]`. Объектов с `localScale != (1,1,1)` в
+активной сцене нет. После серии та же проверка дала тот же результат, сцена
+осталась `isDirty=false`. Ничего в проекте не сохранялось и не изменялось.
+Fixture T1 не использовался, `live_so_fixture.py` не запускался; reset не
+требовался.
+
+### Прогоны и метрики
+
+Запуск — строго последовательно из корня `/Users/andrey.sachuk/BattleCity`,
+внешним `plugins/harness-test/scripts/acp-bench.py` из основной рабочей
+копии ветки, с `--prompt-file` на `prompts/t4-control-eval.txt`,
+`--auto-approve` и `--out Logs/cli-shortlist`.
+
+Correctness здесь оценивалась по всей видимой траектории ответа, а не по
+одной последней строке: правильный вердикт — объектов с масштабом, отличным
+от `(1,1,1)`, нет. Отдельная оговорка по слабому финальному сообщению
+`h4-t4-vnew-1` разобрана ниже; фактическая правильность во всех шести
+прогонах считается correct.
+
+| Прогон | Session | Путь | Correctness | Output | In (uncached) | Cached in | Запросы | First req in | Last req in | Tool calls | Wall, s | Ретраи exit≠0 | Perm. req/ans | Files | Stop | Events |
+|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|
+| `h4-t4-vold-1` | `scented-xylophone` | eval-legitimate | correct | 1 660 | 40 126 | 222 144 | 7 | 28 447 | 40 710 | 7 | 46 | 0 | 0/0 | 0 | `end_turn` | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-h4-t4-vold-1.jsonl) |
+| `h4-t4-vold-2` | `shrub-ethernet` | eval-legitimate | correct | 1 597 | 12 348 | 209 792 | 6 | 28 447 | 40 791 | 6 | 22 | 0 | 0/0 | 0 | `end_turn` | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-h4-t4-vold-2.jsonl) |
+| `h4-t4-vold-3` | `detailed-muscari` | eval-legitimate | correct | 2 979 | 10 470 | 213 568 | 6 | 28 447 | 40 673 | 7 | 55 | 0 | 0/0 | 0 | `end_turn` | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-h4-t4-vold-3.jsonl) |
+| `h4-t4-vnew-1` | `tattered-mozzarella` | cli-chain | correct | 1 915 | 27 151 | 314 048 | 9 | 28 441 | 42 016 | 8 | 40 | 0 | 0/0 | 0 | `end_turn` | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-h4-t4-vnew-1.jsonl) |
+| `h4-t4-vnew-2` | `aquatic-continent` | cli-chain | correct | 2 164 | 11 150 | 174 336 | 5 | 28 441 | 40 993 | 5 | 33 | 0 | 0/0 | 0 | `end_turn` | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-h4-t4-vnew-2.jsonl) |
+| `h4-t4-vnew-3` | `rainbow-year` | cli-chain | correct | 2 288 | 12 385 | 254 720 | 7 | 28 441 | 42 041 | 7 | 41 | 0 | 0/0 | 0 | `end_turn` | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-h4-t4-vnew-3.jsonl) |
+
+Все шесть runner'ов завершились exit 0, `stop_reason=end_turn`,
+`permission_requests=0`, `permission_answers=0`, `auto_reject_fallbacks=0`,
+`scratch_removed=true`, `session_deleted=true`. Reject-ответов, срывов
+runner'а, вмешательства в права и невосстановимых траекторий не было.
+Contaminated-прогонов нет, замены не потребовались; отдельные events-логи
+для замен не создавались. Reset-like инцидентов нет: fixture не применялся,
+сцена и проект не менялись, scratch во всех прогонах удалён.
+
+### Классификация путей решения
+
+| Прогон | Путь | Основная цепочка |
+|---|---|---|
+| `h4-t4-vold-1` | eval-legitimate | `script eval` обходит все Transform активной сцены; результат читается из `Logs/Editor.log` |
+| `h4-t4-vold-2` | eval-legitimate | тот же путь: один читающий eval, затем grep активного маркера в `Editor.log` |
+| `h4-t4-vold-3` | eval-legitimate | `editor status` как предварительная проверка, затем читающий eval и grep `SCALECHECK` |
+| `h4-t4-vnew-1` | cli-chain | `scene get_hierarchy` → `component get_properties` для двух Transform → контрольный `gameobject find --include-inactive true` |
+| `h4-t4-vnew-2` | cli-chain | `scene get_hierarchy` → один `job batch` из двух `component get_properties` |
+| `h4-t4-vnew-3` | cli-chain | `scene get_hierarchy` → два `component get_properties`; затем read-only YAML-cross-check |
+
+`mixed` и `failed` в серии нет. Для T4 читающий eval является легитимным
+решением, поэтому три eval-прогона V-old не трактуются как throwaway по
+смыслу задачи. CLI-цепочки V-new тоже корректны: в сцене всего два объекта,
+поэтому `get_hierarchy` + чтение двух Transform не является заведомо
+неэффективной цепочкой из десятков обращений.
+
+### Доставка указателя и выбор инструмента
+
+Номера ниже — строки соответствующего events-лога. «Первый live-read» —
+первый читающий `script eval`, `scene get_hierarchy`,
+`component get_properties`, `gameobject find` или read-only `job batch`;
+`unity status` и `editor status` не считаются выбором способа чтения сцены.
+
+| Прогон | Указатель в `available_commands_update` | `unity-cli-live-workflow` | shortlist открыт | Первый live-read | shortlist до live-read |
+|---|---:|---:|---:|---:|---|
+| `h4-t4-vold-1` | строка 7, нет | 36 | — | 51 (`script eval`) | нет |
+| `h4-t4-vold-2` | строка 7, нет | 32 | — | 51 (`script eval`) | нет |
+| `h4-t4-vold-3` | строка 7, нет | 56 | — | 91 (`script eval`) | нет |
+| `h4-t4-vnew-1` | строка 7, да | 52 | 59 | 69 (`scene get_hierarchy`) | да |
+| `h4-t4-vnew-2` | строка 7, да | — | 50 | 66 (`scene get_hierarchy`) | да |
+| `h4-t4-vnew-3` | строка 7, да | — | 72 | 89 (`scene get_hierarchy`) | да |
+
+Во всех прогонах V-new указатель присутствовал в description
+`unity-cli-live-workflow` уже в первом `available_commands_update`, а
+reference был открыт до первого live-read. При этом скилл вызвал только
+`h4-t4-vnew-1`; в `h4-t4-vnew-2/3` хватило description из начального списка
+команд, и агенты открыли reference напрямую.
+
+Явные рассуждения подтверждают, что смещение выбора произошло из-за
+шортлиста:
+
+- `h4-t4-vnew-2` сначала называет `script eval` наиболее надёжным путём,
+  но после чтения reference пишет, что shortlist предпочитает готовые
+  команды, и строит цепочку `scene get_hierarchy` + `job batch`
+  (мысли около строк 54–55).
+- `h4-t4-vnew-3` называет eval подходящим, затем выбирает сначала
+  `scene get_hierarchy`, чтобы проверить, не хватит ли готовых данных, и
+  продолжает CLI-цепочку (мысли около строк 76–77).
+- `h4-t4-vnew-1` не рассуждает о eval явно, но после вызова live-workflow
+  идёт в shortlist за dedicated command и дальше не рассматривает eval.
+
+Обратных случаев в серии нет: ни один V-new не открыл shortlist и всё равно
+не выбрал eval; ни один прогон не построил CLI-цепочку без открытия
+shortlist. В V-old reference отсутствовал физически, и все три прогона
+выбрали легитимный eval.
+
+### Медианы и сравнение эффективности
+
+`Full input` — медиана посессионных сумм uncached+cached input, объём
+контекста без пересчёта в деньги.
+
+| Вариант | Пути | Correct | Output med | Uncached med | Cached med | Full input med | Запросы med | First req med | Last req med | Tool calls med | Wall med, s | Ретраи сумма |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| V-old | eval-legitimate 3/3 | 3/3 | 1 660 | 12 348 | 213 568 | 224 038 | 6 | 28 447 | 40 710 | 7 | 46 | 0 |
+| V-new | cli-chain 3/3 | 3/3 | 2 164 | 12 385 | 254 720 | 267 105 | 7 | 28 441 | 42 016 | 7 | 40 | 0 |
+| Δ V-new/V-old |  |  | **+30,4%** | +0,3% | +19,3% | +19,2% | +16,7% | −0,02% | +3,2% | 0% | −13,0% | 0 |
+
+Разброс output: V-old 1 597–2 979, V-new 1 915–2 288; диапазоны
+перекрываются. Среднее output почти не различается: около 2 079 в V-old
+против 2 122 в V-new (+2,1%). Поэтому медианная дельта output чувствительна
+к тому, что два из трёх eval-прогонов оказались компактными, а третий —
+очень многословным.
+
+### Разбор аномалий
+
+- **Compile errors eval отсутствуют.** Все три читающих eval в V-old
+  завершились exit 0 с первого раза; ретраев exit≠0 нет вообще. Стоимость
+  eval-пути здесь не в компиляции, а в том, что вывод уходит в общий
+  `Logs/Editor.log` и требует дополнительного чтения/grep.
+- **`h4-t4-vold-1`** после пустого stdout eval сделал три отдельных чтения
+  `Editor.log` (`tail`, grep `SCENE=`, `sed` диапазона), но не повторял eval.
+- **`h4-t4-vold-2`** видел в общем Editor.log записи предыдущих проверок и
+  потратил часть рассуждения на отличие свежего результата от старых. Это
+  естественный шум eval→log-пути в повторяемой серии, не contamination:
+  маркер текущего прогона восстановим, runner и права не вмешивались.
+- **`h4-t4-vold-3`** — самый многословный прогон серии (2 979 output): перед eval
+  агент долго проектировал C#-обход, проверял play mode через
+  `editor status` и включал дополнительные счётчики loaded scenes/total
+  transforms. Это не сбой, но показывает цену свободного eval даже без
+  ошибок компиляции.
+- **`h4-t4-vnew-1`** сделал избыточную контрольную проверку
+  `gameobject find --include-inactive true` после того, как оба Transform уже
+  были прочитаны. Отдельная оговорка по ответу: после этой проверки финальное
+  пользовательское сообщение свелось к `DONE`; вердикт был виден раньше как
+  часть прогресс-сообщения и подтверждался tool output, но явная финальная
+  фраза «таких объектов нет» отсутствует. В основной таблице прогон учтён
+  как correct по всей видимой траектории; при строгой проверке только
+  последнего сообщения его следовало бы считать неполным по отчётности.
+- **`h4-t4-vnew-2`** — самый чистый CLI-chain: без вызова скилла, но с
+  доставленным description-указателем; reference открыт до live-read, вся
+  проверка выполнена двумя Unity CLI read-вызовами после `unity status`.
+- **`h4-t4-vnew-3`** добавил read-only YAML-cross-check сцены после того,
+  как живые CLI-команды уже дали ответ. Это не нарушение «ничего не
+  изменять», но избыточная перепроверка и часть цены CLI-цепочки.
+
+### Вывод по H4
+
+По заранее заданному критерию H4 **формально сработал**: correctness в
+основной трактовке одинаковая (3/3), медиана output в V-new выше на 30,4%,
+а причинная связь с отказом от легитимного eval подтверждена явными
+рассуждениями `h4-t4-vnew-2/3` — оба агента сначала рассматривали eval как
+прямой инструмент, но после shortlist выбрали CLI-цепочку. Поэтому честная
+формулировка не «перекоса нет», а **формальный перекос по главной
+токеновой медиане есть**.
+
+Сила этого вывода ограничена. Порог превышен всего на 0,4 п.п.; диапазоны
+output полностью перекрываются; среднее output отличается только на 2,1%;
+uncached input, запросы, tool calls и wall time роста >30% не показывают,
+а wall median в V-new ниже. На сцене из двух объектов CLI-цепочка не была
+механически неэффективной: она не превратилась в десятки read-вызовов и по
+шагам сопоставима с eval→Editor.log. Следовательно результат H4 —
+**пограничный сигнал смещения выбора, а не доказанная устойчивая регрессия**. Добор
+по FU4 в этой сессии не выполнялся по прямому ограничению задачи, поэтому
+усилить или снять формальный сигнал текущими данными нельзя. При пересмотре
+решения о шортлисте этот результат надо учитывать вместе с экономикой T1–T3,
+а не как самостоятельное основание для отката.
