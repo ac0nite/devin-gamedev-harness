@@ -25,15 +25,41 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$PROJECT" ] || { echo "usage: $0 --project-path <path>" >&2; exit 2; }
 command -v unity >/dev/null || { echo "unity CLI не найден в PATH" >&2; exit 2; }
+command -v python3 >/dev/null || { echo "python3 не найден в PATH" >&2; exit 2; }
+[ -d "$PROJECT" ] || { echo "project path не существует: $PROJECT" >&2; exit 2; }
 
 PASS=0; FAIL=0; SKIP=0; FAILED_CASES=""
 OUT=$(mktemp -t cli-shortlist-test.XXXXXX) || exit 2
-trap 'rm -f "$OUT"' EXIT
+ERR=$(mktemp -t cli-shortlist-test-err.XXXXXX) || { rm -f "$OUT"; exit 2; }
+trap 'rm -f "$OUT" "$ERR"' EXIT
+
+unity status --project-path "$PROJECT" --format json >"$OUT" 2>"$ERR"
+if [ $? -ne 0 ]; then
+  echo "unity status failed; Editor не запущен или недоступен" >&2
+  cat "$ERR" >&2
+  exit 2
+fi
+OUT="$OUT" python3 - <<'PY'
+import json,os,sys
+try:
+    obj=json.load(open(os.environ["OUT"]))
+except Exception as e:
+    print(f"unity status вернул не-JSON: {e}", file=sys.stderr)
+    sys.exit(1)
+data=obj.get("data",{}) if isinstance(obj,dict) else {}
+items=data.get("instances") or data.get("items") or []
+sys.exit(0 if any(x.get("state")=="ready" for x in items) else 1)
+PY
+if [ $? -ne 0 ]; then
+  echo "Editor проекта не в state ready: $PROJECT" >&2
+  echo "Запустите Editor и дождитесь ready перед регрессией." >&2
+  exit 2
+fi
 
 # run_case <name> <expected-exit> <command args...>
 run_case() {
   local name="$1" want="$2"; shift 2
-  unity command --project-path "$PROJECT" "$@" --format json >"$OUT" 2>&1
+  unity command --project-path "$PROJECT" "$@" --format json >"$OUT" 2>"$ERR"
   local got=$?
   if [ "$got" = "$want" ]; then
     echo "PASS  $name (exit $got)"
@@ -42,6 +68,7 @@ run_case() {
   else
     echo "FAIL  $name (exit $got, ожидался $want)"
     sed 's/^/      /' "$OUT" | head -3
+    if [ -s "$ERR" ]; then sed 's/^/      ! /' "$ERR" | head -3; fi
     FAIL=$((FAIL+1)); FAILED_CASES="$FAILED_CASES $name"
     return 1
   fi
@@ -50,7 +77,7 @@ run_case() {
 skip() { echo "SKIP  $1 ($2)"; SKIP=$((SKIP+1)); }
 
 json_field() { # json_field <ключ> — печатает obj[ключ] из первой строки OUT
-  OUT="$OUT" python3 - "$1" <<'PY' 2>/dev/null
+  OUT="$OUT" python3 - "$1" <<'PY'
 import json,os,sys
 line=open(os.environ["OUT"]).readline().strip()
 if not line: sys.exit(1)
@@ -86,7 +113,7 @@ if [ -n "$SO_PATH" ]; then
   run_case get-fields-so 0 component get_fields --target "$SO_PATH"
   # первое скалярное поле — value-формат у массивов/объектов версионируется
   # отдельно и не должен делать тест флейки
-  FIELD_NAME=$(OUT="$OUT" python3 - <<'PY' 2>/dev/null
+  FIELD_NAME=$(OUT="$OUT" python3 - <<'PY'
 import json,os
 for line in open(os.environ["OUT"]):
     line=line.strip()
@@ -118,12 +145,16 @@ fi
 # 6. get_properties с --type — exit 0, JSON с properties
 if [ -n "$CAMERA_ID" ]; then
   if run_case get-props-typed 0 component get_properties --target "$CAMERA_ID" --type Camera; then
-    OUT="$OUT" python3 - <<'PY' >/dev/null 2>&1 || echo "      (WARN: нет ключа properties — формат изменился?)"
+    OUT="$OUT" python3 - <<'PY'
 import json,os,sys
 line=open(os.environ["OUT"]).readline().strip()
 obj=json.loads(line) if line else {}
 sys.exit(0 if "properties" in obj else 1)
 PY
+    if [ $? -ne 0 ]; then
+      echo "FAIL  get-props-typed-format (нет ключа properties — формат изменился?)"
+      FAIL=$((FAIL+1)); FAILED_CASES="$FAILED_CASES get-props-typed-format"
+    fi
   fi
 else
   skip get-props-typed "нет GameObject с Camera"

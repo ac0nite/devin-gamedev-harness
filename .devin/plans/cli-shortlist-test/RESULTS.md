@@ -24,6 +24,12 @@
 | V-old | `d1b12915c4cde8d7e497570d29554c1c02a5d431` (`cace5b6~1`) | `/Users/andrey.sachuk/!/devin-gamedev-harness-v-old` |
 | V-new | `0bd049a1913feb0db2072944348922e86523751e` | `/Users/andrey.sachuk/!/devin-gamedev-harness-v-new` |
 
+V-new намеренно зафиксирован на `0bd049a`: последующие коммиты ветки меняют
+тестовый инструментарий и документацию процесса, но не должны менять
+измеряемый объект после начала серии. Если понадобится изменить сам
+`cli-command-shortlist.md`, это будет новая точка V-new и потребует
+перезапуска сравнения.
+
 Исходные файлы BattleCity сохранены в `/tmp/battlecity-cli-shortlist-t01-backup/`:
 `manifest.json`, `packages-lock.json`, `.devin/config.json`,
 `.devin/mcp_config.local.json`.
@@ -41,12 +47,11 @@ Apply выполнен в живом Editor через приватный `Devin
 чтобы `.devin/config.json` явно указывал на нужный вариант. Пример:
 `/Users/andrey.sachuk/!/devin-gamedev-harness-v-new/plugins/unity-baseline`.
 
-Переключение варианта проверено в обе стороны за один шаг:
-
-1. symlink `Packages/com.ac0nite.devin-harness` перенавешивается на целевой
-   worktree;
-2. префикс local-путей в `.devin/config.json` переписывается на тот же
-   worktree.
+Переключение варианта проверено в обе стороны. После ревью ручные шаги
+автоматизированы скриптом `scripts/switch-cli-shortlist-variant.sh`:
+он валидирует plugin dirs, перенавешивает symlink
+`Packages/com.ac0nite.devin-harness` и переписывает префикс local-путей в
+`.devin/config.json` на тот же worktree, чтобы два механизма не разошлись.
 
 Контроль по marker-файлу шортлиста:
 
@@ -63,7 +68,7 @@ Apply выполнен в живом Editor через приватный `Devin
 оставлены в конфиге, но выключены одинаково для всех прогонов:
 
 - `unity`: `"disabled": true`;
-- `rider`: `"disabled": true"`.
+- `rider`: `"disabled": true`.
 
 Rider endpoint в момент Apply отвечал (`JetBrains Rider MCP Server` на
 `http://127.0.0.1:64482/stream`), но для теста сервер выключен, чтобы не

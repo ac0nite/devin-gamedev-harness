@@ -1,7 +1,8 @@
 # План: тест шортлиста CLI-команд (cli-command-shortlist)
 
-Ветка: `feature/cli-shortlist-test`. План **не выполнять** в сессии
-авторинга — только подготовить артефакты, закоммитить и запушить.
+Ветка: `feature/cli-shortlist-test`. Задачи выполняются по одной в
+отдельных сессиях; перед каждой проверять ветку, чистоту дерева и
+предусловия предыдущих задач.
 
 Проверяемый объект: `plugins/unity-baseline/skills/unity-cli/references/cli-command-shortlist.md`
 + указательная строка в `unity-cli/SKILL.md` (коммиты cace5b6, f65cd7a на main).
@@ -25,15 +26,20 @@
 
 ## Варианты
 
-- **V-new** — harness с шортлистом: коммит `f65cd7a` (main) или HEAD ветки.
+- **V-new** — harness с шортлистом: фиксированный коммит, записанный в
+  RESULTS.md (на момент T01 — `0bd049a`). Не сдвигать вслед за HEAD,
+  пока идёт серия сравнения.
 - **V-old** — harness без шортлиста: коммит `cace5b6~1`.
 
 Переключение варианта — по методике token-budget T02: тестовый проект
 подключает harness symlink-ом (`Packages/com.ac0nite.devin-harness` →
 рабочая копия). Механизм: `git worktree add` двух фиксированных коммитов
-(`wt-v-old`, `wt-v-new`) в сторонних каталогах, перенавешивание symlink
-+ Apply в меню `Devin →` перед каждой серией прогонов. Фактический коммит
-варианта фиксировать в RESULTS.md.
+(`devin-gamedev-harness-v-old`, `devin-gamedev-harness-v-new`) в
+сторонних каталогах, перенавешивание symlink и нормализация
+`.devin/config.json`; фактический коммит варианта
+фиксировать в RESULTS.md. Переключение выполнять только скриптом
+`scripts/switch-cli-shortlist-variant.sh`, чтобы symlink и local-пути не
+могли разойтись.
 
 ## Тестовый стенд
 
@@ -90,14 +96,15 @@
 `t2-vold-*`, `t2-vnew-*` — всего 12 сессий:
 
 ```bash
-python3 Packages/com.ac0nite.devin-harness/plugins/harness-test/scripts/acp-bench.py \
+python3 /Users/andrey.sachuk/!/devin-gamedev-harness-project/plugins/harness-test/scripts/acp-bench.py \
   t1-vnew-1 \
   --prompt-file <абсолютный-путь-к-ветке>/.devin/plans/cli-shortlist-test/prompts/t1-read-so.txt \
   --auto-approve --out Logs/cli-shortlist
 ```
 
-(путь к acp-bench.py — внутри symlink-пакета `Packages/com.ac0nite.devin-harness/`;
-путь к промптам — из этой ветки, скопировать или указать абсолютный)
+(путь к acp-bench.py — внешний runner из основной рабочей копии этой ветки;
+внутри symlink-пакета его использовать нельзя, потому что V-old не знает
+`--prompt-file`. Путь к промптам — из этой ветки, абсолютный)
 
 AC: 12 прогонов с events-логами в `Logs/cli-shortlist/`.
 

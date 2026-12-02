@@ -254,7 +254,15 @@ class Acp:
             return None
 
         if self.auto_approve:
-            option = find_option("allow_once") or find_option("reject_once")
+            option = find_option("allow_once")
+            if option is None:
+                option = find_option("reject_once")
+                if option is not None:
+                    self.auto_reject_fallbacks = getattr(
+                        self, "auto_reject_fallbacks", 0) + 1
+                    print("WARN: auto-approve не нашёл allow_once; "
+                          "запрос будет отклонён reject_once",
+                          file=sys.stderr)
         else:
             option = find_option("reject_once")
         if option is not None:
@@ -479,6 +487,7 @@ def main():
 
     metrics["permission_requests"] = getattr(acp, "permission_requests", 0)
     metrics["permission_answers"] = getattr(acp, "permission_answers", 0)
+    metrics["auto_reject_fallbacks"] = getattr(acp, "auto_reject_fallbacks", 0)
 
     try:
         git_new = subprocess.run(
@@ -520,7 +529,8 @@ def main():
         ("Tool calls / files", f"{metrics.get('tool_calls', 'n/a')} / "
          f"{metrics.get('files_changed', 'n/a')}"),
         ("Permission requests", f"{metrics.get('permission_requests', 0)}"
-         f" (answers {metrics.get('permission_answers', 0)})"),
+         f" (answers {metrics.get('permission_answers', 0)},"
+         f" auto-reject fallbacks {metrics.get('auto_reject_fallbacks', 0)})"),
         ("Очистка", f"{scratch_msg}, {sess_msg}"),
     ]:
         if metrics.get("error") and k == "Токены":
