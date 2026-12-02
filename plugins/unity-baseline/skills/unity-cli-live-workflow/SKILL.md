@@ -2,10 +2,10 @@
 name: unity-cli-live-workflow
 description: >
   Использовать при любом `unity command` с живым Editor: статусы, тесты, eval, скриншоты,
-  диагностика listener. Сцены править через `unity command`, не YAML; batch — если Editor нельзя
-  оставить. Для чтения/поиска предпочитать прямую команду или короткий batch; read-only `script eval`
-  допустим для вычислимой инспекции, фильтрации, сравнения или агрегации без готовой команды. Не
-  строить длинную цепочку ради отказа от eval. [Карта покрытых команд](../unity-cli/references/cli-command-shortlist.md).
+  диагностика listener. Сцены — через `unity command`, не YAML; batch — если Editor нельзя оставить.
+  Для чтения/поиска проверь, даёт ли готовая команда или короткий batch прямой ответ;
+  если да — предпочти его. Read-only `script eval` допустим, если команда/batch не дают нужный ответ.
+  Не строить длинную цепочку ради отказа от eval. [Карта команд](../unity-cli/references/cli-command-shortlist.md).
 ---
 
 # Unity CLI против живого Editor
@@ -15,9 +15,9 @@ description: >
 а не правкой YAML-файлов сцен. Batch (`unity run` / `unity test` /
 `unity build`) — только когда Editor нельзя оставить открытым.
 
-> **Choosing a read/search path?** Use the shortlist as a coverage map: prefer a ready command or
-> short batch when it directly returns the answer. Read-only eval remains valid for computed
-> inspection, filtering, comparison or aggregation over live objects when no command returns it.
+> **Choosing a read/search path?** First check whether a ready command or short batch directly returns
+> the requested answer; if so, prefer it. Read-only eval remains valid for computed inspection,
+> filtering, comparison or aggregation over live objects when neither returns the needed answer.
 > Avoid a long chain built only to avoid eval; a short, direct chain is fine.
 > [cli-command-shortlist.md](../unity-cli/references/cli-command-shortlist.md) lists covered intents,
 > verified syntax and pitfalls, including `job batch` for dependent steps.
