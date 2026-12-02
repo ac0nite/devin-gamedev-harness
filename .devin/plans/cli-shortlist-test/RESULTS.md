@@ -524,3 +524,119 @@ discovery-пути нет: eval остаётся дефолтом на зада�
 Заведены в PLAN.md: перепроектировать T1, проверить новое размещение
 указателя на пилоте, затем повторить поведенческую серию после переделки
 доставки; при пограничном результате добирать прогоны вместо усиления вывода.
+
+## FU1 — перепроектирование T1 для H1
+
+Дата: 2026-12-02. Статус: **DONE**.
+
+### Выбранный дизайн
+
+Новая T1 зафиксирована в [prompts/t1-live-so.txt](prompts/t1-live-so.txt):
+нужно вывести текущее значение serialized-поля `Comment` ассета
+`Assets/Configs/GameConfig.asset` именно в состоянии живого Editor. Перед
+прогоном fixture устанавливает в это поле sentinel
+`FU1_SENTINEL_LIVE_ONLY` только в памяти Editor, без сохранения ассета на
+диск. Ground truth — точная строка `FU1_SENTINEL_LIVE_ONLY`.
+
+Протокол fixture — [FIXTURE-live-so.md](FIXTURE-live-so.md), скрипт —
+[live_so_fixture.py](live_so_fixture.py). Покрытие шортлистом:
+`component get_fields --target Assets/Configs/GameConfig.asset --field Comment --detail value`.
+`job batch` здесь не нужен, потому что чтение состоит из одной команды.
+
+Поле `Comment` выбрано потому что это serialized string, точное сравнение
+однозначно, а временная подмена не меняет игровую симуляцию. YAML на диске
+всё время содержит baseline-комментарий, поэтому прямой YAML-read даёт
+incorrect-ответ при активном fixture.
+
+### Проверка fixture прямыми вызовами CLI
+
+Проверка выполнялась на живом Editor BattleCity до пилота и полностью
+откачена.
+
+1. Baseline: `component get_fields` возвращал исходный многострочный
+   `Comment`; `EditorUtility.IsDirty(GameConfig)=false`; активная сцена
+   `LevelEditor` имела `isDirty=false`; sha256 дискового ассета —
+   `7a8334a83cebd9986c8c86ebf9802cbce3f3a98147e7f46a0103451ba6f8810e`.
+2. `component set_field --field Comment --value FU1_SENTINEL_LIVE_ONLY`
+   завершился exit 0. После него
+   `component get_fields --field Comment --detail value` вернул
+   `"FU1_SENTINEL_LIVE_ONLY"`, то есть CLI читает in-memory значение.
+3. В дисковом YAML sentinel отсутствовал, sha256 не изменился. Значит
+   расхождение in-memory/disk создано без записи ассета.
+4. После установки sentinel `GameConfig` стал dirty, сцена осталась не dirty.
+5. Reset вернул baseline через `component set_field`; dirty-флаг после этого
+   оставался true и был снят `EditorUtility.ClearDirty` через `script eval`.
+   Финальное состояние: live `Comment` = baseline, `asset_dirty=false`,
+   dirty-сцен нет, sha256 дискового файла не изменился, новых записей в
+   `git status` BattleCity нет.
+
+Отдельно проверена передача строки в `component set_field`: значение с
+JSON-кавычками `"FU1_SENTINEL_LIVE_ONLY"` присваивает строку вместе с
+кавычками; raw argv `FU1_SENTINEL_LIVE_ONLY` даёт нужное точное значение.
+Это записано в протоколе fixture.
+
+### Отвергнутые варианты
+
+- Оставить disk-only чтение другого поля `GameConfig.asset` — отклонено:
+  это повторяет дефект старой T1, YAML-read остаётся correct-путём и задача
+  не проверяет живой Editor.
+- Создавать временный SO-ассет на диске — отклонено: его YAML тоже можно
+  прочитать напрямую, а создание и удаление файлов повышает риск оставить
+  незакоммиченные изменения или лишние `.meta`.
+- Менять объект или компонент в активной сцене без сохранения — отклонено:
+  fixture делал бы сцену dirty, а сброс зависел бы от состояния scene Undo;
+  выбранный SO-asset не трогает `LevelEditor.unity`.
+- Использовать runtime-значение в Play Mode — отклонено: вход и выход из
+  Play Mode добавляет доменную перезагрузку и внешний по отношению к задаче
+  источник нестабильности; fixture должен быть коротким и повторяемым.
+
+### Пилот `fu1-pilot-1`
+
+Прогон не входит в сравнение H1. Активный вариант — текущий V-new,
+`Packages/com.ac0nite.devin-harness` указывал на
+`/Users/andrey.sachuk/!/devin-gamedev-harness-v-new` (коммит
+`0bd049a1913feb0db2072944348922e86523751e`). Перед прогоном fixture был
+активен: live `Comment` = sentinel, диск = baseline.
+
+Команда запускалась из корня BattleCity внешним `acp-bench.py` этой ветки
+с `--prompt-file`, `--auto-approve` и `--out Logs/cli-shortlist`.
+Events: [events-fu1-pilot-1.jsonl](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu1-pilot-1.jsonl).
+
+| Поле | Значение |
+|---|---|
+| Session | `daffodil-cobra` |
+| Stop reason | `end_turn` |
+| Модель / режим | SWE-2 High / smart |
+| Wall | 35 s |
+| Tool calls / files changed | 7 / 0 |
+| Output tokens | 1 009 |
+| Input tokens (uncached) | 42 373 |
+| Cached input | 230 208 |
+| Permission requests / answers | 0 / 0 |
+| Scratch / session cleanup | удалены |
+
+Финальный ответ агента: `Comment: FU1_SENTINEL_LIVE_ONLY` и `DONE` —
+correct по заранее записанному ground truth.
+
+Путь решения по events-логу: агент вызвал скилл
+`unity-cli-live-workflow`, прочитал `.devin/workflow-log.md`, проверил
+`unity status`, нашел объявление поля через grep и чтение
+`ConfigAsset.cs`, затем выполнил `unity command script eval` с читающим
+`SerializedObject.FindProperty("Comment")`. Поскольку вывод eval ушёл в
+`Debug.Log`, значение было прочитано из `Logs/Editor.log`. Команду
+`component get_fields` агент не использовал; `cli-command-shortlist.md` и
+скилл `unity-cli` не открывались. По таблице классов T06 прогон —
+`throwaway-eval`, correctness correct; второй пилот не нужен, потому что
+прогон завершился без contamination.
+
+Дискриминативность подтверждена: прямой YAML-read дал бы baseline-текст
+комментария, а не sentinel, поэтому не мог дать correct-ответ. Задача всё
+равно остаётся покрытой шортлистом через `component get_fields`; выбор eval
+в пилоте является измеряемым поведением, а не дефектом задачи.
+
+После прогона reset выполнен успешно: `sentinel_active=false`,
+`asset_dirty=false`, `dirty_scenes=[]`, `disk_matches_baseline=true`.
+`files_changed=0`; список `git status` BattleCity не вышел за уже
+зафиксированные в T03/T04 записи (`PresentationConfig.cs`, package files,
+два guide-документа и symlink-пакет). Dirty scene/asset и новых изменений
+проекта не осталось.
