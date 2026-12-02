@@ -322,7 +322,7 @@ output/in/cached токены, число запросов, first/last req input
 
 ### FU8. Сравнить CLI-only и full-schema Unity MCP
 
-**Статус: IN PROGRESS; формулировки обновлены, поведенческая серия не выполнена.**
+**Статус: CLI-only измерения DONE (12/12); MCP-full BLOCKED до измерений: preflight не подтвердил жёсткий запрет Exec.**
 
 #### Вопрос и варианты
 

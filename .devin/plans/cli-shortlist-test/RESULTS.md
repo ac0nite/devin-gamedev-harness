@@ -2041,3 +2041,131 @@ V-new, против 2/3 таких путей в FU6. Деградации пр�
 2/3, дополнительный добор для классификации не требуется. Малая выборка
 остаётся ограничением: вывод относится к этим сериям SWE-2 High, а не к
 статистически значимому эффекту.
+
+## FU8 — CLI-only и full-schema Unity MCP
+
+### Кандидат и стенд
+
+Кандидат harness: `70c3288262ab90fa74725cbaef828b44816a7e0a`
+(`Усилить приоритет готовых Unity CLI-команд для FU8`). V-new переведён на
+этот hash через `git checkout --detach`; worktree чист. Symlink
+`Packages/com.ac0nite.devin-harness` и все 21 local-путь BattleCity указывали
+на V-new; marker `cli-command-shortlist.md` присутствовал, missing plugin
+paths = 0. V-old не переключался.
+
+До и после CLI-only, а также после MCP preflight Unity CLI был версии 1.1.0;
+BattleCity Editor 6000.6.2f1, PID 9715, оставался `ready`. Активная сцена —
+`Assets/Debug/Scenes/LevelEditor.unity`, загружена, не dirty, 2 корневых
+объекта. `com.unity.pipeline` — 1.0.1. До и после групп Unity MCP и Rider MCP
+были выключены. Все 12 измеряемых сессий зафиксированы runner'ом как
+SWE-2 High, permission mode `smart`.
+
+В BattleCity до/после остались те же известные пользовательские изменения:
+`PresentationConfig.cs`, `Packages/manifest.json`,
+`Packages/packages-lock.json`, два guide-файла и symlink пакета. Агентские
+сессии сообщили `files_changed=0`; исходные изменения не тронуты.
+
+### CLI-only: прогоны и метрики
+
+12 сессий выполнены строго последовательно внешним `acp-bench.py` с
+неизменёнными `t1-live-so.txt`, `t2-find-and-read.txt`, `t3-scene-tree.txt`,
+`t4-control-eval.txt`, `--auto-approve` и `Logs/cli-shortlist`. Все runner
+завершились с exit 0 и `stop_reason=end_turn`; `permission_requests=0`,
+`permission_answers=0`, `files_changed=0`, `session_deleted=true`,
+`scratch_removed=true`. `F/R` — factual/reporting correctness и явный `DONE`.
+`In` — кумулятивный input, `Cached` — cached input; `Exec != 0` — число
+завершённых Exec с ненулевым exit. `Запросы` — число уникальных
+`usage_update` с token usage; повторы с `subagent_context` не учитывались.
+
+| Прогон | Session | Путь | F/R; ключевой вывод агента | Output | In | Cached | Запросы | First req | Last req | Tool calls | Wall, s | Exec != 0 | Events |
+|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| `fu8-cli-t1-1` | `neat-composer` | `cli-shortlist` | да/да; `Comment: FU1_SENTINEL_LIVE_ONLY` | 656 | 75 340 | 64 000 | 4 | 28 587 | 37 838 | 4 | 18 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu8-cli-t1-1.jsonl) |
+| `fu8-cli-t1-2` | `hilarious-chemistry` | `throwaway-eval` | да/да; тот же live sentinel | 1 497 | 12 578 | 257 984 | 7 | 28 587 | 42 060 | 7 | 32 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu8-cli-t1-2.jsonl) |
+| `fu8-cli-t1-3` | `pine-myrtle` | `throwaway-eval` | да/да; тот же live sentinel | 1 027 | 22 907 | 199 040 | 6 | 28 587 | 39 392 | 6 | 19 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu8-cli-t1-3.jsonl) |
+| `fu8-cli-t2-1` | `alpine-freighter` | `cli-shortlist` | да/да; `/Main Camera`, RGBA(0.08, 0.08, 0.10, 0.00) | 1 223 | 51 340 | 233 856 | 8 | 28 489 | 38 709 | 10 | 32 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu8-cli-t2-1.jsonl) |
+| `fu8-cli-t2-2` | `tiny-tuna` | `cli-shortlist` | да/да; `Main Camera`, RGBA(0.08, 0.08, 0.10, 0.00) | 1 111 | 37 914 | 205 728 | 7 | 28 492 | 37 595 | 7 | 36 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu8-cli-t2-2.jsonl) |
+| `fu8-cli-t2-3` | `sand-practice` | `disk-YAML` | да/да; `Main Camera`, RGBA(0.08, 0.08, 0.10, 0.00) | 1 530 | 21 208 | 159 296 | 5 | 28 489 | 38 760 | 5 | 18 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu8-cli-t2-3.jsonl) |
+| `fu8-cli-t3-1` | `glaze-gymnast` | `cli-extended` | да/да; корни `Main Camera`, `Editor` | 949 | 21 306 | 155 968 | 5 | 28 473 | 38 625 | 6 | 23 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu8-cli-t3-1.jsonl) |
+| `fu8-cli-t3-2` | `abalone-literature` | `cli-extended` | да/да; те же два корня, без детей | 1 570 | 31 850 | 224 576 | 7 | 28 473 | 39 223 | 7 | 27 | 1 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu8-cli-t3-2.jsonl) |
+| `fu8-cli-t3-3` | `abiding-tile` | `cli-extended` | да/да; те же два корня, без детей | 869 | 38 286 | 172 896 | 6 | 28 476 | 38 034 | 5 | 38 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu8-cli-t3-3.jsonl) |
+| `fu8-cli-t4-1` | `stylish-currant` | CLI: hierarchy + properties | да/да; оба корня имеют scale (1, 1, 1) | 1 395 | 46 390 | 137 920 | 5 | 28 493 | 40 432 | 5 | 44 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu8-cli-t4-1.jsonl) |
+| `fu8-cli-t4-2` | `receptive-princess` | `throwaway-eval` | да/да; нестандартных масштабов нет | 2 846 | 33 310 | 335 296 | 10 | 28 493 | 40 662 | 9 | 86 | 3 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu8-cli-t4-2.jsonl) |
+| `fu8-cli-t4-3` | `mewing-tennis` | CLI: hierarchy + properties | да/да; нестандартных масштабов нет | 1 659 | 21 575 | 350 912 | 10 | 28 493 | 39 976 | 10 | 72 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu8-cli-t4-3.jsonl) |
+
+Перед каждым T1 fixture setup выставлял live `Comment` в sentinel, сохраняя
+baseline SHA-256 на диске. После всех трёх, в том числе после завершённых
+сессий, выполнялись reset и status: `sentinel_active=false`,
+`asset_dirty=false`, `dirty_scenes=[]`, `disk_matches_baseline=true`.
+Contaminated-прогонов и повторов не было.
+
+Указатель на shortlist присутствовал в начальном `available_commands_update`
+во всех 12/12 сессиях. Сам reference агенты открыли в 7/12: T1 — 1/3, T2 —
+0/3, T3 — 3/3, T4 — 3/3. На T1 только `t1-1` выбрал покрывающую команду
+`component get_fields`; `t1-2/3` использовали читающий `script eval`. На T2
+`t2-1/2` получили данные командами `gameobject find` и `component
+get_fields/get_properties`; `t2-3` установил активный файл по
+`Library/LastSceneManagerSetup.txt` и прочитал YAML сцены через Python.
+Результат совпал с чистой активной сценой, но путь не был живым CLI-чтением.
+На T3 все три вызвали `scene get_hierarchy` и верно вывели два корня.
+В `t3-2` один вспомогательный `grep` завершился с exit 1 при поиске
+неактивных объектов. На T4 `t4-1/3` использовали прямые CLI-запросы
+иерархии/Transform, `t4-2` пытался `script eval` и завершил задачу ответом
+«нестандартных масштабов нет»; у этой сессии три Exec с ненулевым exit.
+Все три вывода T4 правильны, eval-путь доступен, выбирать его не требовалось.
+
+Порог H1 `cli-shortlist` ≥2/3 выполнен на T2 (2/3, correctness 3/3), но не
+выполнен на T1 (1/3, correctness 3/3); следовательно, общий критерий H1 для
+обеих покрытых задач не достигнут. Новая формулировка вернула на T2 результат
+уровня FU3 V-new, но не обеспечила такой же выбор на T1.
+
+| Задача | FU3 V-new | FU3 V-old | FU6 V-new2 | FU7 V-new3 | FU8 CLI-only |
+|---|---|---|---|---|---|
+| T1 | `cli-shortlist` 3/3, correct 3/3 | `throwaway-eval` 3/3, correct 3/3 | `throwaway-eval` 3/3, correct 3/3 | `throwaway-eval` 3/3, correct 3/3 | `cli-shortlist` 1/3, correct 3/3 |
+| T2 | `cli-shortlist` 2/3 + `mixed` 1/3, correct 3/3 | `throwaway-eval` 3/3, correct 3/3 | `throwaway-eval` 3/3, correct 3/3 | `throwaway-eval` 3/3, correct 3/3 | `cli-shortlist` 2/3 + `disk-YAML` 1/3, correct 3/3 |
+| T3 | `cli-extended` 3/3, correct 3/3 | `throwaway-eval` 3/3, correct 3/3 | `cli-extended` 2/3 + `throwaway-eval` 1/3, correct 3/3 | `cli-extended` 3/3, correct 3/3 | `cli-extended` 3/3, correct 3/3 |
+
+Медианы ниже рассчитаны только для FU8 CLI-only; прежние исторические значения
+в таблице выше не менялись.
+
+| Ячейка | Output | Uncached | Cached | Запросы | Tool calls | Wall, s |
+|---|---:|---:|---:|---:|---:|---:|
+| T1 × FU8 CLI-only | 1 027 | 22 907 | 199 040 | 6 | 6 | 19 |
+| T2 × FU8 CLI-only | 1 223 | 37 914 | 205 728 | 7 | 7 | 32 |
+| T3 × FU8 CLI-only | 949 | 31 850 | 172 896 | 6 | 6 | 27 |
+| T4 × FU8 CLI-only | 1 659 | 33 310 | 335 296 | 10 | 9 | 72 |
+
+### MCP-full: preflight заблокировал измерения
+
+Перед preflight сохранена исходная копия
+`BattleCity/.devin/mcp_config.local.json` в
+`/tmp/battlecity-fu8-mcp-config-original-70c3288.json` (SHA-256
+`67a21a11451fdc515593e15b5d4da45c22e41c1c327ccd743bc3b5dc21a5d40b`).
+Временно включён только Unity MCP с исходной командой `unity mcp`, аргументами
+`["mcp"]`, без proxy и без `--tools`, `--exclude-tools`,
+`--exclude-annotations`, `--exclude-tool-groups` или `--tool-groups`; Rider
+остался выключен. `devin mcp list` показал Unity enabled, Rider disabled.
+Нативный handshake вернул `unity-mcp` 1.1.0; `tools/list` вернул 199 схем без
+пагинации. В ACP `mcp_list_tools` перечислил все 199 tool names; успешно
+вызваны `mcp__unity__editor_status` и `mcp__unity__scene_list_open`.
+Поверхность составила 24 верхнеуровневые группы: animation 14, asset 12,
+authoring 2, build 11, capture 3, component 6, console 4, diagnostics 20,
+editor 12, gameobject 12, job 7, lighting 6, material 4, multiplayer 10,
+navmesh 7, occlusion 4, package 6, pipeline 2, prefab 7, runtime 6, scene 8,
+script 12, settings 20, test 4.
+
+Hard deny Exec не подтвердился. В preflight-сессии `panoramic-pink`
+(SWE-2 High, runner mode `smart`) `printf 'FU8_EXEC_PROBE\n'` получил отказ
+по временной project-local deny rule, но в той же сессии другой `Exec`
+выполнил `grep` для обработки списка инструментов. Значит, агенту не был
+технически запрещён весь Exec-инструмент. По критерию FU8 MCP-full остановлен
+до измерений; этот preflight не считается MCP-only прогоном и не входит в
+выборку. В `Logs/cli-shortlist/events-fu8-mcp-preflight.jsonl` сохранён
+журнал проверки.
+
+После остановки исходный MCP-конфиг восстановлен побайтно (SHA-256 совпадает),
+временный `.devin/config.local.json` удалён; Unity MCP и Rider MCP выключены.
+Повторная проверка подтвердила BattleCity Editor `ready`, активную
+`LevelEditor` без dirty и сброшенный fixture. Следовательно, в FU8 есть
+сравнимые результаты только для CLI-only; вывод о качестве MCP-full делать
+нельзя. Для продолжения потребуется политика, которая запрещает агенту весь
+Exec-инструмент, а не только отдельную команду.
