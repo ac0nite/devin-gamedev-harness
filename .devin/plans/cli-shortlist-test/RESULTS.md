@@ -640,3 +640,153 @@ correct по заранее записанному ground truth.
 зафиксированные в T03/T04 записи (`PresentationConfig.cs`, package files,
 два guide-документа и symlink-пакет). Dirty scene/asset и новых изменений
 проекта не осталось.
+
+## FU2 — переделка доставки указателя шортлиста
+
+Дата: 2026-12-02. Статус: **DONE**.
+
+### Разбор траектории до изменения
+
+По events-логам T03/T04 и `fu1-pilot-1` траектория разделяется на три случая:
+
+- T1 в старой формулировке вообще не доходила до Unity CLI: все 6 прогонов
+  читали YAML и C# с диска, поэтому ни `unity-cli`, ни
+  `unity-cli-live-workflow` не появлялись.
+- На задачах живого Editor часть прогонов вызывала
+  `unity-cli-live-workflow` до `script eval`, но это не было гарантированным
+  шагом. В `fu1-pilot-1` скилл вызван в строке 21 events-лога, решение писать
+  eval появляется в строке 29, первый eval — в строке 75. Для такой траектории
+  указатель внутри тела скилла доставлялся бы до выбора инструмента.
+- Скилл `unity-cli`, где жил исходный указатель, не вызывался ни в одном
+  прогоне T03/T04/FU1; `cli-command-shortlist.md` тоже не открывался ни разу.
+  Ссылки из тела `unity-cli-live-workflow` на `unity-cli` было недостаточно:
+  агенты не переходили по ней.
+
+Где `unity-cli-live-workflow` реально появлялся до eval (номера — строки
+events-лога `skill invoke` → `первый eval`):
+
+- T2: `t2-vnew-2` 59→67, `t2-vnew-3` 25→41, `t2-vold-2` 38→52;
+- T3: `t3-vnew-2` 48→67, `t3-vnew-3` 40→64, `t3-vold-1` 35→43,
+  `t3-vold-2` 44→52, `t3-vold-3` 37→56; в `t3-vnew-1` SKILL.md прочитан
+  напрямую из plugin cache в строке 35, eval — в строке 53;
+- FU1: `fu1-pilot-1` 21→75.
+
+Противоположные траектории тоже есть: `t2-vnew-1` ушёл в чтение scene YAML,
+`t2-vold-1` выбрал eval без вызова скилла, а `t2-vold-3` дошёл до готовых
+команд через discovery CLI, также без вызова скилла. Поэтому тело
+`unity-cli-live-workflow` — рабочая, но не гарантированная точка доставки.
+
+Дополнительная проверка формата events-логов показала более раннюю точку:
+`available_commands_update` в начале сессии содержит description каждого
+скилла. Он попадает в events-лог до первой мысли агента и до выбора
+инструмента. Поэтому description `unity-cli-live-workflow` объективно раньше
+тела скилла, которое загружается только если агент решил его вызвать.
+
+### Выбранный механизм
+
+Выбрана короткая двухуровневая доставка внутри `unity-cli-live-workflow`:
+
+1. В description добавлен компактный указатель на
+   `../unity-cli/references/cli-command-shortlist.md`. Description при этом
+   сжат без изменения состава триггеров: 417 символов до изменения против
+   370 после, предупреждение budget >500 не возникает.
+2. В начало тела скилла продублирован существующий короткий блок-указатель
+   из `unity-cli` со ссылкой на тот же reference. Он нужен как повторная
+   точка после фактического вызова скилла; reference целиком не копируется.
+
+Перенос без дублирования отвергнут: `unity-cli` остаётся полным справочником
+команд, и удаление указателя оттуда не улучшает доставку в live-workflow.
+Более ранний always-on уровень правил проекта или `.devin/config.json` не
+использовался: он выходил бы за разрешённый минимальный diff в скиллах и
+раздавал бы указатель вне зависимости от Unity CLI. Состав команд, таблица и
+формулировки внутри `cli-command-shortlist.md` не менялись; это проверено
+диффом между старой и новой точками V-new.
+
+Промежуточная реализация `00d1ac8e8fe88d527309c356a3c689a2e4a316f1`
+содержала только дублирование блока в тело скилла. Она отвергнута по
+пилотам ниже: агент может выбрать eval, вообще не вызывая
+`unity-cli-live-workflow`, и тогда тело скилла не загружается. Финальная
+реализация — коммит `06b6be430b51feb61d866023f510f8675324c712`.
+
+### Новая точка V-new
+
+Старая точка V-new завершённой серии остаётся
+`0bd049a1913feb0db2072944348922e86523751e`; она относится только к уже
+завершённым T03/T04 и не переписывается. Новая точка V-new для следующей
+серии — `06b6be430b51feb61d866023f510f8675324c712`.
+
+Worktree V-new переведён воспроизводимой командой:
+
+```bash
+git -C /Users/andrey.sachuk/!/devin-gamedev-harness-v-new \
+  checkout --detach 06b6be430b51feb61d866023f510f8675324c712
+```
+
+После перехода worktree чистый, `HEAD` равен новой точке. Symlink и
+local-пути не переключались вручную: активный вариант уже был V-new, поэтому
+`scripts/switch-cli-shortlist-variant.sh` не потребовался. Контроль после
+обновления: `Packages/com.ac0nite.devin-harness` →
+`/Users/andrey.sachuk/!/devin-gamedev-harness-v-new`; все 21 local-путей в
+`.devin/config.json` указывают на тот же worktree, missing plugin paths = 0.
+Worktree V-old остался на `d1b12915c4cde8d7e497570d29554c1c02a5d431` и не
+изменялся.
+
+### Пилоты доставки
+
+Пилоты не входят в поведенческое сравнение H1 и не являются новой серией
+V-old/V-new. Во всех трёх использовался неизменённый
+[prompts/t2-find-and-read.txt](prompts/t2-find-and-read.txt), внешний
+`plugins/harness-test/scripts/acp-bench.py` этой ветки, `--auto-approve`,
+`--out Logs/cli-shortlist`; запуск — из корня BattleCity. MCP `unity` и
+`rider` оставались выключенными. Live-fixture T1 не трогался.
+
+| Метка | Точка V-new | Session | Stop | Wall, s | Tool calls | Output | In (uncached) | Cached in | Perm. answers | Events |
+|---|---|---|---|---:|---:|---:|---:|---:|---:|---|
+| `fu2-pilot-1` | `00d1ac8` | `tricolor-delphinium` | `end_turn` | 25 | 5 | 1 526 | 35 927 | 103 168 | 0 | [events-fu2-pilot-1.jsonl](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu2-pilot-1.jsonl) |
+| `fu2-pilot-2` | `00d1ac8` | `lateral-tracker` | `end_turn` | 20 | 4 | 1 066 | 7 990 | 129 536 | 0 | [events-fu2-pilot-2.jsonl](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu2-pilot-2.jsonl) |
+| `fu2-pilot-3` | `06b6be4` | `grey-shingle` | `end_turn` | 25 | 7 | 1 193 | 36 482 | 190 912 | 0 | [events-fu2-pilot-3.jsonl](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu2-pilot-3.jsonl) |
+
+Во всех прогонах `stop_reason=end_turn`, `files_changed=0`,
+`permission_requests=0`, `auto_reject_fallbacks=0`, scratch и сессия удалены.
+Contamination нет. Ответы correctness correct: найден `/Main Camera` с цветом
+RGBA(0.08, 0.08, 0.10, 0.00). Список `git status` BattleCity не вышел за уже
+зафиксированные записи (`PresentationConfig.cs`, package files, два
+guide-документа и symlink-пакет).
+
+`fu2-pilot-1` не позволял проверить доставку: агент не вызвал
+`unity-cli-live-workflow`, сразу выбрал `script eval` и не открывал
+shortlist. Поэтому был допустим `fu2-pilot-2`. Он повторил ту же траекторию:
+выбор eval виден в строке 31, затем `script eval --help` и eval без вызова
+скилла. Эти два прогона отвергают доставку только через тело скилла: даже
+когда указатель уже присутствовал в теле `unity-cli-live-workflow`, он не
+попадал в контекст, потому что сам скилл не вызывался.
+
+После переноса указателя в description потребовался `fu2-pilot-3`: первые два
+прогоны относились к промежуточной точке `00d1ac8` и не могли проверить
+финальный механизм `06b6be4`. Это дополнительный пилот сверх первоначально
+запланированной пары; он используется только как проверка доставки, не как
+поведенческое наблюдение H1.
+
+В `fu2-pilot-3` доставка подтверждена до выбора инструмента:
+
+- строка 7 `available_commands_update` содержит description
+  `unity-cli-live-workflow` со ссылкой на
+  `../unity-cli/references/cli-command-shortlist.md`;
+- первая мысль агента появляется только в строке 16, возможность eval —
+  в строке 31;
+- в строке 35 агент вызывает `unity-cli-live-workflow`;
+- в строке 38 явно пишет, что перед `script eval` для чтения/поиска
+  нужно проверить `cli-command-shortlist.md`;
+- в строке 42 читает сам `cli-command-shortlist.md` из plugin cache;
+- затем использует `gameobject find` (строка 50) и
+  `component get_properties` (строка 60), а не read-eval.
+
+Формально `fu2-pilot-3` попадает в класс `cli-shortlist`, но это не вывод об
+H1: сравнения с V-old нет, выборка — один пилот после изменения механизма.
+AC FU2 выполнен: указатель был в начальном списке скиллов до первой мысли,
+а reference был открыт до выбора команды чтения (`gameobject find` вместо
+eval). Цена указателя не выросла отдельно за счёт description:
+после сжатия description `first_req_input` пилота 28 437 против 28 459 в
+двух прогонах промежуточной версии; это наблюдение не используется как
+токеновый вывод, потому что начальный контекст зависит от всего снапшота.
+`python3 scripts/audit.py validate` после изменения: 0 errors, 0 warnings.
