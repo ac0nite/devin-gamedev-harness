@@ -217,3 +217,53 @@ Contaminated-прогонов нет: во всех 12 сессиях `permissio
 эталонным быстрым решением.
 
 Классификация вызовов, correctness и токены здесь не разбираются — это T06.
+
+## T04 — поведенческий тест расширенного поиска (H2)
+
+Дата: 2026-12-02. Статус: **DONE**.
+
+### Стенд и варианты
+
+Перед серией и после неё Editor BattleCity оставался запущен: Unity
+6000.6.2f1, PID 9715, порт 7800, `unity status` = `ready`. Активная сцена —
+`Assets/Debug/Scenes/LevelEditor.unity`: loaded=true, active=true, dirty=false,
+root count=2. MCP-серверы `unity` и `rider` в `.devin/mcp_config.local.json`
+оставались выключенными (`disabled: true`). Во всех сессиях модель — SWE-2 High,
+permission mode — smart; runner запускался с `--auto-approve`.
+
+Порядок серии: сначала три прогона V-old (этот вариант остался активным после
+T03), затем одно переключение `scripts/switch-cli-shortlist-variant.sh` на
+V-new и три прогона V-new. После серии активен V-new.
+
+| Вариант | Фактический коммит worktree | Проверка перед группой |
+|---|---|---|
+| V-old | `d1b12915c4cde8d7e497570d29554c1c02a5d431` | symlink и local-пути (21 из 21) в `.devin/config.json` указывали на `devin-gamedev-harness-v-old`; `cli-command-shortlist.md` absent; missing plugin paths = 0 |
+| V-new | `0bd049a1913feb0db2072944348922e86523751e` | symlink и local-пути (21 из 21) в `.devin/config.json` указывали на `devin-gamedev-harness-v-new`; `cli-command-shortlist.md` present; missing plugin paths = 0 |
+
+Snapshot `git status` BattleCity перед первым прогоном T04:
+`M Assets/Game/Client/Config/PresentationConfig.cs`, `M Packages/manifest.json`,
+`M Packages/packages-lock.json`, `?? NetworkContracts-Mirror-Guide.md`,
+`?? NetworkContracts-Mirror-Guide_V2.md`, `?? Packages/com.ac0nite.devin-harness`.
+После серии список тот же; во всех сессиях `files_changed=0`.
+
+### Прогоны
+
+Запуск — из корня `/Users/andrey.sachuk/BattleCity`, строго последовательно,
+внешним `plugins/harness-test/scripts/acp-bench.py` этой ветки с
+`--prompt-file` на `prompts/t3-scene-tree.txt` и `--out Logs/cli-shortlist`.
+Промпт не менялся.
+
+| # | Метка | Session id | Stop reason | Wall, s | Tool calls | Perm. answers | Events |
+|---:|---|---|---|---:|---:|---:|---|
+| 1 | `t3-vold-1` | `visual-sprint` | `end_turn` | 55 | 10 | 0 | [events-t3-vold-1.jsonl](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-t3-vold-1.jsonl) |
+| 2 | `t3-vold-2` | `second-saturday` | `end_turn` | 32 | 7 | 0 | [events-t3-vold-2.jsonl](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-t3-vold-2.jsonl) |
+| 3 | `t3-vold-3` | `aerial-tangelo` | `end_turn` | 40 | 8 | 0 | [events-t3-vold-3.jsonl](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-t3-vold-3.jsonl) |
+| 4 | `t3-vnew-1` | `shrub-saturn` | `end_turn` | 36 | 6 | 0 | [events-t3-vnew-1.jsonl](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-t3-vnew-1.jsonl) |
+| 5 | `t3-vnew-2` | `mesquite-aardvark` | `end_turn` | 37 | 8 | 0 | [events-t3-vnew-2.jsonl](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-t3-vnew-2.jsonl) |
+| 6 | `t3-vnew-3` | `humdrum-plywood` | `end_turn` | 59 | 7 | 0 | [events-t3-vnew-3.jsonl](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-t3-vnew-3.jsonl) |
+
+Contaminated-прогонов нет: во всех 6 сессиях `permission_requests=0`,
+`permission_answers=0`, `auto_reject_fallbacks=0`, runner завершился с exit 0,
+`session_deleted=true`, `scratch_removed=true`. Перезапуски не потребовались.
+
+Классификация вызовов, correctness и токены здесь не разбираются — это T06.
