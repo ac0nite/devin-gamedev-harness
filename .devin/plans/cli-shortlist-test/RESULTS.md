@@ -99,3 +99,54 @@ permission requests 0, scratch удалён, сессия удалена. Events
 symlink-пакета. Иначе V-old не сможет принять `--prompt-file`, потому что
 эта опция добавлена только веткой теста. Внешний runner одинаков для обоих
 вариантов и не входит в контекст агента.
+
+## T02 — регрессия синтаксиса (H3)
+
+Дата: 2026-12-02. Статус: **DONE**.
+
+### Окружение
+
+| Поле | BattleCity | ZooWorld |
+|---|---|---|
+| Путь | `/Users/andrey.sachuk/BattleCity` | `/Users/andrey.sachuk/ZooWorldPrototype/UnityProject` |
+| Unity Editor | 6000.6.2f1, PID 9715, `ready`, порт 7800 | 6000.6.2f1, PID 24620, `ready`, порт 7801 |
+| Pipeline | `com.unity.pipeline` 1.0.1 | `com.unity.pipeline` 1.0.0 |
+
+Unity CLI — 1.1.0. Devin — `devin 3000.14.30833 (a165b2eb0a68)`. Модель
+сессии — SWE-2.1 Medium, режим — Code. Регрессия выполнялась прямыми
+вызовами скрипта из shell, не через `acp-bench.py`, поэтому approve-режим
+ACP здесь не применялся.
+
+Editor BattleCity уже был запущен и находился в `ready`. Editor ZooWorld
+изначально не был виден `unity status` (`STATUS_NO_INSTANCES`); он поднят
+командой `unity open /Users/andrey.sachuk/ZooWorldPrototype/UnityProject`,
+после чего перешёл в `ready`.
+
+### Прогоны
+
+| Проект | Итог | Exit | Лог |
+|---|---|---|---|
+| BattleCity | PASS=10 SKIP=0 FAIL=0 | 0 | `Logs/cli-shortlist-t02-battlecity.txt` |
+| ZooWorld | PASS=10 SKIP=0 FAIL=0 | 0 | `Logs/cli-shortlist-t02-zooworld.txt` |
+
+### SKIP/FAIL-разбор
+
+FAIL не было. В финальных прогонах SKIP нет; устаревания или расхождения
+синтаксиса шортлиста не обнаружены, сам шортлист не менялся.
+
+Первый прогон ZooWorld до исправления селектора тестового объекта дал
+`PASS=9 SKIP=1 FAIL=0`, лог сохранён в
+`Logs/cli-shortlist-t02-zooworld-initial.txt`. SKIP был у кейса
+`get-field-value`. Причина — не отсутствие данных в проекте и не ошибка
+задокументированного синтаксиса: `asset find --type ScriptableObject
+--limit 3` возвращает первым `Assets/Settings/AnimalDefinitions/AnimalCatalog.asset`,
+у которого единственное поле `_definitions` — массив. Скалярные поля есть
+уже во втором кандидате `Assets/Settings/AnimalDefinitions/Frog.asset`
+(`_id`, `_displayName`, `_role`, `_spawnWeight`).
+
+Исходный регресс-скрипт брал только первый найденный SO, поэтому на
+ZooWorld не мог проверить `--field X --detail value`. Скрипт исправлен:
+он просматривает первых кандидатов `asset find` и выбирает первый SO со
+скалярным полем. Вызов `unity` внутри цикла отвязан от stdin списка
+кандидатов (`</dev/null`), иначе CLI читает оставшиеся строки списка.
+После исправления оба проекта дали ожидаемые 10 PASS.

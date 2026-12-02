@@ -103,17 +103,31 @@ fi
 # 2. asset find — exit 0, JSONL с assetPath
 run_case asset-find-so 0 asset find --type ScriptableObject --limit 3
 SO_PATH=""
+SO_CANDIDATES=""
 if [ -s "$OUT" ]; then
-  SO_PATH=$(json_field "assetPath")
+  SO_CANDIDATES=$(OUT="$OUT" python3 - <<'PY'
+import json,os
+for line in open(os.environ["OUT"]):
+    line=line.strip()
+    if not line: continue
+    try: path=json.loads(line).get("assetPath")
+    except json.JSONDecodeError: continue
+    if path: print(path)
+PY
+)
+  SO_PATH=$(printf '%s\n' "$SO_CANDIDATES" | sed -n '1p')
 fi
 
 # 3. component get_fields на SO — exit 0, дескрипторы полей
+# первое скалярное поле — value-формат у массивов/объектов версионируется
+# отдельно и не должен делать тест флейки
 FIELD_NAME=""
-if [ -n "$SO_PATH" ]; then
-  run_case get-fields-so 0 component get_fields --target "$SO_PATH"
-  # первое скалярное поле — value-формат у массивов/объектов версионируется
-  # отдельно и не должен делать тест флейки
-  FIELD_NAME=$(OUT="$OUT" python3 - <<'PY'
+if [ -n "$SO_CANDIDATES" ]; then
+  while IFS= read -r candidate; do
+    [ -n "$candidate" ] || continue
+    unity command --project-path "$PROJECT" component get_fields --target "$candidate" --format json >"$OUT" 2>"$ERR" </dev/null
+    [ $? -eq 0 ] || continue
+    CANDIDATE_FIELD=$(OUT="$OUT" python3 - <<'PY'
 import json,os
 for line in open(os.environ["OUT"]):
     line=line.strip()
@@ -124,6 +138,18 @@ for line in open(os.environ["OUT"]):
         print(obj["name"]); break
 PY
 )
+    if [ -n "$CANDIDATE_FIELD" ]; then
+      SO_PATH="$candidate"
+      FIELD_NAME="$CANDIDATE_FIELD"
+      break
+    fi
+  done <<EOF
+$SO_CANDIDATES
+EOF
+fi
+
+if [ -n "$SO_PATH" ]; then
+  run_case get-fields-so 0 component get_fields --target "$SO_PATH"
 else
   skip get-fields-so "нет ScriptableObject в проекте"
 fi

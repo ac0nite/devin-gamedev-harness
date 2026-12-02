@@ -73,6 +73,8 @@
 
 ## T02. Регрессия синтаксиса (H3)
 
+**Статус: DONE (2026-12-02), детали в RESULTS.md.**
+
 - `scripts/test-cli-shortlist.sh --project-path /Users/andrey.sachuk/BattleCity`
   → все PASS/SKIP, exit 0.
 - Тот же прогон против ZooWorld (`--project-path
