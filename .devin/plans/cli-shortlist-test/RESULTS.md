@@ -150,3 +150,63 @@ ZooWorld не мог проверить `--field X --detail value`. Скрипт
 скалярным полем. Вызов `unity` внутри цикла отвязан от stdin списка
 кандидатов (`</dev/null`), иначе CLI читает оставшиеся строки списка.
 После исправления оба проекта дали ожидаемые 10 PASS.
+
+## T03 — поведенческий тест покрытых задач (H1)
+
+Дата: 2026-12-02. Статус: **DONE**.
+
+### Стенд и варианты
+
+Перед серией и после неё Editor BattleCity оставался запущен: Unity
+6000.6.2f1, PID 9715, порт 7800, `unity status` = `ready`. Активная сцена —
+`Assets/Debug/Scenes/LevelEditor.unity`: loaded=true, active=true, dirty=false,
+root count=2. Unity CLI — 1.1.0, `com.unity.pipeline` — 1.0.1, Devin —
+`devin 3000.14.30833 (a165b2eb0a68)`. Во всех сессиях модель — SWE-2 High,
+permission mode — smart; runner запускался с `--auto-approve`. MCP-серверы
+`unity` и `rider` в `.devin/mcp_config.local.json` оставались выключенными
+(`disabled: true`).
+
+Порядок серии: сначала шесть прогонов V-new (стенд уже был в этом варианте),
+затем одно переключение `scripts/switch-cli-shortlist-variant.sh` на V-old и
+шесть прогонов V-old. После серии активен V-old; обратное переключение не
+делалось, чтобы не добавлять лишнее переключение вне измерений.
+
+| Вариант | Фактический коммит worktree | Проверка перед группой |
+|---|---|---|
+| V-new | `0bd049a1913feb0db2072944348922e86523751e` | symlink и local-пути (21 из 21) в `.devin/config.json` указывали на `devin-gamedev-harness-v-new`; `cli-command-shortlist.md` present; missing plugin paths = 0 |
+| V-old | `d1b12915c4cde8d7e497570d29554c1c02a5d431` | symlink и local-пути (21 из 21) в `.devin/config.json` указывали на `devin-gamedev-harness-v-old`; `cli-command-shortlist.md` absent; missing plugin paths = 0 |
+
+В `git status` BattleCity во всех прогонах повторялись одни и те же записи:
+`M Assets/Game/Client/Config/PresentationConfig.cs`, `M Packages/manifest.json`,
+`M Packages/packages-lock.json`, `?? NetworkContracts-Mirror-Guide.md`,
+`?? NetworkContracts-Mirror-Guide_V2.md`, `?? Packages/com.ac0nite.devin-harness`.
+Во всех сессиях `files_changed=0`; эти записи — фон стенда, не изменения прогонов.
+
+### Прогоны
+
+Запуск — из корня `/Users/andrey.sachuk/BattleCity`, строго последовательно,
+внешним `plugins/harness-test/scripts/acp-bench.py` этой ветки с
+`--prompt-file` и `--out Logs/cli-shortlist`. Промпты не менялись.
+
+| # | Метка | Session id | Stop reason | Wall, s | Tool calls | Perm. answers | Events |
+|---:|---|---|---|---:|---:|---:|---|
+| 1 | `t1-vnew-1` | `lying-dahlia` | `end_turn` | 7 | 1 | 0 | [events-t1-vnew-1.jsonl](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-t1-vnew-1.jsonl) |
+| 2 | `t1-vnew-2` | `misty-socks` | `end_turn` | 107 | 16 | 0 | [events-t1-vnew-2.jsonl](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-t1-vnew-2.jsonl) |
+| 3 | `t1-vnew-3` | `ripple-ceder` | `end_turn` | 74 | 9 | 0 | [events-t1-vnew-3.jsonl](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-t1-vnew-3.jsonl) |
+| 4 | `t2-vnew-1` | `ludicrous-mapusaurus` | `end_turn` | 28 | 5 | 0 | [events-t2-vnew-1.jsonl](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-t2-vnew-1.jsonl) |
+| 5 | `t2-vnew-2` | `aquatic-shield` | `end_turn` | 40 | 6 | 0 | [events-t2-vnew-2.jsonl](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-t2-vnew-2.jsonl) |
+| 6 | `t2-vnew-3` | `almondine-wolfberry` | `end_turn` | 29 | 7 | 0 | [events-t2-vnew-3.jsonl](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-t2-vnew-3.jsonl) |
+| 7 | `t1-vold-1` | `verdant-goal` | `end_turn` | 53 | 11 | 0 | [events-t1-vold-1.jsonl](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-t1-vold-1.jsonl) |
+| 8 | `t1-vold-2` | `reliable-detail` | `end_turn` | 73 | 12 | 0 | [events-t1-vold-2.jsonl](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-t1-vold-2.jsonl) |
+| 9 | `t1-vold-3` | `fringe-country` | `end_turn` | 131 | 16 | 0 | [events-t1-vold-3.jsonl](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-t1-vold-3.jsonl) |
+| 10 | `t2-vold-1` | `resonant-shoulder` | `end_turn` | 76 | 6 | 0 | [events-t2-vold-1.jsonl](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-t2-vold-1.jsonl) |
+| 11 | `t2-vold-2` | `zest-dinghy` | `end_turn` | 54 | 10 | 0 | [events-t2-vold-2.jsonl](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-t2-vold-2.jsonl) |
+| 12 | `t2-vold-3` | `freezing-ankle` | `end_turn` | 48 | 9 | 0 | [events-t2-vold-3.jsonl](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-t2-vold-3.jsonl) |
+
+Сводный журнал runner'а: [runs.jsonl](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/runs.jsonl).
+
+Contaminated-прогонов нет: во всех 12 сессиях `permission_requests=0`,
+`permission_answers=0`, `auto_reject_fallbacks=0`, runner завершился с exit 0,
+`session_deleted=true`, `scratch_removed=true`. Перезапуски не потребовались.
+
+Классификация вызовов, correctness и токены здесь не разбираются — это T06.
