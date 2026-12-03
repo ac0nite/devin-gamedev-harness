@@ -27,6 +27,7 @@ One repository, three parts:
 | netcode-patterns | Multiplayer approaches: topologies, authority, sync, prediction/interpolation, transport, security review checklist |
 | process-story | Task lifecycle (story-loop), design docs (design-lite + full design-docs templates), workflow log, session checkpoint/restore |
 | process-verify | verify/commit/trace/ai-slop-cleaner skills, reviewer + plan-reviewer agents, mutation checks, visual evidence gates + advisory hooks |
+| process-contracts | Multi-layer doc consistency: a rule lives once in a contract source file, derived docs link `contract:Name`, checker + advisory commit gate; configured per project via `.devin/docs-contracts.json` |
 | ide-rider | Rider MCP skills: semantic refactoring, IDE-index navigation with a compact `rider_nav.py` helper, debugger, test discovery, Unity profiler + `rider-connect` port sync (needs running Rider with MCP enabled) |
 | harness-guide | /general-guideline + /liveops-guidelines — usage guides generated for the plugins actually enabled in the project |
 | harness-test | /harness-test — fixed-task benchmark run in a child `devin -p` session with a resource report (model, tokens, wall time) for A/B plugin on/off comparison |
@@ -78,6 +79,7 @@ One repository, three parts:
 │   ├── netcode-patterns/      # multiplayer architecture catalog
 │   ├── process-story/         # story lifecycle, design-lite, workflow log, checkpoint
 │   ├── process-verify/        # verify/commit/trace/cleanup, review agents, guards
+│   ├── process-contracts/     # doc-contract consistency: named rules + link checker + commit gate
 │   ├── ide-rider/             # Rider MCP skills + rider_nav.py (refactoring, navigation, debug, tests, profiler)
 │   ├── harness-guide/         # /general-guideline + /liveops-guidelines
 │   ├── harness-test/          # /harness-test — resource-usage benchmark session
@@ -189,7 +191,7 @@ treat it as guardrails, not a sandbox.
 
 ## Process plugins
 
-Two optional plugins add a workflow layer on top of the library skills.
+Three optional plugins add a workflow layer on top of the library skills.
 
 **process-story** — `story-loop` (readiness → implement → verify → done),
 `design-lite` (GDD-lite, ADR, acceptance-criteria templates), `checkpoint`
@@ -215,6 +217,22 @@ markdown reads, `commit-guard` warns on staged `.env`/TODO/broken JSON,
 `exec-guard` warns on destructive git hidden in compound commands,
 `unity-files-guard` warns on edits to `.meta`/`.csproj`/`.sln` and
 `Library`/`Temp`/`obj`/`UserSettings` paths.
+
+**process-contracts** — consistency for layered docs (spec → derived task
+envelopes/checklists) where one rule paraphrased in several files silently
+drifts. The rule is written once in a contract source file under a stable
+name; derived documents reference it (`contract:Name`) instead of
+paraphrasing. `contracts-check.py` resolves every reference against the
+registry extracted from the source files (marker regex), reports broken
+links, `requireRef` files with no references, duplicate names and missing
+sources — it cannot detect a paraphrase without a reference, that part is
+convention. Advisory hooks: `contracts-commit-guard` runs the checker when
+`git add`/`git commit` touches the contract scope (staged content on
+commit, worktree on add/`-a`), `contracts-edit-warn` adds context when a
+source or derived file is edited. The project opts in by writing
+`.devin/docs-contracts.json` (source files + marker, reference pattern,
+derived globs); without the config everything is a silent no-op. Skill:
+`/process-contracts:contract-edit`.
 
 For the enforcing variant, wire the same scripts into the consuming
 project's `.devin/hooks.v1.json` in block mode — plugin hooks are advisory

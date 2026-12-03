@@ -1,0 +1,7 @@
+{
+  "name": "process-contracts",
+  "version": "0.1.1",
+  "description": "Doc-contract consistency: canonical rule in a source file + named references in derived docs + drift checker with an advisory commit gate",
+  "license": "MIT",
+  "keywords": ["docs", "contracts", "consistency", "process", "hooks"]
+}

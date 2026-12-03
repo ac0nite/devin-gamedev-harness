@@ -27,6 +27,7 @@
 | netcode-patterns | Подходы к мультиплееру: топологии, авторитет, синхронизация, prediction/interpolation, транспорт, security-чеклист ревью |
 | process-story | Жизненный цикл задачи (story-loop), дизайн-доки (design-lite + полные шаблоны design-docs), workflow-log, checkpoint/restore сессии |
 | process-verify | Скиллы verify/commit/trace/ai-slop-cleaner, агенты reviewer + plan-reviewer, мутационные проверки, evidence-гейты + advisory-хуки |
+| process-contracts | Согласованность многослойных доков: правило один раз в определителе, производные ссылаются `contract:Имя`, чекер + advisory-гейт на коммите; конфиг проекта `.devin/docs-contracts.json` |
 | ide-rider | Скиллы через Rider MCP: семантический рефакторинг, навигация по индексу IDE через компактный `rider_nav.py`, отладчик, поиск тестов, Unity-профайлер + синхронизация порта `rider-connect` (нужен запущенный Rider с включённым MCP) |
 | harness-guide | /general-guideline + /liveops-guidelines — гайды «что вызывать», генерируемые под реально подключённые плагины проекта |
 | harness-test | /harness-test — контрольный прогон фиксированной задачи в дочерней `devin -p` сессии, отчёт ресурсов (модель, токены, время) для A/B-сравнения плагин вкл/выкл |
@@ -78,6 +79,7 @@
 │   ├── netcode-patterns/      # каталог подходов к мультиплееру
 │   ├── process-story/         # жизненный цикл задачи, design-lite, workflow-log, checkpoint
 │   ├── process-verify/        # verify/commit/trace/cleanup, ревью-агенты, guard'ы
+│   ├── process-contracts/     # согласованность доков: именованные контракты + чекер ссылок + гейт
 │   ├── ide-rider/             # скиллы Rider MCP + rider_nav.py (рефакторинг, навигация, отладка, тесты, профайлер)
 │   ├── harness-guide/         # /general-guideline + /liveops-guidelines
 │   ├── harness-test/          # /harness-test — бенчмарк-сессия с замером ресурсов
@@ -189,7 +191,7 @@ Unity-профайлер), OFF уводит их в `deny`.
 
 ## Процессные плагины
 
-Два опциональных плагина добавляют workflow-слой поверх справочных скиллов.
+Три опциональных плагина добавляют workflow-слой поверх справочных скиллов.
 
 **process-story** — `story-loop` (готовность → реализация → проверка →
 done), `design-lite` (GDD-lite, ADR, шаблоны acceptance-критериев),
@@ -218,6 +220,23 @@ Advisory-хуки:
 staged `.env`/TODO/битом JSON, `exec-guard` — о деструктивном git в
 составных командах, `unity-files-guard` — о правках `.meta`/`.csproj`/`.sln`
 и путей `Library`/`Temp`/`obj`/`UserSettings`.
+
+**process-contracts** — согласованность многослойных документов (ТЗ →
+производные конверты/чек-листы), где одно правило, переписанное в
+нескольких файлах разными словами, молча дрейфует. Правило пишется один
+раз в файле-определителе под стабильным именем; производные ссылаются
+на имя (`contract:Имя`), а не пересказывают текст. `contracts-check.py`
+резолвит каждую ссылку против реестра, извлечённого из определителей
+(marker-regex), и сообщает о битых ссылках, requireRef-файлах без единой
+ссылки, дублях имён и пропавших источниках — пересказ без ссылки он не
+видит, эта часть держится конвенцией. Advisory-хуки:
+`contracts-commit-guard` прогоняет чекер, когда `git add`/`git commit`
+трогает контрактный скоуп (на commit — staged-контент, на add/`-a` —
+рабочее дерево), `contracts-edit-warn` добавляет контекст при правке
+определителя или производного файла. Проект подключает механизм через
+`.devin/docs-contracts.json` (файлы-определители + маркер, паттерн
+ссылки, производные glob'ы); без конфига всё — тихий no-op. Скилл:
+`/process-contracts:contract-edit`.
 
 Enforcing-вариант — подключить те же скрипты в `.devin/hooks.v1.json`
 потребляющего проекта в режиме block: хуки плагина спроектированы

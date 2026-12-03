@@ -67,6 +67,12 @@
       "pluginPath": "plugins/process-verify"
     },
     {
+      "id": "process-contracts",
+      "label": "Process: Contracts",
+      "description": "Согласованность многослойных доков: правило один раз в определителе, производные ссылаются `contract:Имя`, чекер битых ссылок + advisory-гейт на коммите; конфиг .devin/docs-contracts.json, без него no-op",
+      "pluginPath": "plugins/process-contracts"
+    },
+    {
       "id": "ide-rider",
       "label": "IDE: Rider",
       "description": "Скиллы через Rider MCP: навигация по индексу IDE через экономный rider_nav.py (работает всегда), семантический рефакторинг, отладчик, поиск тестов, Unity-профайлер — после явной активации; dormant by default: MCP пишется выключенным и не тратит контекст, rider-connect — точка активации",

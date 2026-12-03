@@ -1,0 +1,26 @@
+{
+  "PostToolUse": [
+    {
+      "matcher": "^(edit|write)$",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "bash \"$CLAUDE_PLUGIN_ROOT/hooks/contracts-edit-warn.sh\" || bash \"$PLUGIN_ROOT/hooks/contracts-edit-warn.sh\" || bash ./hooks/contracts-edit-warn.sh || true",
+          "timeout": 10
+        }
+      ]
+    }
+  ],
+  "PreToolUse": [
+    {
+      "matcher": "exec",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "bash \"$CLAUDE_PLUGIN_ROOT/hooks/contracts-commit-guard.sh\" --warn || bash \"$PLUGIN_ROOT/hooks/contracts-commit-guard.sh\" --warn || bash ./hooks/contracts-commit-guard.sh --warn || true",
+          "timeout": 15
+        }
+      ]
+    }
+  ]
+}

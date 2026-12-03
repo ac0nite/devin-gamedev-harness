@@ -27,6 +27,7 @@
 | Сверить готовый дифф с планом | агент `plan-reviewer` |
 | Визуальное изменение — проверено глазами | `/process-verify:evidence-check` |
 | Почистить раздутый код без смены поведения | `/process-verify:ai-slop-cleaner` |
+| Держать производные доки в согласии с ТЗ | `/process-contracts:contract-edit` + `.devin/docs-contracts.json` |
 | Мутационная проверка тестов | `/process-verify:mutation-check` |
 | Выбрать паттерн под проблему | `/game-patterns:unity-game-patterns` |
 | Архитектура мультиплеера | `/netcode-patterns:unity-netcode-patterns` |
@@ -101,6 +102,8 @@ MCP-response схлопывается в один компактный JSON). Т
 | commit-guard | exec git commit | warn на staged .env/ключи, TODO, битый JSON |
 | exec-guard | любой exec | warn на деструктивный git в составных командах |
 | unity-files-guard | edit/write/exec | warn на правку .meta/.csproj/.sln, Library/Temp/obj/UserSettings; сгенерированный код |
+| contracts-commit-guard | exec git add/commit | warn на дрейф ссылок в контрактном скоупе (нужен `.devin/docs-contracts.json`) |
+| contracts-edit-warn | edit/write md в скоупе | контекст: определитель — про стабильность имён, производный — «ссылка, не пересказ» |
 
 Advisory = approve с предупреждением, не блокирует. Для блокирующего
 режима — те же скрипты без `--warn` в `.devin/hooks.v1.json`
