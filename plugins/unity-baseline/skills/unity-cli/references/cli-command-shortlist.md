@@ -37,7 +37,8 @@ exit 0 — no output means "no matches", not proof of success or failure.
 | Enter/exit Play Mode | `editor.playmode start` / `editor.playmode stop` |
 | Screenshot of game/scene view | `capture game_view --output-path /tmp/x.png` / `capture scene_view` |
 | Run tests against the live Editor | `test run --mode editor` then poll `test status` — details in `unity-cli-live-workflow` |
-| Prove frames advance in Play Mode | no command exists — read-only eval of `Time.frameCount` at two moments is the legitimate tool |
+| Render/frame stats incl. timing | `diagnostics get_performance` — drawCalls, memory, frameTiming (verified) |
+| Prove frames advance in Play Mode | `Time.frameCount` has no command — read-only eval at two moments stays legitimate; `diagnostics get_performance` twice is a command-only alternative when timing deltas suffice |
 
 Full scene tree (`scene get_hierarchy`) is intentionally not here — it is
 cheap to discover, but when the task is "show me the scene" prefer it over
@@ -97,6 +98,12 @@ unity command --project-path <p> editor invoke_menu --path "Assets/Refresh" --fo
 # the Editor console itself, compilationFailed is here too:
 unity command --project-path <p> console status --format json
 #   → {"cursor":110,"session":"66255d...","counts":{"error":12,"warn":7,"log":91},...}
+#   For COUNTING questions groundTruth is authoritative — the captured
+#   buffer (console get) starts only when the listener attaches and misses
+#   entries written during Editor startup, so counts{} can lag behind
+#   groundTruth. Do not spelunk UnityEditor.LogEntries via reflection eval
+#   to close that gap unless exact pre-listener entry TEXT is the task —
+#   it costs many eval rounds for an edge case.
 
 # Entries — ALWAYS bounded. Each entry carries a full stackTrace, which is
 # what makes unfiltered output huge (32 KB for a handful of errors):
@@ -146,9 +153,11 @@ unity command --project-path <p> test status --format json
 - **Quaternion fields**: `component get_properties` returns
   `<unsupported:Quaternion>` for rotations — eval the rotation/ eulerAngles
   when the task needs them. Position and scale come through fine.
-- **`Time.frameCount`**: no command exposes it — eval at two moments a few
-  seconds apart is the proof that frames advance in Play Mode. Two samples
-  suffice; more is waste.
+- **`Time.frameCount`**: no command exposes the counter itself — eval at
+  two moments a few seconds apart is the direct proof that frames advance
+  in Play Mode. Two samples suffice; more is waste. When frame-timing
+  evidence is enough, `diagnostics get_performance` (drawCalls, memory,
+  frameTiming — verified) sampled twice is the command-only alternative.
 - Anything computational: filtering, comparing, aggregating over live
   objects — per the header rules.
 
