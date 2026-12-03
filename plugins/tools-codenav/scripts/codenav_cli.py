@@ -85,11 +85,24 @@ def find_sln(project, explicit=None):
         raise NavError(
             f'no .sln/.slnx in {project} (or UnityProject/); generate one in '
             'the Unity Editor or pass --sln')
-    # prefer a solution named after the directory, then shortest path
+    # Unity-generated solutions embed *.Player.csproj duplicates whose
+    # display names collide — Roslyn-based backends reject them ("two
+    # projects named ..."). A filtered copy without .Player.csproj
+    # references (see codenav-setup) wins when present.
+    def player_refs(p):
+        try:
+            with open(p, encoding='utf8', errors='replace') as f:
+                return '.Player.csproj' in f.read()
+        except OSError:
+            return False
+
+    # prefer a solution without .Player.csproj duplicates, then one named
+    # after the directory, then shortest path
     def score(p):
         base = os.path.splitext(os.path.basename(p))[0].lower()
-        return (0 if base == os.path.basename(os.path.dirname(p)).lower() else 1,
-                len(p))
+        return (1 if player_refs(p) else 0,
+                0 if base == os.path.basename(os.path.dirname(p)).lower()
+                else 1, len(p))
     return min(candidates, key=score)
 
 
@@ -300,6 +313,10 @@ class GortexBackend(Backend):
         tool = table.get(op)
         if not tool:
             raise Unsupported(f'gortex: unsupported operation {op}')
+        if op == 'blast' and getattr(ns, 'depth', None) is not None:
+            raise Unsupported(
+                'gortex blast: get_dependents has no depth parameter; '
+                'omit --depth')
         sid = self._resolve_id(ns, pos[0])
         return [self._call(tool, {'id': sid}, ns)]
 
@@ -615,8 +632,9 @@ def build_parser():
     p.add_argument('--sln', help='explicit .sln/.slnx path (default: '
                    'discover in project root / UnityProject/)')
     p.add_argument('--kind', help='symbol kind hint (roslyn-nav find-symbol)')
-    p.add_argument('--depth', type=int, default=4,
-                   help='chain/blast traversal depth hint')
+    p.add_argument('--depth', type=int, default=None,
+                   help='chain traversal depth hint (code-cortex chain '
+                   'only; unsupported elsewhere)')
     p.add_argument('--limit', type=int, default=25)
     p.add_argument('--timeout', type=float, default=RUN_TIMEOUT_DEFAULT)
     p.add_argument('--max-items', type=int, default=50,
@@ -643,20 +661,29 @@ def main():
                           f'--project is not a directory: {project}', 2)
     ns.project = project
 
-    if ns.operation == 'detect':
-        print(json.dumps({'ok': True, 'backends': detect(ns)},
-                         ensure_ascii=False, indent=2 if ns.pretty else None))
-        return 0
-
     pos = ns.args
     need = {'symbol': 1, 'usages': 1, 'callers': 1, 'calls': 1,
             'blast': 1, 'signature': 1, 'source': 1, 'overview': 0}
     if ns.operation == 'chain':
         need['chain'] = 2
-    if len(pos) < need.get(ns.operation, 0):
+    want = need.get(ns.operation, 0)
+    if len(pos) < want:
         return emit_error('arguments',
-                          f'{ns.operation} needs {need[ns.operation]} '
-                          'argument(s)', 2)
+                          f'{ns.operation} needs {want} argument(s)', 2)
+    if len(pos) > want:
+        return emit_error('arguments',
+                          f'{ns.operation} takes {want} argument(s), '
+                          f'got {len(pos)}', 2)
+    for a in pos:
+        if a.startswith('-'):
+            return emit_error('arguments',
+                              f'argument {a!r} looks like a flag; symbol '
+                              'names must not start with "-"', 2)
+
+    if ns.operation == 'detect':
+        print(json.dumps({'ok': True, 'backends': detect(ns)},
+                         ensure_ascii=False, indent=2 if ns.pretty else None))
+        return 0
 
     try:
         backend = pick_backend(ns)

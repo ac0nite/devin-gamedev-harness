@@ -38,14 +38,17 @@ python3 "<skill-base>/../../scripts/codenav_cli.py" --project /path/to/project d
 | Кто вызывает | `callers <символ>` | то же |
 | Что вызывает символ | `calls <символ>` | то же |
 | Цепочка вызовов A→B | `chain <from> <to>` | два символа; не все бэкенды |
-| Транзитивные callers (blast radius) | `blast <символ> --depth N` | depth по умолчанию 4 |
+| Транзитивные callers (blast radius) | `blast <символ>` | только gortex; `--depth` не поддержан |
 | Сигнатура/место объявления | `signature <символ>` | |
 | Исходник символа | `source <символ>` | |
 
 Бэкенд выбирается автоматически (приоритет: graphify-csharp →
 roslyn-nav → code-index → code-cortex → gortex — сначала живые
 Roslyn/MSBuild, затем tree-sitter); override — `--backend <name>`.
-`--sln` задаёт solution явно, если авто-поиск не находит.
+`--sln` задаёт solution явно, если авто-поиск не находит. Авто-поиск
+сам предпочитает `.sln` без `*.Player.csproj`-дублей (Unity генерирует
+их с совпадающими display-именами — Roslyn-бэкенды такой файл
+отклоняют); фильтрованную копию делать по codenav-setup.
 
 ## Правила
 

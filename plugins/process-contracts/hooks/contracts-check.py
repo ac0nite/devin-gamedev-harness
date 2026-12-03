@@ -13,7 +13,7 @@
 {
   "sources":    {"files": ["Docs/TDD/decisions.md"],
                  "marker": "\\\\*\\\\*([\\\\w.-]+)\\\\*\\\\*"},
-  "references": {"pattern": "contract:([\\\\w.-]+)"},
+  "references": {"pattern": "contract:([\\\\w](?:[\\\\w.-]*[\\\\w])?)"},
   "derived":    ["Docs/Plan-*.md",
                  {"glob": "Docs/tasks/**/checklist.md", "requireRef": true}],
   "unreferenced": "info",
@@ -26,10 +26,12 @@ CLI:
   contracts-check.py names [--root DIR]              реестр имён
 Бэкенды хуков (stdin — JSON-payload Devin, всегда exit 0):
   contracts-check.py hook-pretool  [--root DIR] [--warn]
-      git commit → staged-контент индекса (worktree при -a/--all и для
-      pathspec'ов git add из той же команды); git add → worktree.
+      git commit → staged-контент индекса (worktree при -a/--all, для
+      pathspec'ов `git commit <paths>` и для pathspec'ов git add из той
+      же команды); git add → worktree.
       --warn: {"decision":"approve","reason":...} + exit 0;
-      без --warn: {"decision":"block","reason":...} + exit 2.
+      без --warn: {"decision":"block","reason":...} + exit 0
+      (block — полем decision, как у commit-guard process-verify).
   contracts-check.py hook-posttool [--root DIR]
       additionalContext при правке определителя или производного файла.
 """
@@ -44,7 +46,7 @@ import sys
 
 CONFIG_REL = os.path.join('.devin', 'docs-contracts.json')
 DEFAULT_MARKER = r'\*\*([\w.-]+)\*\*'
-DEFAULT_REF_PATTERN = r'contract:([\w.-]+)'
+DEFAULT_REF_PATTERN = r'contract:([\w](?:[\w.-]*[\w])?)'
 
 
 def norm(p):
@@ -277,10 +279,13 @@ def run_checks(cfg, root, staged=False, wt_files=()):
 
 # --- git command analysis -------------------------------------------------
 
+_GIT_ARG = r'(?:"[^"]*"|\'[^\']*\'|\S+)'
 GIT_SUB_RE = re.compile(
     r'\bgit\s+'
-    r'(?:-(?:C|c)\s+\S+\s+|--(?:git-dir|work-tree|exec-path|namespace)=\S+\s+'
-    r'|--(?:git-dir|work-tree|exec-path|namespace)\s+\S+\s+|-[^\s|;&]+\s+)*'
+    r'(?:-(?:C|c)\s+' + _GIT_ARG + r'\s+'
+    r'|--(?:git-dir|work-tree|exec-path|namespace)=' + _GIT_ARG + r'\s+'
+    r'|--(?:git-dir|work-tree|exec-path|namespace)\s+' + _GIT_ARG + r'\s+'
+    r'|-[^\s|;&]+\s+)*'
     r'([a-z][a-z-]*)')
 
 
@@ -370,6 +375,52 @@ def add_pathspecs(cmd):
     return specs
 
 
+# флаги `git commit`, забирающие следующий токен как значение
+_COMMIT_VALUE_FLAGS = {
+    '-m', '--message', '-F', '--file', '--author', '--date', '-t',
+    '--template', '-c', '-C', '--reuse-message', '--reedit-message',
+    '--fixup', '--squash', '--cleanup', '--pathspec-from-file',
+    '--trailer',
+}
+
+
+def commit_pathspecs(cmd):
+    """Pathspec-аргументы `git commit` (коммитится worktree-версия этих
+    путей, остальной индекс не входит в коммит). None — разбора нет,
+    список (возможно пустой) — иначе."""
+    try:
+        toks = _split_tokens(cmd)
+    except ValueError:
+        return None
+    specs = []
+    seen = False
+    i, n = 0, len(toks)
+    while i < n:
+        if toks[i] != 'git':
+            i += 1
+            continue
+        i += 1
+        while i < n and toks[i].startswith('-'):
+            i += 2 if toks[i] in _GIT_OPT_ARG else 1
+        if i >= n or toks[i] != 'commit':
+            i += 1
+            continue
+        seen = True
+        i += 1
+        after_dd = False
+        while i < n and toks[i] not in _SHELL_OPS:
+            t = toks[i]
+            if not after_dd and t == '--':
+                after_dd = True
+            elif not after_dd and t.startswith('-'):
+                i += 2 if t in _COMMIT_VALUE_FLAGS else 1
+                continue
+            else:
+                specs.append(t)
+            i += 1
+    return specs if seen else None
+
+
 def staged_set(root):
     return {norm(p) for p in git_lines(root, ['diff', '--cached', '--name-only'])}
 
@@ -382,6 +433,17 @@ def relevant_paths(root, cmd):
     wt_files = set()
     if 'commit' in subs and has_dash_all(cmd):
         paths.update(norm(p) for p in git_lines(root, ['diff', '--name-only']))
+    if 'commit' in subs:
+        # `git commit <paths>` коммитит worktree-версию указанных путей,
+        # остальной staged-индекс в коммит не входит
+        cspecs = commit_pathspecs(cmd)
+        if cspecs:
+            for spec in cspecs:
+                hits = [norm(h) for h in
+                        git_lines(root, ['ls-files', '--', spec]) if h.strip()]
+                expanded = set(hits) if hits else {norm(spec)}
+                paths.update(expanded)
+                wt_files.update(expanded)
     if 'add' in subs:
         specs = add_pathspecs(cmd)
         if specs is None:
@@ -423,14 +485,17 @@ def hook_pretool(root, warn):
     relevant, wt_files = relevant_paths(root, cmd)
     if relevant is not None and not any(in_scope(cfg, p) for p in relevant):
         return 0
-    staged = 'commit' in subs and not has_dash_all(cmd)
+    staged = ('commit' in subs and not has_dash_all(cmd)
+              and not commit_pathspecs(cmd))
     _, findings, _ = run_checks(cfg, root, staged=staged, wt_files=wt_files)
     if not findings:
         return 0
     reason = 'docs-contracts:\n' + '\n'.join('- ' + f for f in findings[:20])
     print(json.dumps({'decision': 'approve' if warn else 'block',
                       'reason': reason}, ensure_ascii=False))
-    return 0 if warn else 2
+    # block выражается полем decision в JSON — как у commit-guard
+    # process-verify; ненулевой exit не используется
+    return 0
 
 
 def hook_posttool(root):

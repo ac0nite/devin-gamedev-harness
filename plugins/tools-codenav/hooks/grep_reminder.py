@@ -25,6 +25,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import datetime, timezone
 
@@ -91,12 +92,22 @@ def read_json(path):
 
 
 def write_json(path, obj):
+    # atomic tmp+rename: readers never see a half-written cache file
     try:
-        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, 'w', encoding='utf8') as f:
-            json.dump(obj, f)
-        os.chmod(path, 0o600)
+        d = os.path.dirname(path)
+        os.makedirs(d, mode=0o700, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=d, prefix='.codenav-')
+        try:
+            with os.fdopen(fd, 'w', encoding='utf8') as f:
+                json.dump(obj, f)
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, path)
+        except Exception:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
     except OSError as e:
         print(f'codenav-hook: cache write failed: {e}', file=sys.stderr)
 
@@ -120,6 +131,9 @@ def _pattern_after(tokens, i):
         if skip:
             skip = False
             continue
+        # -f/--file: the pattern lives in a file — nothing to verify
+        if tok in ('-f', '--file') or tok.startswith('--file='):
+            return ''
         if tok in VALUE_FLAGS:
             skip = True
             continue
@@ -140,7 +154,12 @@ def extract_pattern(payload):
         if not isinstance(cmd, str):
             return ''
         try:
-            tokens = shlex.split(cmd, posix=True)
+            # punctuation_chars splits `foo;grep`/`a|b` into separate
+            # tokens so glued separators still mark command position
+            lex = shlex.shlex(cmd, posix=True,
+                              punctuation_chars='();<>|&')
+            lex.whitespace_split = True
+            tokens = list(lex)
         except ValueError:
             return ''
         for i, tok in enumerate(tokens):
@@ -277,7 +296,8 @@ def main():
     probe_file = cache_path('probe', sid, phash)
     cached = read_json(probe_file)
     backend = None
-    if isinstance(cached, dict) and time.time() - cached.get('ts', 0) < CACHE_TTL:
+    ts = cached.get('ts') if isinstance(cached, dict) else None
+    if isinstance(ts, (int, float)) and time.time() - ts < CACHE_TTL:
         backend = cached.get('backend')
     else:
         backend = live_backend(project)
@@ -288,9 +308,10 @@ def main():
     warned_file = cache_path('warned', sid, phash)
     if os.path.exists(warned_file):
         return 0
-    rl_file = cache_path('ratelimit', sid, 'global')
-    rl = read_json(rl_file) or {}
-    if time.time() - rl.get('ts', 0) < RATE_LIMIT:
+    rl_file = cache_path('ratelimit', sid, phash)
+    rl = read_json(rl_file)
+    rts = rl.get('ts') if isinstance(rl, dict) else None
+    if isinstance(rts, (int, float)) and time.time() - rts < RATE_LIMIT:
         return 0
 
     write_json(rl_file, {'ts': time.time()})
@@ -298,7 +319,8 @@ def main():
     reason = (
         f'codenav: для идентификатора «{pat}» жив индекс ({backend}). '
         'Точечный запрос через plugins/tools-codenav/scripts/codenav_cli.py '
-        '(usages/callers/symbol) вместо grep; правила — '
+        '(usages/callers/symbol) вместо grep; при живом Rider и '
+        'включённом ide-rider сначала rider_nav.py — иерархия в '
         '/tools-codenav:codenav-navigating. «0 usages» не доказывает '
         'мёртвый код: UnityEvent/SerializeField/сцены вне индекса.')
     print(json.dumps({'decision': 'approve', 'reason': reason},

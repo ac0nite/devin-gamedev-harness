@@ -145,6 +145,20 @@ dotnet --version
 - Навигационные команды требуют `--solution <path.sln>`; при отсутствии
   `.sln` — сгенерировать в Unity Editor. Мутации `dotnet *` — вне
   whitelist wrapper'а, не использовать.
+- Стоковый `.sln` Unity содержит `*.Player.csproj` с дублирующимися
+  display-именами — roslyn-nav отклоняет его («two projects named
+  "X"»). Обход, проверенный в T03: фильтрованная копия без
+  Player-строк рядом с оригиналом:
+
+  ```bash
+  grep -v '\.Player\.csproj' UnityProject/UnityProject.sln \
+    > UnityProject/UnityProject.filtered.sln
+  ```
+
+  Сиротские `EndProject`/config-строки удалённых проектов инструменты
+  терпят. `codenav_cli.py` сам предпочитает `.sln` без
+  `.Player.csproj`-ссылок, `--sln` задаёт файл явно. Файл
+  gitignored — после регенерации `.sln` в Editor пересоздать.
 
 ## code-index — пин commit cc2ffd9 (v0.1.0, CodeIndex.Cli)
 
@@ -174,6 +188,7 @@ code-index --help
 | code-cortex не live | `cli index_status --project <abs>` — проект не проиндексирован → `cli index_repository` |
 | graphify-csharp | нет `watch`-сессии (`ps --json`) — для cold-запросов сессия не нужна; живость = binary + `.sln` |
 | `.sln` не найден | сгенерировать в Unity Editor (External Tools → regenerate) |
+| roslyn-nav: «two projects named» | стоковый `.sln` с `*.Player.csproj` → filtered-копия (см. секцию roslyn-nav) |
 | `.code-index` отсутствует | `code-index build <sln> --out <dir>/.code-index` |
 | wrapper `unsupported` | у бэкенда нет операции — proxy запрещён, взять аналог или grep |
 | hook молчит | probe любого бэкенда упал → «не жив» by design; кэш 30с в `$TMPDIR` |

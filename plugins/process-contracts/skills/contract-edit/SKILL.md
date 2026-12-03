@@ -52,7 +52,7 @@ description: >
     "files": ["Docs/TDD/decisions.md"],
     "marker": "\\*\\*([\\w.-]+)\\*\\*"
   },
-  "references": { "pattern": "contract:([\\w.-]+)" },
+  "references": { "pattern": "contract:([\\w](?:[\\w.-]*[\\w])?)" },
   "derived": [
     "Docs/Plan-*.md",
     "Docs/tasks/**/*.md",
@@ -68,7 +68,9 @@ description: >
   `"\\*\\*([A-ZА-ЯЁ][\\w.-]*)\\*\\*"`.
 - `references.pattern` — regex с группой 1 = имя ссылки. Держать
   разграниченным (`contract:`, бектики), без prefix-коллизий (`X-2` vs
-  `X-28`).
+  `X-28`). Дефолт требует имя из `\w` в начале и конце — точка/дефис
+  на краю имени не свяжутся (финальная точка предложения не прилипает
+  к имени).
 - `derived` — строка-glob или объект `{glob, requireRef}`; `**` —
   любая глубина. Файл из requireRef-глоба без ссылок — ошибка чекера.
 - `unreferenced`: `off` (молчать), `info` (по умолчанию — показать
@@ -99,8 +101,9 @@ opt-in, тот же скрипт в `.devin/hooks.v1.json` проекта без
 }
 ```
 
-(`<plugin>` — абсолютный путь к корню плагина.) При находках — exit
-`decision: block`, коммит не проходит.
+(`<plugin>` — абсолютный путь к корню плагина.) При находках хук
+отвечает `decision: block` в JSON — коммит не проходит (конвенция
+exit 0 + decision, как у commit-guard process-verify).
 
 ## Границы чекера
 
