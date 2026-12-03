@@ -29,6 +29,7 @@ One repository, three parts:
 | process-verify | verify/commit/trace/ai-slop-cleaner skills, reviewer + plan-reviewer agents, mutation checks, visual evidence gates + advisory hooks |
 | process-contracts | Multi-layer doc consistency: a rule lives once in a contract source file, derived docs link `contract:Name`, checker + advisory commit gate; configured per project via `.devin/docs-contracts.json` |
 | ide-rider | Rider MCP skills: semantic refactoring, IDE-index navigation with a compact `rider_nav.py` helper, debugger, test discovery, Unity profiler + `rider-connect` port sync (needs running Rider with MCP enabled) |
+| tools-codenav | Headless C# navigation via CLI code indexes: read-only `codenav_cli.py` wrapper over graphify-csharp / roslyn-nav / code-index / code-cortex-mcp / gortex — no MCP registered; setup + index-health hook |
 | harness-guide | /general-guideline + /liveops-guidelines — usage guides generated for the plugins actually enabled in the project |
 | harness-test | /harness-test — fixed-task benchmark run in a child `devin -p` session with a resource report (model, tokens, wall time) for A/B plugin on/off comparison |
 
@@ -81,6 +82,7 @@ One repository, three parts:
 │   ├── process-verify/        # verify/commit/trace/cleanup, review agents, guards
 │   ├── process-contracts/     # doc-contract consistency: named rules + link checker + commit gate
 │   ├── ide-rider/             # Rider MCP skills + rider_nav.py (refactoring, navigation, debug, tests, profiler)
+│   ├── tools-codenav/         # CLI code-index navigation: codenav_cli.py wrapper + backend skills/hooks
 │   ├── harness-guide/         # /general-guideline + /liveops-guidelines
 │   ├── harness-test/          # /harness-test — resource-usage benchmark session
 │   └── lib-*/                 # library references (UniTask, VContainer, …)

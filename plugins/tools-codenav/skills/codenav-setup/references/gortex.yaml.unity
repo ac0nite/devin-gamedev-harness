@@ -1,0 +1,23 @@
+# tools-codenav: scope индекса gortex для Unity-проекта.
+# Только exclude (gitignore-семантика, верхнеуровневый ключ Config.Exclude).
+# Шаблонные запрещённые ключи НЕ добавлять: index.transforms,
+# index.grammars, index.extractor_plugins, semantic.providers, llm:,
+# embedding.provider/api_url/api_model — они игнорируются без
+# GORTEX_ALLOW_LOCAL_* и являются исполнительной поверхностью.
+# semantic.enabled: false отключает LSP-enrichment (верифицировано для
+# v0.64.12: semantic-слой и LSP-router не создаются).
+exclude:
+  - "Library/**"
+  - "Temp/**"
+  - "Logs/**"
+  - "obj/**"
+  - "Build*/**"
+  - "UserSettings/**"
+  - "MemoryCaptures/**"
+  - "Assets/TextMesh Pro/**"
+  - "**/*.g.cs"
+  - "**/*.Designer.cs"
+  - "**/*.meta"
+  - ".git/**"
+semantic:
+  enabled: false

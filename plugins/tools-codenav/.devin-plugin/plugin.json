@@ -1,0 +1,12 @@
+{
+  "name": "tools-codenav",
+  "version": "0.1.0",
+  "description": "Headless-навигация по C# через CLI индексов символов: единый read-only wrapper codenav_cli.py поверх пяти бэкендов (graphify-csharp, roslyn-nav, code-index, code-cortex-mcp, gortex) без регистрации MCP",
+  "license": "MIT",
+  "keywords": [
+    "code-navigation",
+    "code-graph",
+    "cli",
+    "unity"
+  ]
+}

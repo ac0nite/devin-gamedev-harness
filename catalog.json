@@ -103,6 +103,12 @@
       "pluginPath": "plugins/style-lean",
       "upstream": "DietrichGebert/ponytail",
       "pinnedVersion": "v5.3.3"
+    },
+    {
+      "id": "tools-codenav",
+      "label": "CodeNav",
+      "description": "Headless-навигация по C# через CLI индексов символов: codenav_cli.py — read-only wrapper поверх graphify-csharp/roslyn-nav/code-index/code-cortex-mcp/gortex, без MCP",
+      "pluginPath": "plugins/tools-codenav"
     }
   ],
   "libraries": [
@@ -329,6 +335,33 @@
       ],
       "denyWhenOff": [
         "mcp__rider__*"
+      ]
+    },
+    {
+      "id": "codenav-cli",
+      "label": "CodeNav: CLI индексов кода",
+      "description": "Бинарники бэкендов code-индекса (gortex, code-cortex-mcp, graphify-csharp, roslyn-nav, code-index) и dotnet tool/pack/run/build для их установки — вызовы только через codenav_cli.py",
+      "allow": [
+        "Exec(gortex)",
+        "Exec(code-cortex-mcp)",
+        "Exec(graphify-csharp)",
+        "Exec(roslyn-nav)",
+        "Exec(code-index)",
+        "Exec(dotnet tool)",
+        "Exec(dotnet pack)",
+        "Exec(dotnet run)",
+        "Exec(dotnet build)"
+      ],
+      "denyWhenOff": [
+        "Exec(gortex)",
+        "Exec(code-cortex-mcp)",
+        "Exec(graphify-csharp)",
+        "Exec(roslyn-nav)",
+        "Exec(code-index)",
+        "Exec(dotnet tool)",
+        "Exec(dotnet pack)",
+        "Exec(dotnet run)",
+        "Exec(dotnet build)"
       ]
     }
   ],

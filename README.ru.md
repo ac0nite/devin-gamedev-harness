@@ -29,6 +29,7 @@
 | process-verify | Скиллы verify/commit/trace/ai-slop-cleaner, агенты reviewer + plan-reviewer, мутационные проверки, evidence-гейты + advisory-хуки |
 | process-contracts | Согласованность многослойных доков: правило один раз в определителе, производные ссылаются `contract:Имя`, чекер + advisory-гейт на коммите; конфиг проекта `.devin/docs-contracts.json` |
 | ide-rider | Скиллы через Rider MCP: семантический рефакторинг, навигация по индексу IDE через компактный `rider_nav.py`, отладчик, поиск тестов, Unity-профайлер + синхронизация порта `rider-connect` (нужен запущенный Rider с включённым MCP) |
+| tools-codenav | Headless-навигация по C# через CLI-индексы символов: read-only wrapper `codenav_cli.py` поверх graphify-csharp / roslyn-nav / code-index / code-cortex-mcp / gortex — без регистрации MCP; установка бэкендов и хук «индекс жив» |
 | harness-guide | /general-guideline + /liveops-guidelines — гайды «что вызывать», генерируемые под реально подключённые плагины проекта |
 | harness-test | /harness-test — контрольный прогон фиксированной задачи в дочерней `devin -p` сессии, отчёт ресурсов (модель, токены, время) для A/B-сравнения плагин вкл/выкл |
 
@@ -81,6 +82,7 @@
 │   ├── process-verify/        # verify/commit/trace/cleanup, ревью-агенты, guard'ы
 │   ├── process-contracts/     # согласованность доков: именованные контракты + чекер ссылок + гейт
 │   ├── ide-rider/             # скиллы Rider MCP + rider_nav.py (рефакторинг, навигация, отладка, тесты, профайлер)
+│   ├── tools-codenav/         # CLI-навигация по индексу кода: codenav_cli.py + скиллы бэкендов и хук
 │   ├── harness-guide/         # /general-guideline + /liveops-guidelines
 │   ├── harness-test/          # /harness-test — бенчмарк-сессия с замером ресурсов
 │   └── lib-*/                 # справочники библиотек (UniTask, VContainer, …)

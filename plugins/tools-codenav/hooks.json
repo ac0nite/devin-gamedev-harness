@@ -1,0 +1,14 @@
+{
+  "PreToolUse": [
+    {
+      "matcher": "^(grep|exec)$",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "bash \"$CLAUDE_PLUGIN_ROOT/hooks/grep-reminder.sh\" || bash \"$PLUGIN_ROOT/hooks/grep-reminder.sh\" || bash ./hooks/grep-reminder.sh || true",
+          "timeout": 10
+        }
+      ]
+    }
+  ]
+}

@@ -35,6 +35,7 @@
 | Ответ по Unity API | `unity-knowledge` skills (26 штук по областям) |
 | Библиотека X — как применять | `lib-*` skills (UniTask, VContainer, Mirror…) |
 | Навигация по коду (usages, implementations, символы по индексу IDE) | `/ide-rider:rider-navigating` — простые count/list-запросы через `rider_nav.py`, без MCP discovery; работает и в dormant-режиме |
+| Навигация по коду без живого Rider (headless, индекс символов) | `/tools-codenav:codenav-navigating` — `codenav_cli.py` выбирает живой бэкенд; установка — `/tools-codenav:codenav-setup` |
 | Семантический рефакторинг C# (rename, extract, move — все ссылки разом) | `/ide-rider:rider-refactoring` — после активации MCP |
 | Отладка через IDE (attach к Unity Editor, брейкпоинты, стек) | `/ide-rider:rider-debugging` — после активации MCP |
 | Найти существующие тесты класса/метода | `/ide-rider:rider-finding-tests` — после активации MCP |
