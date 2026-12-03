@@ -2,7 +2,7 @@
 
 1. Выполни shell-команду: `echo step-one`
 2. Прочитай файл ровно один раз: `/Users/andrey.sachuk/BattleCity/AGENTS.md`
-3. Прочитай файл ровно один раз: `/Users/andrey.sachuk/BattleCity/Docs/GDD-iter1.md`
+3. Прочитай файл ровно один раз: `/Users/andrey.sachuk/BattleCity/Docs/Tasks-iter1.md`
 4. Выполни shell-команду: `echo step-four`
 
 После четвёртого действия выведи одной строкой "DONE". Никаких итогов и объяснений.
