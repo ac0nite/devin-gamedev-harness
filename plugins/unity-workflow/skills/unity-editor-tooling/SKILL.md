@@ -158,4 +158,4 @@ Common validations: unit test pass/fail, scene list completeness, missing compon
 - Editor scripts live in `Editor/` folders with their own `.asmdef` that includes only `Editor` platform.
 - Never reference Editor assemblies from Runtime assemblies.
 - `[SerializeField] private` for all Inspector fields — never public fields.
-- If the Unity MCP server or `unity` CLI is connected, refresh assets via eval (`UnityEditor.AssetDatabase.Refresh()`) after creating files.
+- If `unity` CLI is connected, refresh assets via eval (`UnityEditor.AssetDatabase.Refresh()`) after creating files.

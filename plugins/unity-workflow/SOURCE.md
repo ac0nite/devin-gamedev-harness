@@ -22,7 +22,7 @@ Adaptations:
   `uw-dependency-injection` → `lib-vcontainer` plugin,
   `uw-code-review` → `process-verify` review-gate.
 - MCP tool names (`refresh_unity`, `run_tests`, `read_console`) were replaced
-  with harness equivalents: Unity MCP server / `unity` CLI
+  with harness equivalents: `unity` CLI
   (`unity test`, `unity job`, eval `AssetDatabase.Refresh()`).
 
 Not imported: `uw-unity-project-setup`, `uw-network-setup`, `uw-skill-creator`,

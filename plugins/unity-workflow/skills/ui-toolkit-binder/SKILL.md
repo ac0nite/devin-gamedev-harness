@@ -381,4 +381,4 @@ Keep formatting logic in the ViewModel, not the View layer. The View should only
 - Register event callbacks in `OnEnable`, unregister in `OnDisable`.
 - `[SerializeField] private` for Inspector-exposed fields on ViewModels and Controllers — never public fields.
 - Keep formatting/conversion logic in the ViewModel. The View only displays strings and reacts to events.
-- If the Unity MCP server or `unity` CLI is connected, refresh assets via eval (`UnityEditor.AssetDatabase.Refresh()`) after creating files.
+- If `unity` CLI is connected, refresh assets via eval (`UnityEditor.AssetDatabase.Refresh()`) after creating files.

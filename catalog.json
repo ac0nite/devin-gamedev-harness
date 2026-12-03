@@ -21,7 +21,7 @@
     {
       "id": "unity-mcp",
       "label": "Unity MCP",
-      "description": "Unity MCP workflow skills and docs (server registered by the menu)",
+      "description": "Dormant-справка: почему Unity MCP отключён и работа идёт через unity CLI (решение 2026-12-03)",
       "pluginPath": "plugins/unity-mcp"
     },
     {

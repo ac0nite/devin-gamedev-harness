@@ -148,4 +148,4 @@ private async Awaitable FlashAsync()
 - Sync ADSR across channels — mismatched timing breaks immersion.
 - `[SerializeField] private` for shake profiles, tween durations, and other tuning values.
 - All game feel code must live inside an `.asmdef`.
-- If the Unity MCP server or `unity` CLI is connected, refresh assets via eval (`UnityEditor.AssetDatabase.Refresh()`) after creating files.
+- If `unity` CLI is connected, refresh assets via eval (`UnityEditor.AssetDatabase.Refresh()`) after creating files.

@@ -19,7 +19,7 @@ Generate NUnit tests mapped from GDD Gherkin scenarios.
 3. Read the project's rules (`AGENTS.md` and path-scoped rules) for async patterns (`Awaitable` + `CancellationToken`) used in PlayMode tests and test naming conventions.
 4. Pick the test runner, in priority order:
    - **Rider MCP live** (a `rider` server in `.devin/mcp_config*.json`, `mcp__rider__*` tools available): find existing tests via the `rider-finding-tests` skill (`findTests` — needs a prior coverage run in Rider), run via `test_run_start` → `test_run_state` (`failedOnly` for triage, `timeout` to poll).
-   - **Unity MCP / `unity` CLI** connected to a live Editor: `unity test` (`unity job` for long runs).
+   - **`unity` CLI** connected to a live Editor: `unity test` (`unity job` for long runs).
    - **Neither**: instruct the user to run via the Unity Editor Test Runner window (Window -> General -> Test Runner).
 
 ## Test Types
@@ -332,7 +332,7 @@ Interface-based DI makes testing simple because every dependency is swappable. S
 
 ## After Writing Tests
 
-- **Run tests:** Via Rider MCP (`test_run_start`/`test_run_state`) when live, else Unity MCP / `unity test` (long runs — `unity job`), otherwise instruct the user to use the Test Runner window.
+- **Run tests:** Via Rider MCP (`test_run_start`/`test_run_state`) when live, else `unity test` (long runs — `unity job`), otherwise instruct the user to use the Test Runner window.
 - **Code review:** Use the `process-verify` review-gate to verify test coverage meets GDD Gherkin scenarios.
 - **Debug failures:** Use `unity-debugging` for systematic diagnosis of test failures.
 
@@ -347,4 +347,4 @@ Interface-based DI makes testing simple because every dependency is swappable. S
 - Test edge cases: zero, negative, boundary, overflow, null, rapid repeated calls, already-dead/invalid state.
 - All test code must live inside a `.Tests.asmdef`.
 - Use `Assert.AreEqual(expected, actual, tolerance)` for float comparisons — never exact equality.
-- If the Rider MCP is live, execute via `test_run_start`/`test_run_state`; else via `unity test` when Unity MCP / `unity` CLI is connected (`unity job` for long runs). Otherwise, direct the user to the Test Runner window.
+- If the Rider MCP is live, execute via `test_run_start`/`test_run_state`; else via `unity test` when `unity` CLI is connected (`unity job` for long runs). Otherwise, direct the user to the Test Runner window.

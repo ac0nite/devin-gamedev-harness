@@ -137,4 +137,4 @@ Keep dependencies **one-directional**. If two features need to communicate bidir
 - All paths start with `Assets/_Project/` to avoid Asset Store conflicts.
 - Never create, modify, or delete `.meta` files — Unity generates them automatically.
 - Asmdef file names use dot notation: `{RootNamespace}.{FeatureName}.asmdef`.
-- If the Unity MCP server or `unity` CLI is connected to a live Editor, refresh assets via eval (`UnityEditor.AssetDatabase.Refresh()`); otherwise Unity refreshes when the Editor regains focus.
+- If `unity` CLI is connected to a live Editor, refresh assets via eval (`UnityEditor.AssetDatabase.Refresh()`); otherwise Unity refreshes when the Editor regains focus.

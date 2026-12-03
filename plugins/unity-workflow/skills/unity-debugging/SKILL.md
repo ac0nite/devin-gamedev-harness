@@ -16,13 +16,13 @@ description: >
 
 0. If the Rider MCP server is live (project registers a `rider` server in `.devin/mcp_config*.json` and `mcp__rider__*` tools are available), prefer live IDE debugging via the `rider-debugging` skill for runtime bugs: attach to the Unity Editor process (`xdebug_attach_to_process`), set breakpoints/tracepoints instead of sprinkling `GameDebug.Log`, and inspect state with `xdebug_get_frame_values` / `xdebug_evaluate_expression`. Keep this skill's log-based path when there is no live Rider, for player/CI builds, and for postmortem log analysis — the 4 phases apply either way.
 1. Determine the logging backend from `.devin/config.json → harness.choices.logging`: `zlogger` — log through ZLogger (`lib-zlogger`), GameDebug is NOT generated; `game-debug` or missing key — check if `GameDebug.cs` already exists in the project (search for `class GameDebug`) and generate it using the template below during project setup.
-2. If the Unity MCP server or `unity` CLI is connected to a live Editor, read the Editor console through it (eval `UnityEditor.ConsoleWindow` entries or Editor.log) instead of asking the user to paste errors.
+2. If `unity` CLI is connected to a live Editor, read the Editor console through it (eval `UnityEditor.ConsoleWindow` entries or Editor.log) instead of asking the user to paste errors.
 3. Read the project's rules (`AGENTS.md` and path-scoped rules) for async patterns — bugs in async code often involve missing `CancellationToken` or unhandled `OperationCanceledException`.
 
 ## 4 Phases
 
 ### Phase 1: Gather Evidence
-1. Read Unity console (via MCP/`unity` CLI when connected, or ask the user for errors).
+1. Read Unity console (via `unity` CLI when connected, or ask the user for errors).
 2. Reproduce — exact steps to trigger.
 3. Scope — single script, system interaction, or timing?
 4. Check `git log -5` for recent changes.
@@ -114,4 +114,4 @@ Add `ENABLE_LOGS` to Scripting Define Symbols for Development builds only. Custo
 - Clean up all temporary debug logs after the fix is verified.
 - Write a regression test for every bug fix.
 - If the Rider MCP is live, inspect runtime state through `rider-debugging` (`xdebug_*`) instead of temporary logs; GameDebug stays the fallback without a connected IDE.
-- If Unity MCP / `unity` CLI is connected, read the console and run `unity test` through it to verify fixes.
+- If `unity` CLI is connected, read the console and run `unity test` through it to verify fixes.

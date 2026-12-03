@@ -305,4 +305,4 @@ Use `unity-so-architecture` event channels for communication between states and 
 - Only one transition per frame — check conditions with early `return` after starting a transition.
 - All state machine code must live inside an `.asmdef`.
 - Use `[SerializeField] private` for any Inspector-exposed fields on MonoBehaviour owners.
-- If the Unity MCP server or `unity` CLI is connected, refresh assets via eval (`UnityEditor.AssetDatabase.Refresh()`) after creating files.
+- If `unity` CLI is connected, refresh assets via eval (`UnityEditor.AssetDatabase.Refresh()`) after creating files.
