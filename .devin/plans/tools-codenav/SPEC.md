@@ -3,6 +3,9 @@
 Ветка: `feature/tools-codenav` (пересоздана от main 2026-12-03 вместо
 удалённой `feature/tools-gortex`); плагин и интеграция бэкенд-нейтральные. Версия 3 пересмотра (2026-12-03):
 добавлен третий кандидат graphify-csharp и правки независимого ревью.
+Версия 4 (2026-12-03): внешний поиск добавил кандидатов RoslynNavigator
+и code-index; scip-dotnet, lsif-dotnet, Roslynk, RoslynMcp, Zoekt и
+universal-ctags/ast-grep разобраны и отвергнуты.
 Предыдущие формулировки — в истории git.
 
 ## Контекст
@@ -68,11 +71,34 @@ queries с явным `--input` без резидентных процессов
 foreground по решению. Честно документирует static-analysis limits
 («zero inbound edges ≠ unreachable» — совпадает с доктриной слепых
 зон). NuGet-дистрибуция (`dotnet tool install`), MIT.
-Ограничения: требует **.NET 10 SDK** (на машине .NET 8 — установка
-документируется в T02); нужен Unity-сгенерированный `.sln`/`.csproj`;
-MSBuild-оценка Unity-проектов не проверена — это его гейт в T03;
-зрелость v0.2, один автор, публичен с 2026-09; холодный запрос
-переоценивает MSBuild каждый раз.
+Ограничения: требует .NET SDK под выбранный tool asset (`net10.0` или
+`net11.0`; на машине .NET 8 — установка документируется в T02); нужен
+Unity-сгенерированный `.sln`/`.csproj`; MSBuild-оценка Unity-проектов не
+проверена — это его гейт в T03; ранняя зрелость (релизы v0.x, один
+автор, публичен с 2026-09 — фактическую версию фиксировать по релизам
+в T02); холодный запрос переоценивает MSBuild каждый раз.
+
+### RoslynNavigator (`roslyn-nav`, Forgate-Labs), версия пинится в T02
+
+.NET global tool на Roslyn; командная поверхность совпадает с нишей:
+`find-symbol`, `find-usages`, `find-callers`, `get-method`, `list-class`.
+Помимо навигации умеет мутации членов через AST — destructive-
+поверхность отсекается тем же wrapper whitelist. Установка не из NuGet:
+clone + `dotnet pack` + `dotnet tool install --global --add-source` —
+провенанс по commit SHA, версии .NET SDK и SHA256 собранного пакета,
+не по релизу. 7 звёзд, ~100 коммитов,
+один автор; глубина «семантики» (compiler-resolved usages или
+workspace best-effort) — проверяется гейтом T03 наравне с остальными.
+
+### code-index (donsimpson66), версия пинится в T02
+
+.NET 10 CLI, index-first: детерминированные JSON-артефакты
+(symbols/edges/references), запросы `find-symbol`/`get-symbol`/
+`get-children`/`find_references`, call flow, test links,
+инкрементальная пересборка из артефакта. Опциональный MCP-сервер
+игнорируется — используется только CLI. Самый сырой кандидат:
+0 звёзд, ~40 коммитов; гейт T03 по MSBuild-оценке Unity-проектов
+обязателен.
 
 ## Отвергнуты
 
@@ -100,6 +126,21 @@ MSBuild-оценка Unity-проектов не проверена — это �
   задача (см. «Вне scope»).
 - CodeGraph, Graphify-обёртки, CodeGraphContext, Sourcegraph MCP,
   Cognee — по исходным причинам (см. историю SPEC).
+- scip-dotnet (Sourcegraph) — строит `index.scip` для выгрузки в
+  Sourcegraph; локального query-инструмента нет (protobuf + `src` CLI
+  на инстанс). Для локальных точечных запросов это формат и чужая
+  инфраструктура, а не инструмент; свой SCIP-запросчик
+  непропорционален.
+- lsif-dotnet — .NET 6, проверен только на Windows, заброшен.
+- Roslynk — резидентный HTTP-сервер на loopback, тот же класс что
+  Serena.
+- RoslynMcp — MCP-сервер, прямое нарушение решения «без MCP».
+- Zoekt — триграммный full-text поиск без семантики символов: решает
+  «лучший grep», а не usages/callers; индекс ~3.5× корпуса.
+- universal-ctags — только name→definition без usages.
+- ast-grep — структурный поиск по AST без call graph; нишу не
+  закрывает. Не в этой ветке; кандидат на улучшение grep-уровня
+  иерархии, если матрица покажет, что он — узкое место.
 
 ## Вне scope этой ветки
 
@@ -126,14 +167,18 @@ PLAN.md. До подтверждения боли ничего не строим
   radius, сигнатура/источник) транслируется в CLI конкретного бэкенда;
   destructive-подкоманды (`change`/`delete_project`/`manage_adr`/
   `write`/`edit` и подобные) отсекаются до exec независимо от бэкенда;
-  вывод ограничен (лимит строк/байт), freshness-сигналы не вырезаются.
+  `blast radius` = transitive callers до depth N, бэкенд без
+  поддержки — понятная ошибка; вывод ограничен (лимит строк/байт) —
+  truncation по полям ответа, freshness/trust-метаданные сохраняются.
 - MCP не регистрируется ни для одного бэкенда. Если в T03 выяснится,
   что CLI-режим какого-то бэкенда функционально урезан против его MCP —
   это факт матрицы, не повод зарегистрировать MCP молча.
 - Иерархия навигации по C#: `rider_nav.py` при живом Rider и включённом
   `ide-rider` → wrapper индекса при живом индексе → grep. Выбор бэкенда
-  в рантайме — скилл: `which`/probe установленных бэкендов, приоритет
-  по решению T03, до решения — тот, чей индекс жив; ни одного живого —
+  в рантайме — скилл: `which`/probe установленных бэкендов; при
+  нескольких живых — детерминированный приоритет Roslyn/MSBuild
+  (graphify-csharp → roslyn-nav → code-index), затем tree-sitter
+  (code-cortex → gortex), override через `--backend`; ни одного живого —
   тихий fallback на grep без warning.
 - Слепые зоны Unity: связи через `.unity`/`.prefab`/`.asset`,
   `UnityEvent` из инспектора, `[SerializeField]`, строковые
@@ -163,27 +208,45 @@ PLAN.md. До подтверждения боли ничего не строим
 - Все запросы — с явным путём проекта (`--project`/`--input`/
   эквивалент); inference по cwd запрещён — cwd сессии это корень
   harness, а не целевой проект.
-- Permission в каталоге: `{id: "codenav-cli"}` с allow/denyWhenOff на
-  `Exec(gortex)`, `Exec(code-cortex-mcp)`, `Exec(graphify-csharp)` и
-  `Exec(dotnet tool)` для установки. В `profiles.default` не добавлять.
-  Осознанно: permission-правила — контроль friction/автоаппрува, а не
-  sandbox; конструктивная защита — wrapper whitelist. Гранулярность
-  аргументов в permission rules выясняется в T2; если поддерживается —
-  сузить.
-- `PreToolUse`-хук на `grep`: warning только при идентификаторе и
-  доказанно живом индексе; probe машинно-читаемый, без side effects,
-  timeout 2 секунды; любой сбой probe (non-zero, невалидный JSON,
-  отсутствие бинаря, зависание) трактуется как «индекс не жив» → тихо;
-  кеш 30 секунд в `${TMPDIR:-/tmp}` (mode 0600); warning не чаще
-  одного на сессию и проект. Нет probe ни у одного бэкенда — hook не
-  добавлять (`hook: deferred`).
+- Permission в каталоге: `{id: "codenav-cli", label, description}` с
+  allow/denyWhenOff на `Exec(gortex)`, `Exec(code-cortex-mcp)`,
+  `Exec(graphify-csharp)`, `Exec(roslyn-nav)`, `Exec(code-index)` и
+  `Exec(dotnet tool)`, `Exec(dotnet pack)`, `Exec(dotnet run)`,
+  `Exec(dotnet build)` для установки — `label`
+  обязателен, оба валидатора его требуют. В `profiles.default` не
+  добавлять. Осознанно: permission-правила — контроль friction/автоаппрува,
+  а не sandbox; конструктивная защита — wrapper whitelist + запрет
+  прямых вызовов бэкендов в скилле. `Exec(gortex)` в `allow`
+  пропускает destructive-подкоманды, `Exec(dotnet tool)` —
+  `update`/`uninstall`: сдерживает только дисциплина скилла, поэтому
+  гранулярность аргументов в permission rules выясняется в T02; если
+  поддерживается — сузить.
+- `PreToolUse`-хук на поиск: matcher `^(grep|exec)$` — иначе
+  shell-поиск через `exec` обходит напоминание; для `exec` срабатывает
+  только если команда содержит `grep`/`rg`/`ag`. Схема payload хука
+  (имя инструмента, аргументы `pattern`/`command`, session_id, cwd)
+  проверяется в T02 до реализации; если аргументы недоступны —
+  fallback: один warning на сессию при живом индексе. Warning только
+  при «идентификаторе» (точный C#-идентификатор; glob/путь/regex-
+  альтернатива — тихо) и доказанно живом индексе; probe
+  машинно-читаемый, без side effects, укладывается в timeout 2
+  секунды; конкретная probe-команда per-backend фиксируется в T02
+  (gortex — daemon status; code-cortex — статус проекта; graphify —
+  активная `watch`-сессия или свежий timestamp экспорта; roslyn-nav/
+  code-index резидентного индекса не имеют — вероятно `hook:
+  deferred`). Любой сбой probe (non-zero, невалидный JSON, отсутствие
+  бинаря, зависание) трактуется как «индекс не жив» → тихо; кеш 30
+  секунд в `${TMPDIR:-/tmp}` (mode 0600) по session_id + project hash
+  (имена cache-файлов санитизируются); warning не чаще одного на
+  сессию и проект. Нет probe ни у одного бэкенда — hook не добавлять
+  (`hook: deferred`).
 - Ни один бэкенд — не компилятор (кроме graphify-csharp по построению,
   но и его вывод не заменяет сборку): после правок проверка сборкой
   (`unity`/`build_solution_*`).
 
 ## Риски и ограничения
 
-- Зрелость всех трёх бэкендов ограничена; версии пинятся, смена версии
+- Зрелость всех пяти бэкендов ограничена; версии пинятся, смена версии
   — пересмотр SPEC.
 - Гейты допуска разные у каждого бэкенда (см. Приёмку); провал гейта —
   бэкенд выбывает без матрицы.
@@ -197,21 +260,27 @@ PLAN.md. До подтверждения боли ничего не строим
 
 `scripts/validate.mjs` принимает правила только `Mcp(...)`, а
 `catalog.json` уже содержит `mcp__rider__*` → CI-валидатор падает на
-main. `audit.py` формат принимает (отдельный `MCP_RULE_RE`).
+main. `audit.py` формат принимает (отдельный `MCP_RULE_RE`). T01 также
+выравнивает `checkRules` в `validate.mjs` по ключам с `audit.py`
+(`denyWhenOff` сейчас в CI не валидируется).
 
 ## Приёмка
 
 - `python3 scripts/audit.py validate` — 0 errors; `validate.mjs` — в
   CI зелёный.
 - Гейты допуска (до матрицы, каждый со своим барьером):
-  - gortex: read-only ограничение подтверждено (wrapper + механизм
-    отключения write-операций, если существует), LSP-enrichment
-    доказанно отключён;
+  - gortex: read-only подтверждён — destructive через wrapper отклонён
+    пробой, write-подкоманды бэкенда либо отключены подтверждённым
+    механизмом, либо отсутствие механизма зафиксировано в RESULTS.md
+    как принятый риск; LSP-enrichment доказанно отключён;
   - code-cortex: контроль C#-качества — usages/symbol-info для символов
     через границы asmdef, generic-метода, partial-класса;
   - graphify-csharp: MSBuild успешно оценивает Unity-сгенерированные
     проекты тестового проекта; `query symbols` по реальному символу
-    возвращает compiler-resolved результат.
+    возвращает compiler-resolved результат;
+  - roslyn-nav и code-index: MSBuild/Roslyn успешно оценивает
+    Unity-проекты тестового проекта; `find-usages`/`find_references`
+    по реальному символу возвращает результат.
 - Smoke: индекс/сессия построены с учётом исключений; эквивалент
   `find_usages` через wrapper по реальному C#-символу возвращает
   usages; freshness-сигналы наблюдаемы.
@@ -224,7 +293,8 @@ main. `audit.py` формат принимает (отдельный `MCP_RULE_R
   контрольные суммы/провенанс бинарей записаны; wrapper отсекает
   destructive-вызовы (пробный destructive-вызов отклонён).
 - A/B через `/harness-test`: фиксированная задача в режимах grep,
-  gortex CLI, code-cortex CLI, graphify-csharp CLI (кто прошёл гейты);
+  gortex CLI, code-cortex CLI, graphify-csharp CLI, roslyn-nav CLI,
+  code-index CLI (кто прошёл гейты);
   при доступном Rider baseline `rider_nav.py`. Метрики: токены, wall
   time запросов (серия со stdev), **index build/cold-start time**,
   tool calls, чтения файлов, grep/search-вызовы, CLI-вызовы, ложные
