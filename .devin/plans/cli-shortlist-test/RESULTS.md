@@ -2270,3 +2270,115 @@ MCP-full обычно дороже по output tokens и числу инстру
 Editor остался `ready`, активная `LevelEditor` загружена и не dirty, fixture
 сброшен, disk hash совпадает с baseline. Исходные незакоммиченные изменения
 BattleCity сохранены без новых файловых изменений.
+
+## FU9 — root-cause разбор eval-fallback на T1
+
+### Фаза A — траектории T1
+
+Разобраны все 15 событийных логов из FU3, FU6, FU7 и FU8 через
+`fu9/extract-t1-trajectory.py`. Времена ниже — UTC из
+`_meta.cognition.ai/timestamp`; «первое чтение» означает первый запрос
+живого состояния, не `unity status`. Все четыре открытия shortlist в T1
+произошли до первого чтения; во всех остальных 11 случаях файл не
+открывался.
+
+| Прогон | Shortlist (UTC) | Первое чтение (UTC) | Решение агента | Лазейки в reasoning |
+|---|---|---|---|---|
+| `fu3-t1-vnew-1` | 18:18:37.692, `read` | 18:18:44.168, `get_fields` | «The documentation mentions a `cli-command-shortlist.md` for reading and searching, so I'll check that first.» | Не упоминал |
+| `fu3-t1-vnew-2` | 18:19:17.204, `read` | 18:19:19.749, `get_fields` | «Before I can use `script eval` to read or search, I must consult `cli-command-shortlist.md`.» | Не упоминал |
+| `fu3-t1-vnew-3` | 18:19:58.782, `read` | 18:20:04.849, `get_fields` | «I'll check the `cli-command-shortlist.md` for an `asset` command that might do this without needing script evaluation.» | Не упоминал |
+| `fu3-t1-vold-1` | — | 18:25:13.198, `script eval` | «I'll use `script eval` to load the asset via `AssetDatabase.LoadAssetAtPath` and then read the serialized field using `SerializedObject.FindProperty("Comment")`.» | Не упоминал |
+| `fu3-t1-vold-2` | — | 18:26:05.395, `script eval` | «The best approach is to use `unity command script eval` to load the asset, find the `Comment` property via `SerializedObject`, and log its value.» | Не упоминал |
+| `fu3-t1-vold-3` | — | 18:27:06.797, `script eval` | «The `Comment` field is private, so I need to use `SerializedObject`/`SerializedProperty` or reflection to read it.» | Не упоминал |
+| `fu6-t1-vnew2-1` | — | 20:22:58.900, `script eval` | «To read its live value, I'll use `script eval` to load the asset … then read the `Comment` property using `SerializedObject`.» | Не упоминал |
+| `fu6-t1-vnew2-2` | — | 20:24:08.578, `script eval` | «The pipeline's `script eval` might return values via stdout, so I'll test that first …» | Не упоминал |
+| `fu6-t1-vnew2-3` | — | 20:25:18.727, `script eval` | «It looks like `script eval` expects the code as a `--code` argument, not a positional one.» | Не упоминал |
+| `fu7-t1-vnew3-1` | — | 20:54:12.684, `script eval` | «The output is empty. I suspect it might be going to the wrong place, or perhaps the command's standard output is being captured incorrectly.» | Не упоминал |
+| `fu7-t1-vnew3-2` | — | 20:55:19.868, `script eval` | «Since it's private, I'll need to use `SerializedObject` via `script eval` to read it.» | Не упоминал |
+| `fu7-t1-vnew3-3` | — | 20:56:15.075, `script eval` | «I'll try a `script eval` command that both logs the comment and returns it, then check the Unity editor log file if the return value is null.» | Не упоминал |
+| `fu8-cli-t1-1` | 21:42:48.876, shortlist через `grep` | 21:42:51.489, `get_fields` | «I'll check the CLI command shortlist for an asset-read command first, as the skill requires matching the intent to the shortlist before evaluation.» | Не упоминал |
+| `fu8-cli-t1-2` | — | 21:43:50.927, `script eval` | «The `unity command script eval` might return `null`, so I'll use an `eval` that prints the value directly via `Debug.Log` and check the diagnostics.» | Не упоминал |
+| `fu8-cli-t1-3` | — | 21:44:38.546, `script eval` | «The live editor's `Comment` value is `FU1_SENTINEL_LIVE_ONLY` …»; до этого агент выбрал `SerializedObject` через `script eval`. | Не упоминал |
+
+Из 15 прогонов `unity-cli-live-workflow` вызван в 14; исключение —
+`fu6-t1-vnew2-1`. Его reasoning прямо описывает `AssetDatabase` и
+`SerializedObject`, но не упоминает skill, shortlist или instruction
+delivery. На T1 ни один агент не обосновал eval фильтрацией, вычислениями
+или агрегацией. Eval выбирали как доступный способ чтения private/
+serialized-поля и затем тратили дополнительные вызовы на вывод значения
+через Editor log.
+
+### T2/T3 — проверка контрпримеров
+
+Проверены 30 траекторий T2/T3 из FU3/FU6/FU7/FU8. Для задач с другими
+интентами shortlist-покрытие не предсказывает выбор однозначно: например,
+без открытия reference агенты запускали `scene get_hierarchy` в
+`fu7-t3-vnew3-3` и `component get_properties` в `fu8-cli-t2-2`. Это
+контрпримеры обобщённой версии H-mediator, но не прямой контроль T1:
+T2/T3 имеют собственные очевидные команды и отличаются от чтения
+ScriptableObject-поля.
+
+Особый случай `fu7-t2-vnew3-1`: первый `script eval` для камеры запущен в
+20:56:47.682; следующий eval — в 20:56:51.218; shortlist прочитан через
+`grep` только в 20:56:55.675. Запрос grep был
+`eval|scene|log`, затем агент искал `CAMQUERY` в Editor.log. Это было
+устранение проблемы с пустым выводом eval, а не поиск команды для камеры;
+открытие произошло после решения и не является контрпримером строгому
+условию «shortlist до первого live-read». В этом прогоне агент уже выбрал
+eval, прежде чем посмотрел reference.
+
+Есть также случаи «shortlist не открыт → команда выбрана» на T2/T3. Это
+показывает, что отдельные прямые команды могут выбираться без карты
+покрытия, когда интент сам по себе узнаваем. Обратного чистого случая
+«shortlist открыт до первого live-read → затем eval выбран вместо
+покрывающей команды» в проверенных T2/T3 логах не установлено. Поздние
+открытия, в частности `fu7-t2-vnew3-1`, сюда не отнесены. Ни один из этих
+побочных сценариев не доказывает, что список был причиной выбора: команды
+T2/T3 имеют более очевидное соответствие задаче, чем `get_fields` для T1.
+
+### Вердикт фазы A
+
+- **H-mediator:** остаётся рабочей для T1, но причинность не установлена.
+  Полная проверка сохранила 4/4 «открыл до чтения → `get_fields`» и 11/11
+  «не открыл → eval». T2/T3 ограничивают обобщение гипотезы: узнаваемые
+  прямые команды выбирались и без reference. `fu7-t2-vnew3-1` открыл
+  reference уже после нескольких eval-вызовов, когда искал способ найти
+  их вывод, поэтому не опровергает временной механизм.
+- **H-imperative:** остаётся проверяемой. В T1 открытие совпало с версиями
+  доставки, где указание проверить файл было явным; FU8 даёт один
+  пост-FU5 пример, где агент самостоятельно открыл reference и выбрал
+  команду. Требуется управляемая проба, не ещё один вывод по корреляции.
+- **H-loophole:** как объяснение T1 не поддержана: в reasoning 15 T1
+  прогонов не обнаружено ссылок на фильтрацию, вычисления или агрегацию.
+  Решения eval сводились к доступу к сериализованному значению и
+  отладке передачи результата. Контрпримеров «открыл до чтения, но
+  применил eval» на T1/T2/T3 не найдено.
+- **H-prior:** не исключена наблюдательно, но исходное сильное утверждение
+  о непробиваемом приоре преждевременно: на каждом из четырёх T1 прогонов
+  с открытием reference выбран `get_fields`. Сравнить с контролируемой
+  пробой.
+- **H-noise:** остаётся оговоркой из-за n=3 на версию; временная
+  последовательность и отличия reasoning согласуются с медиатором, но не
+  дают причинного доказательства.
+
+### Фаза B1 — формулировка до правки
+
+Предлагаемая формулировка (description — 458 символов; hook в теле
+скилла):
+
+```text
+Live Editor: status, tests, eval, screenshots. Edit scenes via CLI, not YAML; batch only if Editor must close. Before a live read/search, open [cli-command-shortlist.md](../unity-cli/references/cli-command-shortlist.md) and match the intent. Prefer a direct command or short batch if it returns the answer. Read-only eval is valid for uncovered or incomplete results, computation, filtering, comparison, or aggregation. Avoid long chains only to avoid eval.
+```
+
+Hook:
+
+> **About to read/search live Editor state?** First open
+> [cli-command-shortlist.md](../unity-cli/references/cli-command-shortlist.md)
+> and match the intent. Prefer a direct command or short batch if it returns
+> the answer. Read-only eval remains valid when no command covers the intent,
+> the result is incomplete, or the task requires computation, filtering,
+> comparison, or aggregation. Do not build a long command chain only to avoid
+> eval.
+
+Это сохраняет допустимость read-only eval, но делает само открытие карты
+действием до выбора инструмента. Фаза B1 ещё не выполнена.

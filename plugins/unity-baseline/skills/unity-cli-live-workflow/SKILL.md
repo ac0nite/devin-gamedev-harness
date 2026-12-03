@@ -1,12 +1,13 @@
 ---
 name: unity-cli-live-workflow
 description: >
-  Использовать при `unity command` с живым Editor: статус, тесты, eval, скриншоты.
-  Сцены — через CLI, не YAML; batch — если Editor надо закрыть. Для read/search-интента
-  из shortlist сначала выполни указанную команду/короткий batch, если он возвращает ответ;
-  не начинай с eval для того же чтения. Eval допустим при неполном ответе или для
-  вычислений, фильтрации и агрегации. Не строй длинную CLI-цепочку ради отказа от eval.
-  [Карта команд](../unity-cli/references/cli-command-shortlist.md).
+  Live Editor: status, tests, eval, screenshots. Edit scenes via CLI, not YAML;
+  batch only if Editor must close. Before a live read/search, open
+  [cli-command-shortlist.md](../unity-cli/references/cli-command-shortlist.md)
+  and match the intent. Prefer a direct command or short batch if it returns
+  the answer. Read-only eval is valid for uncovered or incomplete results,
+  computation, filtering, comparison, or aggregation. Avoid long chains only
+  to avoid eval.
 ---
 
 # Unity CLI против живого Editor
@@ -16,12 +17,13 @@ description: >
 а не правкой YAML-файлов сцен. Batch (`unity run` / `unity test` /
 `unity build`) — только когда Editor нельзя оставить открытым.
 
-> **Command-first gate for reads/searches:** Match the intent to the shortlist before writing eval.
-> If its command or a short batch returns the requested data, run that path first; do not start with
-> eval as an equivalent shortcut. Use read-only eval if the command result is incomplete or the
-> request requires computation, filtering, comparison or aggregation. Avoid long command chains.
-> [cli-command-shortlist.md](../unity-cli/references/cli-command-shortlist.md) lists covered intents,
-> verified syntax and pitfalls, including `job batch` for dependent steps.
+> **About to read/search live Editor state?** First open
+> [cli-command-shortlist.md](../unity-cli/references/cli-command-shortlist.md)
+> and match the intent. Prefer a direct command or short batch if it returns
+> the answer. Read-only eval remains valid when no command covers the intent,
+> the result is incomplete, or the task requires computation, filtering,
+> comparison, or aggregation. Do not build a long command chain only to avoid
+> eval.
 
 ## Команды
 
