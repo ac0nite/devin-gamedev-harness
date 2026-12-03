@@ -322,7 +322,7 @@ output/in/cached токены, число запросов, first/last req input
 
 ### FU8. Сравнить CLI-only и full-schema Unity MCP
 
-**Статус: CLI-only измерения DONE (12/12); MCP-full BLOCKED до измерений: preflight не подтвердил жёсткий запрет Exec.**
+**Статус: CLI-only DONE (12/12); MCP-full DONE (12/12) под временной PreToolUse hook-политикой hard deny Exec. Конфиги после серии восстановлены.**
 
 #### Вопрос и варианты
 

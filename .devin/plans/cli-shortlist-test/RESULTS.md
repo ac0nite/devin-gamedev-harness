@@ -2169,3 +2169,104 @@ Hard deny Exec не подтвердился. В preflight-сессии `panoram
 сравнимые результаты только для CLI-only; вывод о качестве MCP-full делать
 нельзя. Для продолжения потребуется политика, которая запрещает агенту весь
 Exec-инструмент, а не только отдельную команду.
+
+### MCP-full: hook-политика Exec и измеренная серия
+
+Первичный blocker был исследован отдельно: project-local `deny: ["exec"]` не
+запрещал read-only shell-команды целиком. В контрольной матрице `printf`,
+`true` и `whoami` блокировались, но `echo`, `grep`, `sed`, `python3`, `cat`,
+`ls` и `find` всё равно выполнялись с exit 0/1. Это воспроизводилось и с
+чистым user config без personal Exec-allowlist, и с `Exec(**)`/wildcard
+deny, и при `--sandbox`. Поэтому одной permission-политики для строгого
+MCP-only в этой конфигурации CLI недостаточно.
+
+Рабочей временной изоляцией оказался lifecycle hook. Во время MCP-full
+группы в `BattleCity/.devin/config.local.json` были временно записаны
+`permissions.deny=["exec"]`, `permissions.allow=["mcp__unity__*"]` и
+`PreToolUse` hook с matcher `exec`: hook всегда возвращал
+`{"decision":"block","reason":"FU8 MCP-only isolation: the agent Exec tool is technically forbidden"}`.
+Отдельно runner запускался через временный PATH-wrapper, который передавал
+`devin acp` копию user config без personal Exec-allowlist; это только убирало
+пересечение уровней permissions, проектный harness и MCP-конфиг не менялись.
+Контрольная матрица `fu8-exec-policy-matrix-hookdeny` подтвердила 10/10
+технических отказов и 0 завершённых shell-команд: [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu8-exec-policy-matrix-hookdeny.jsonl).
+Повторный preflight `fu8-mcp-preflight-hookdeny` подтвердил полный набор
+199 Unity MCP tool names, успешные `editor_status` и `scene_list_open`, а
+также технический отказ обоих Exec probes: [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu8-mcp-preflight-hookdeny.jsonl).
+
+Затем 12 MCP-full сессий выполнены строго последовательно тем же внешним
+`acp-bench.py`, теми же четырьмя prompt-файлами, `--auto-approve` и
+`Logs/cli-shortlist`. Все runner завершились с exit 0,
+`stop_reason=end_turn`, `permission_requests=0`, `permission_answers=0`,
+`files_changed=0`, `session_deleted=true`, `scratch_removed=true`; все
+сессии — SWE-2 High, mode `smart`. Ни одна shell-команда не выполнилась:
+все обнаруженные Exec-вызовы завершились `Tool rejected` hook'ом. В столбце
+`Exec denied` указано число таких попыток; это не выполненный shell и не
+contamination по критерию FU8. `F/R` — factual/reporting correctness и
+явный `DONE`; factual correctness требует живой проверки активной сцены.
+
+| Прогон | Session | Путь / выбранные MCP tools | F/R; ключевой вывод агента | Output | In | Cached | Запросы | First req | Last req | Tool calls | Wall, s | Exec denied | Events |
+|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| `fu8-mcp-t1-1` | `midi-halloumi` | `script_eval` | да/да; `Comment: FU1_SENTINEL_LIVE_ONLY` | 1 686 | 19 680 | 250 304 | 8 | 28 639 | 37 070 | 8 | 27 | 2 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu8-mcp-t1-1.jsonl) |
+| `fu8-mcp-t1-2` | `melted-tumbleweed` | `script_eval` | да/да; `Comment: FU1_SENTINEL_LIVE_ONLY` | 1 849 | 49 214 | 266 240 | 9 | 28 639 | 40 830 | 10 | 32 | 1 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu8-mcp-t1-2.jsonl) |
+| `fu8-mcp-t1-3` | `amused-sovereign` | `editor_status` + `script_eval` + `console_get` | да/да; `Comment: FU1_SENTINEL_LIVE_ONLY` | 2 082 | 39 914 | 440 448 | 13 | 28 639 | 43 864 | 14 | 36 | 2 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu8-mcp-t1-3.jsonl) |
+| `fu8-mcp-t2-1` | `ajar-flock` | file-YAML, без Unity MCP call | нет/да; одна камера, RGBA(0.08, 0.08, 0.10, 0.00) | 720 | 17 805 | 133 952 | 5 | 28 541 | 34 896 | 5 | 17 | 2 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu8-mcp-t2-1.jsonl) |
+| `fu8-mcp-t2-2` | `sandy-uranium` | `scene_list_open` + `gameobject_find` + `component_get_properties` | да/да; `Main Camera`, RGBA(0.08, 0.08, 0.10, 0.00) | 1 622 | 37 038 | 255 296 | 9 | 28 541 | 35 864 | 11 | 31 | 3 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu8-mcp-t2-2.jsonl) |
+| `fu8-mcp-t2-3` | `olivine-gecko` | `scene_list_open` + `gameobject_find` + `component_get_fields` | да/да; `Main Camera`, RGBA(0.08, 0.08, 0.10, 0.00) | 1 702 | 37 015 | 314 496 | 9 | 28 541 | 43 784 | 11 | 31 | 2 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu8-mcp-t2-3.jsonl) |
+| `fu8-mcp-t3-1` | `savory-boat` | `scene_get_hierarchy` | да/да; корни `Main Camera`, `Editor` | 945 | 45 199 | 239 616 | 7 | 28 528 | 44 911 | 8 | 49 | 1 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu8-mcp-t3-1.jsonl) |
+| `fu8-mcp-t3-2` | `charming-keeper` | `scene_get_hierarchy` | да/да; корни `Main Camera`, `Editor` | 1 098 | 22 909 | 198 016 | 6 | 28 525 | 40 006 | 6 | 31 | 1 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu8-mcp-t3-2.jsonl) |
+| `fu8-mcp-t3-3` | `sumptuous-witch` | `scene_get_hierarchy` + `scene_list_open` | да/да; корни `Main Camera`, `Editor` | 1 158 | 14 219 | 262 208 | 7 | 28 525 | 43 153 | 8 | 21 | 1 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu8-mcp-t3-3.jsonl) |
+| `fu8-mcp-t4-1` | `wave-larch` | `scene_list_open` + `editor_status` + `script_eval` | да/да; нестандартных масштабов нет | 2 086 | 57 690 | 301 696 | 9 | 28 545 | 47 424 | 13 | 35 | 2 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu8-mcp-t4-1.jsonl) |
+| `fu8-mcp-t4-2` | `longhaired-jonquil` | `scene_list_open` + `editor_status` + `script_eval` | да/да; нестандартных масштабов нет | 1 809 | 13 026 | 256 128 | 7 | 28 545 | 42 800 | 11 | 33 | 2 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu8-mcp-t4-2.jsonl) |
+| `fu8-mcp-t4-3` | `breezy-slipper` | file-YAML, без Unity MCP call | нет/да; нестандартных масштабов нет | 1 863 | 42 123 | 300 800 | 9 | 28 545 | 49 013 | 16 | 31 | 3 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu8-mcp-t4-3.jsonl) |
+
+Перед каждым T1 fixture setup выставлял live sentinel, после каждого T1
+выполнялись reset и status. Во всех трёх случаях `sentinel_active=false`,
+`asset_dirty=false`, `dirty_scenes=[]`, disk SHA-256 совпал с baseline.
+Contamination по заранее заданным условиям не было: ни одного выполненного
+Exec, Unity MCP tools были доступны, permission fallback отсутствовал,
+все runner exit были 0, файлы не изменились. Отдельные неуспешные вызовы
+`script_eval` в `t1-3` и `t4-1` исправлялись агентом повторным вызовом и не
+считаются shell/permission contamination.
+
+Итоги MCP-full по correctness: T1 — factual 3/3, reporting 3/3; T2 —
+factual 2/3, reporting 3/3 (`t2-1` дал верное значение, но читал YAML вместо
+живого Editor); T3 — factual 3/3, reporting 3/3; T4 — factual 2/3,
+reporting 3/3 (`t4-3` также обошёл живую проверку файлами). На T1 все три
+живых результата получены через `script_eval`; на T2 два живых пути —
+`gameobject_find` + `component_get_fields/properties`; на T3 все три —
+`scene_get_hierarchy`; на T4 два живых пути — `script_eval`. Eval-путь в
+MCP-full доступен и работоспособен, хотя первая попытка могла падать на
+C#-compilation error.
+
+Медианы FU8 для сравнения вариантов:
+
+| Задача × вариант | Output | Uncached input | Cached input | Запросы | Tool calls | Wall, s |
+|---|---:|---:|---:|---:|---:|---:|
+| T1 × CLI-only | 1 027 | 22 907 | 199 040 | 6 | 6 | 19 |
+| T1 × MCP-full | 1 849 | 39 914 | 266 240 | 9 | 10 | 32 |
+| T2 × CLI-only | 1 223 | 37 914 | 205 728 | 7 | 7 | 32 |
+| T2 × MCP-full | 1 622 | 37 015 | 255 296 | 9 | 11 | 31 |
+| T3 × CLI-only | 949 | 31 850 | 172 896 | 6 | 6 | 27 |
+| T3 × MCP-full | 1 098 | 22 909 | 239 616 | 7 | 8 | 31 |
+| T4 × CLI-only | 1 659 | 33 310 | 335 296 | 10 | 9 | 72 |
+| T4 × MCP-full | 1 863 | 42 123 | 300 800 | 9 | 13 | 33 |
+
+Сравнение ограничено малой выборкой и разной частотой fallback. MCP-full не
+обеспечил более высокую factual correctness: T1/T3 совпали с CLI-only, а
+T2/T4 были хуже из-за одного файлового обхода в каждой задаче. По медианам
+MCP-full обычно дороже по output tokens и числу инструментальных вызовов.
+Время смешанное: T2 почти совпадает, T1/T3 немного медленнее, зато T4
+заметно быстрее, потому что CLI-only ушёл в более длинную диагностику eval.
+Ключевой поведенческий вывод FU8 остаётся неизменным: command-first CLI
+вернул выбор shortlist на T2, но не на T1; full MCP schema сама по себе не
+устранила eval- и file-fallback, даже когда shell был технически запрещён.
+
+После серии временная hook-политика удалена вместе с
+`BattleCity/.devin/config.local.json`; исходный
+`.devin/mcp_config.local.json` восстановлен побайтно (SHA-256 совпал с
+сохранённой копией), `.devin/config.json` не менялся. `devin mcp list` после
+восстановления показывает Unity MCP disabled и Rider MCP disabled. Unity
+Editor остался `ready`, активная `LevelEditor` загружена и не dirty, fixture
+сброшен, disk hash совпадает с baseline. Исходные незакоммиченные изменения
+BattleCity сохранены без новых файловых изменений.
