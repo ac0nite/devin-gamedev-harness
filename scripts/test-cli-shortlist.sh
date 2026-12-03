@@ -207,6 +207,68 @@ run_case batch-dryrun-crossref 0 job batch --dry-run true --operations '[{"comma
 # (обе операции read-only; transactional откатывает применённое)
 run_case batch-badref 6 job batch --operations '[{"command":"gameobject find","params":{"type":"Camera"}},{"command":"component get_properties","params":{"target":"$0[0].instanceId","type":"Camera"}}]'
 
+# 11. console status — exit 0, счётчики без entries
+if run_case console-status 0 console status; then
+  OUT="$OUT" python3 - <<'PY'
+import json,os,sys
+line=open(os.environ["OUT"]).readline().strip()
+obj=json.loads(line) if line else {}
+sys.exit(0 if "counts" in obj and "groundTruth" in obj else 1)
+PY
+  if [ $? -ne 0 ]; then
+    echo "FAIL  console-status-format (нет counts/groundTruth — формат изменился?)"
+    FAIL=$((FAIL+1)); FAILED_CASES="$FAILED_CASES console-status-format"
+  fi
+fi
+
+# 12. console get с ограничением — exit 0 (пусто при отсутствии ошибок — тоже PASS)
+run_case console-get-bounded 0 console get --level error --tail 2
+
+# 13. editor status — exit 0, поле playMode (замена несуществующего editor.playmode status)
+if run_case editor-status 0 editor status; then
+  OUT="$OUT" python3 - <<'PY'
+import json,os,sys
+line=open(os.environ["OUT"]).readline().strip()
+obj=json.loads(line) if line else {}
+sys.exit(0 if "playMode" in obj else 1)
+PY
+  if [ $? -ne 0 ]; then
+    echo "FAIL  editor-status-format (нет playMode — формат изменился?)"
+    FAIL=$((FAIL+1)); FAILED_CASES="$FAILED_CASES editor-status-format"
+  fi
+fi
+
+# 14. scene list_open — exit 0
+run_case scene-list-open 0 scene list_open
+
+# 15. scene get_hierarchy — корни несут instanceId (основа правила «не нужен повторный find»)
+if run_case scene-hierarchy 0 scene get_hierarchy; then
+  OUT="$OUT" python3 - <<'PY'
+import json,os,sys
+line=open(os.environ["OUT"]).readline().strip()
+obj=json.loads(line) if line else {}
+roots=obj.get("roots") or []
+sys.exit(0 if roots and "instanceId" in roots[0] else 1)
+PY
+  if [ $? -ne 0 ]; then
+    echo "FAIL  scene-hierarchy-format (roots без instanceId — формат изменился?)"
+    FAIL=$((FAIL+1)); FAILED_CASES="$FAILED_CASES scene-hierarchy-format"
+  fi
+fi
+
+# 16. editor.playmode status не существует — exit 13 (задокументированное отсутствие)
+run_case playmode-status-missing 13 editor.playmode status
+
+# 17. discovery-цены: --query держится маленьким (дрейф — сигнал обновить цифры шортлиста)
+QUERY_BYTES=$(unity command --query console 2>/dev/null | wc -c | tr -d ' ')
+if [ "${QUERY_BYTES:-0}" -gt 0 ] && [ "$QUERY_BYTES" -lt 6000 ]; then
+  echo "PASS  query-compact-size (${QUERY_BYTES} B < 6000)"
+  PASS=$((PASS+1))
+else
+  echo "FAIL  query-compact-size (${QUERY_BYTES:-0} B — ожидалось 1..5999; проверь цифры discovery в шортлисте)"
+  FAIL=$((FAIL+1)); FAILED_CASES="$FAILED_CASES query-compact-size"
+fi
+
 echo "== итог: PASS=$PASS SKIP=$SKIP FAIL=$FAIL =="
 [ "$FAIL" = 0 ] || { echo "провалены:$FAILED_CASES"; exit 1; }
 exit 0
