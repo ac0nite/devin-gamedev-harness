@@ -19,13 +19,13 @@ VALID_HOOK_EVENTS = {
     'Stop', 'PostCompaction', 'SessionStart', 'SessionEnd',
 }
 RULE_RE = re.compile(r'^(Exec|Read|Write|Fetch|Mcp)\(.+\)$')
-MCP_RULE_RE = re.compile(r'^mcp__[\w*]+$')
+MCP_RULE_RE = re.compile(r'^mcp__[A-Za-z0-9_*]+$')
 BUILTIN_TOOLS = {
     'read', 'write', 'edit', 'exec', 'grep', 'glob', 'skill',
     'web_search', 'webfetch', 'mcp_call_tool', 'ask_user_question',
     'todo_write', 'notebook_read', 'notebook_edit', 'code_search',
 }
-MCP_TOOL_RE = re.compile(r'^mcp__\w+__[\w*]+$')
+MCP_TOOL_RE = re.compile(r'^mcp__[A-Za-z0-9_]+__[A-Za-z0-9_*]+$')
 
 
 def plugin_dirs():
