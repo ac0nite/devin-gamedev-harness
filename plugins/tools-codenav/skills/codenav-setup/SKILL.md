@@ -64,7 +64,10 @@ gortex version
 Проектная настройка (в корне целевого репозитория):
 
 1. `.gortex.yaml` — создать из
-   `skills/codenav-setup/references/gortex.yaml.unity`. Существующий
+   `skills/codenav-setup/references/gortex.yaml.txt`. Суффикс `.txt`,
+   не `.unity`: Unity импортирует `*.unity` внутри пакета как сцену и
+   перезаписывает файл сериализованным YAML (проверено в T03 —
+   шаблон был уничтожен живым Editor). Существующий
    файл **не перезаписывать**: конфликт ключей (`exclude`, `semantic`,
    `index`) — стоп и доклад пользователю; чужие ключи сохранить.
 2. LSP-enrichment отключён ключом `semantic.enabled: false` —
