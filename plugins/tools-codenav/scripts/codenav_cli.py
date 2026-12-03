@@ -105,12 +105,13 @@ def find_index_dir(project, sln):
         '--out <dir>/.code-index')
 
 
-def json_first_id(text, names=('name', 'label', 'displayName', 'display_name')):
-    """Best-effort symbol id from a backend JSON payload."""
+def json_symbol_candidates(text, names=('name', 'label', 'displayName',
+                                         'display_name')):
+    """Candidate {id, name...} nodes from a backend JSON payload."""
     try:
         data = json.loads(text)
     except ValueError:
-        return None
+        return []
     hits = []
 
     def walk(node):
@@ -124,53 +125,80 @@ def json_first_id(text, names=('name', 'label', 'displayName', 'display_name')):
                 walk(v)
 
     walk(data)
+    return hits
+
+
+def pick_symbol_id(hits, symbol):
+    """Best id for `symbol`: exact/leaf-name match first, else first hit."""
     if not hits:
         return None
-    return hits[0].get('id')
+    leaf = symbol.split('.')[-1]
+    for h in hits:
+        label = str(h.get('name') or h.get('label')
+                    or h.get('displayName') or h.get('display_name') or '')
+        if label == symbol or label.split('.')[-1] == leaf:
+            return h['id']
+    return hits[0]['id']
 
 
 def truncate_output(text, max_items, max_bytes):
-    """Bound backend output. JSON: slice long result arrays, keep metadata.
-    Non-JSON: cap lines. Always preserves freshness/trust fields (scalars and
-    small structures are untouched)."""
-    note = {'truncated': False, 'arrays': {}}
-
-    def slim(node, path=''):
-        if isinstance(node, dict):
-            out = {}
-            for k, v in node.items():
-                if isinstance(v, list) and len(v) > max_items:
-                    out[k] = v[:max_items]
-                    note['arrays'][path + '/' + k] = {
-                        'shown': max_items, 'total': len(v)}
-                    note['truncated'] = True
-                else:
-                    out[k] = slim(v, path + '/' + k)
-            return out
-        if isinstance(node, list):
-            if len(node) > max_items:
-                note['arrays'][path or '/'] = {'shown': max_items,
-                                               'total': len(node)}
-                note['truncated'] = True
-            return [slim(v, path) for v in node[:max_items]]
-        return node
-
+    """Bound backend output. JSON: slice long result arrays, halving the
+    limit until the payload fits max_bytes; keep metadata. Non-JSON: hard
+    byte cap. Freshness/trust fields are scalars/small structures — kept."""
     stripped = text.strip()
-    if stripped[:1] in ('{', '['):
+    is_json = stripped[:1] in ('{', '[')
+    if is_json:
         try:
             data = json.loads(stripped)
-            data = slim(data)
-            if note['truncated']:
-                if isinstance(data, dict):
-                    data.setdefault('_codenav', {})['truncation'] = note['arrays']
-                else:
-                    data = {'_codenav': {'truncation': note['arrays']},
-                            'items': data}
-            text = json.dumps(data, ensure_ascii=False)
         except ValueError:
-            pass
-    if len(text.encode('utf8')) > max_bytes:
-        # last resort: hard byte cap with a visible marker
+            is_json = False
+        else:
+            limit = max_items
+            while True:
+                note = {'truncated': False, 'arrays': {}}
+
+                def slim(node, path='', lim=limit):
+                    if isinstance(node, dict):
+                        out = {}
+                        for k, v in node.items():
+                            if isinstance(v, list) and len(v) > lim:
+                                out[k] = v[:lim]
+                                note['arrays'][path + '/' + k] = {
+                                    'shown': lim, 'total': len(v)}
+                                note['truncated'] = True
+                            else:
+                                out[k] = slim(v, path + '/' + k)
+                        return out
+                    if isinstance(node, list):
+                        if len(node) > lim:
+                            note['arrays'][path or '/'] = {
+                                'shown': lim, 'total': len(node)}
+                            note['truncated'] = True
+                        return [slim(v, path) for v in node[:lim]]
+                    return node
+
+                slimmed = slim(data)
+                if note['truncated']:
+                    trunc = dict(note['arrays'])
+                    if isinstance(slimmed, dict):
+                        slimmed.setdefault('_codenav', {})[
+                            'truncation'] = trunc
+                    else:
+                        slimmed = {'_codenav': {'truncation': trunc},
+                                   'items': slimmed}
+                out = json.dumps(slimmed, ensure_ascii=False)
+                if len(out.encode('utf8')) <= max_bytes or limit <= 1:
+                    text = out if len(out.encode('utf8')) <= max_bytes else (
+                        json.dumps(
+                            {'_codenav': {
+                                'truncated': True,
+                                'reason': f'output exceeded {max_bytes} '
+                                          'bytes'},
+                             'preview': out[:max_bytes // 2]},
+                            ensure_ascii=False))
+                    break
+                limit = max(1, limit // 2)
+    if not is_json and len(text.encode('utf8')) > max_bytes:
         head = text.encode('utf8')[:max_bytes].decode('utf8', 'replace')
         text = head + f'\n... [codenav: output truncated at {max_bytes} bytes]'
     return text
@@ -218,10 +246,12 @@ class GortexBackend(Backend):
         if rc != 0:
             return False
         try:
-            json.loads(out)
-            return True
+            data = json.loads(out)
         except ValueError:
             return 'running' in out.lower() or 'pid' in out.lower()
+        if isinstance(data, dict):
+            return bool(data.get('running') or data.get('pid'))
+        return 'running' in out.lower() or 'pid' in out.lower()
 
     def available(self, ns):
         if not self.installed():
@@ -243,14 +273,15 @@ class GortexBackend(Backend):
                            ns.timeout)
         if rc != 0:
             raise NavError(f'gortex search_symbols failed: {err.strip()[:300]}')
-        sid = json_first_id(out)
+        sid = pick_symbol_id(json_symbol_candidates(out), symbol)
         if not sid:
             raise NavError(f'gortex: symbol not found: {symbol}')
         return sid
 
     def build(self, ns, op, pos, sln, index_dir):
         if op == 'overview':
-            return [[self.binary(), 'query', 'stats', '--format', 'json']]
+            return [[self.binary(), 'query', 'stats', '--repo', ns.project,
+                     '--format', 'json']]
         if op == 'symbol':
             return [self._call('search_symbols', {'query': pos[0]}, ns)]
         if op == 'detect':
@@ -350,21 +381,15 @@ class GraphifyCSharpBackend(Backend):
         find_sln(ns.project, ns.sln)
 
     def live(self, project, timeout=PROBE_TIMEOUT):
-        # no daemon: a live watch session counts as a warm index
+        # cold queries work without a watch session or prior export:
+        # binary + a .sln under the project is a usable index
         if not self.installed():
             return False
         try:
-            rc, out, _ = run([self.binary(), 'ps', '--json'], timeout)
+            find_sln(project)
+            return True
         except NavError:
             return False
-        if rc != 0:
-            return False
-        try:
-            data = json.loads(out)
-        except ValueError:
-            return False
-        sessions = data.get('sessions') if isinstance(data, dict) else data
-        return bool(sessions)
 
     def _resolve_symbol_id(self, ns, sln, symbol):
         rc, out, err = run(
@@ -483,6 +508,16 @@ class CodeIndexBackend(Backend):
                            '/tools-codenav:codenav-setup; clone + dotnet pack)')
         find_sln(ns.project, ns.sln)
 
+    def live(self, project, timeout=PROBE_TIMEOUT):
+        # queries read a pre-built artifact: binary + .sln + .code-index
+        if not self.installed():
+            return False
+        try:
+            find_index_dir(project, find_sln(project))
+            return True
+        except NavError:
+            return False
+
     def _index_args(self, ns, sln, index_dir):
         if index_dir is None:
             index_dir = find_index_dir(ns.project, sln)
@@ -528,8 +563,8 @@ BACKENDS = {
 # deterministic auto-detect priority: Roslyn/MSBuild first, then tree-sitter
 DETECT_ORDER = ['graphify-csharp', 'roslyn-nav', 'code-index',
                 'code-cortex', 'gortex']
-# backends whose "live" state is a resident index (vs on-demand cold query)
-RESIDENT = {'gortex', 'code-cortex', 'graphify-csharp'}
+# every backend exposes live(): resident daemons probe their status,
+# on-demand backends degrade to installed()+inputs checks
 
 
 def detect(ns):
@@ -542,7 +577,7 @@ def detect(ns):
         if inst:
             try:
                 b.available(ns)
-                live = b.live(ns.project) if name in RESIDENT else True
+                live = b.live(ns.project)
             except NavError as e:
                 err = str(e)
         rows.append({'backend': name, 'installed': inst, 'live': live,

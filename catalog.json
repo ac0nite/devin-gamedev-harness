@@ -340,7 +340,7 @@
     {
       "id": "codenav-cli",
       "label": "CodeNav: CLI индексов кода",
-      "description": "Бинарники бэкендов code-индекса (gortex, code-cortex-mcp, graphify-csharp, roslyn-nav, code-index) и dotnet tool/pack/run/build для их установки — вызовы только через codenav_cli.py",
+      "description": "Бинарники бэкендов code-индекса (gortex, code-cortex-mcp, graphify-csharp, roslyn-nav, code-index) и dotnet tool/pack/build для их установки и диагностики; навигационные запросы — только через codenav_cli.py",
       "allow": [
         "Exec(gortex)",
         "Exec(code-cortex-mcp)",
@@ -349,7 +349,6 @@
         "Exec(code-index)",
         "Exec(dotnet tool)",
         "Exec(dotnet pack)",
-        "Exec(dotnet run)",
         "Exec(dotnet build)"
       ],
       "denyWhenOff": [
@@ -360,7 +359,6 @@
         "Exec(code-index)",
         "Exec(dotnet tool)",
         "Exec(dotnet pack)",
-        "Exec(dotnet run)",
         "Exec(dotnet build)"
       ]
     }

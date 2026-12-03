@@ -21,10 +21,12 @@ import hashlib
 import json
 import os
 import re
+import shlex
+import shutil
 import subprocess
 import sys
-import tempfile
 import time
+from datetime import datetime, timezone
 
 PROBE_TIMEOUT = 2
 CACHE_TTL = 30
@@ -41,8 +43,20 @@ FILE_EXTS = {
     'so', 'bundle', 'lighting', 'giparams', 'terrainlayer', 'signal',
     'guiskin', 'preset', 'spriteatlas', 'playable', 'mask',
 }
-SEARCH_CMD_RE = re.compile(
-    r'(?:^|[|;&\n(]\s*)(?:sudo\s+|env\s+(?:\w+=\S+\s+)*)?(grep|rg|ag)\s+')
+SEARCH_COMMANDS = {'grep', 'rg', 'ag'}
+SEPARATORS = {'|', '||', ';', '&&', '&', '(', ')', '{', '}'}
+TRANSPARENT = {'sudo', 'env', 'command', 'nice', 'time', 'xargs', 'doas',
+               'git', 'ionice', 'chrt'}
+ASSIGN_RE = re.compile(r'^\w+=\S*$')
+# flags whose separate value token is not the search pattern
+VALUE_FLAGS = {
+    '-f', '--file', '-t', '--type', '-T', '--type-not', '-g', '--glob',
+    '--iglob', '-m', '--max-count', '-A', '--after-context', '-B',
+    '--before-context', '-C', '--context', '-d', '--max-depth',
+    '--max-columns', '--path-separator', '-j', '--threads', '--sort',
+    '--sortr', '--engine', '--encoding', '--field-context-separator',
+    '--field-match-separator', '--hostname-bin',
+}
 
 
 def sanitize(name, limit=48):
@@ -62,7 +76,8 @@ def project_hash(path):
 
 
 def cache_path(kind, sid, phash):
-    tmp = os.environ.get('TMPDIR') or '/tmp'
+    # private subdir under TMPDIR: predictable names can't be squatted on
+    tmp = os.path.join(os.environ.get('TMPDIR') or '/tmp', 'codenav-hook')
     name = f'codenav-hook-{kind}-{sanitize(sid)}-{phash}.json'
     return os.path.join(tmp, name)
 
@@ -77,12 +92,41 @@ def read_json(path):
 
 def write_json(path, obj):
     try:
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, 'w', encoding='utf8') as f:
             json.dump(obj, f)
         os.chmod(path, 0o600)
-    except OSError:
-        pass
+    except OSError as e:
+        print(f'codenav-hook: cache write failed: {e}', file=sys.stderr)
+
+
+def _command_position(tokens, i):
+    """True when tokens[i] sits in command position: start of the command
+    string or right after a separator, possibly behind transparent
+    wrappers (sudo/env/git/...) and VAR=value assignments."""
+    j = i - 1
+    while j >= 0 and (tokens[j] in TRANSPARENT
+                      or ASSIGN_RE.match(tokens[j] or '')):
+        j -= 1
+    return j < 0 or tokens[j] in SEPARATORS
+
+
+def _pattern_after(tokens, i):
+    """First positional token after the search command is the pattern;
+    skips flags and the separate values of known value-flags."""
+    skip = False
+    for tok in tokens[i + 1:]:
+        if skip:
+            skip = False
+            continue
+        if tok in VALUE_FLAGS:
+            skip = True
+            continue
+        if tok.startswith('-'):
+            continue
+        return tok
+    return ''
 
 
 def extract_pattern(payload):
@@ -95,15 +139,13 @@ def extract_pattern(payload):
         cmd = ti.get('command')
         if not isinstance(cmd, str):
             return ''
-        m = SEARCH_CMD_RE.search(cmd)
-        if not m:
+        try:
+            tokens = shlex.split(cmd, posix=True)
+        except ValueError:
             return ''
-        # first non-flag token after the search command is the pattern
-        # (heuristic: skips -r/-n/--include=...; `-e PAT` collapses to PAT)
-        for tok in re.split(r'\s+', cmd[m.end():].strip()):
-            if tok and not tok.startswith('-'):
-                return tok.strip('\'"')
-        return ''
+        for i, tok in enumerate(tokens):
+            if tok in SEARCH_COMMANDS and _command_position(tokens, i):
+                return _pattern_after(tokens, i)
     return ''
 
 
@@ -112,18 +154,16 @@ def is_identifier(pat):
         return False
     if not IDENT_RE.match(pat):
         return False
+    # file-extension endings look like paths, not identifiers — but only a
+    # lowercase tail counts (Foo.Controller stays a valid dotted symbol)
     tail = pat.rsplit('.', 1)[-1]
-    if tail.lower() in FILE_EXTS:
+    if '.' in pat and tail == tail.lower() and tail.lower() in FILE_EXTS:
         return False
     return True
 
 
 def which(binary):
-    for d in os.environ.get('PATH', '').split(os.pathsep):
-        p = os.path.join(d, binary)
-        if os.path.isfile(p) and os.access(p, os.X_OK):
-            return p
-    return None
+    return shutil.which(binary)
 
 
 def probe_gortex(project):
@@ -139,10 +179,12 @@ def probe_gortex(project):
     if p.returncode != 0:
         return False
     try:
-        json.loads(p.stdout)
-        return True
+        data = json.loads(p.stdout)
     except ValueError:
         return 'running' in p.stdout.lower() or 'pid' in p.stdout.lower()
+    if isinstance(data, dict):
+        return bool(data.get('running') or data.get('pid'))
+    return 'running' in p.stdout.lower() or 'pid' in p.stdout.lower()
 
 
 def probe_code_cortex(project):
@@ -159,22 +201,19 @@ def probe_code_cortex(project):
 
 
 def probe_graphify(project):
-    exe = which('graphify-csharp')
-    if not exe:
+    # cold queries need no watch session and no prior export: binary plus a
+    # .sln/.slnx under the project is a usable index
+    if not which('graphify-csharp'):
         return False
-    try:
-        p = subprocess.run([exe, 'ps', '--json'], capture_output=True,
-                           text=True, timeout=PROBE_TIMEOUT)
-    except Exception:
-        return False
-    if p.returncode != 0:
-        return False
-    try:
-        data = json.loads(p.stdout)
-    except ValueError:
-        return False
-    sessions = data.get('sessions') if isinstance(data, dict) else data
-    return bool(sessions)
+    for root in (project, os.path.join(project, 'UnityProject')):
+        try:
+            names = os.listdir(root)
+        except OSError:
+            continue
+        if any(n.endswith(('.sln', '.slnx')) and not n.startswith('.')
+               for n in names):
+            return True
+    return False
 
 
 def probe_code_index(project):
@@ -186,7 +225,6 @@ def probe_code_index(project):
             continue
         ts = data.get('generatedAtUtc')
         try:
-            from datetime import datetime, timezone
             dt = datetime.fromisoformat(str(ts).replace('Z', '+00:00'))
             age = (datetime.now(timezone.utc) - dt).days
             if age <= INDEX_MAX_AGE_DAYS:
