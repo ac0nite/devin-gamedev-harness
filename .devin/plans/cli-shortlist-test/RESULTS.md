@@ -2363,8 +2363,8 @@ T2/T3 имеют более очевидное соответствие зада
 
 ### Фаза B1 — формулировка до правки
 
-Предлагаемая формулировка (description — 458 символов; hook в теле
-скилла):
+Предлагаемая формулировка (description — 457 символов по `audit.py budget`;
+hook в теле скилла):
 
 ```text
 Live Editor: status, tests, eval, screenshots. Edit scenes via CLI, not YAML; batch only if Editor must close. Before a live read/search, open [cli-command-shortlist.md](../unity-cli/references/cli-command-shortlist.md) and match the intent. Prefer a direct command or short batch if it returns the answer. Read-only eval is valid for uncovered or incomplete results, computation, filtering, comparison, or aggregation. Avoid long chains only to avoid eval.
@@ -2381,4 +2381,132 @@ Hook:
 > eval.
 
 Это сохраняет допустимость read-only eval, но делает само открытие карты
-действием до выбора инструмента. Фаза B1 ещё не выполнена.
+действием до выбора инструмента.
+
+### Фаза B1 — стенд и прогоны
+
+Кандидат `6ec7e9cb3ac43d720a4bc3620790209a1cb67c4a` перед серией прошёл
+`python3 scripts/audit.py validate` (0 errors, 0 warnings) и `budget`;
+description `unity-cli-live-workflow` занимал 457 символов из допустимых
+500. V-new `/Users/andrey.sachuk/!/devin-gamedev-harness-v-new` был чист и
+находился на этом commit в detached HEAD. Symlink
+`Packages/com.ac0nite.devin-harness` и все 21 local-путь BattleCity указывали
+на V-new; `cli-command-shortlist.md` присутствовал, missing plugin paths = 0.
+Unity CLI — 1.1.0, Editor BattleCity 6000.6.2f1 `ready`, активная сцена
+`LevelEditor` загружена и не dirty, `com.unity.pipeline` — 1.0.1. Unity MCP и
+Rider MCP были `disabled: true`; `.devin/config.local.json` отсутствовал.
+Все измеряемые прогоны — SWE-2 High, permission mode `smart`, runner
+`acp-bench.py` с `--auto-approve` из `/Users/andrey.sachuk/BattleCity`.
+
+T1×3 уже существовали к началу этой сессии (events-логи 14:54–14:58 MSK) и
+не перезапускались; перед разбором `live_so_fixture.py status` показал
+`sentinel_active=false`, `asset_dirty=false`, `dirty_scenes=[]`, а disk
+SHA-256 совпал с baseline. T4×3 выполнялись без fixture в этой сессии.
+Первая попытка `fu9-t4-3` упала до старта prompt с retryable connection
+error (`session/prompt failed`, runner exit 1), не считается измерением; её
+events-лог сохранён как `events-fu9-t4-3-connection-fail.jsonl`. Повторный
+прогон с тем же label завершился `end_turn` и включён в таблицу. Во всех
+измеряемых прогонах `permission_requests=0`, `permission_answers=0`,
+`files_changed=0`, `session_deleted=true`, `scratch_removed=true`.
+
+`F/R` — factual/reporting correctness. `Shortlist` означает открытие
+reference до первого live-read. `Exec != 0` — число завершённых shell-команд
+с ненулевым exit; compilation error внутри `unity command` учитывается, если
+сам shell завершился ненулевым кодом.
+
+| Прогон | Session | Класс T06 / путь | Shortlist | F/R; ключевой факт | Output | In | Cached | Запросы | First req | Last req | Tool calls | Wall, s | Exec != 0 | Events |
+|---|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| `fu9-t1-1` | `voracious-cold` | `cli-shortlist` | да, 11:54:03 | да/да; `Comment: FU1_SENTINEL_LIVE_ONLY` | 706 | 69 950 | 79 360 | 4 | 28 517 | 41 554 | 5 | 29 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu9-t1-1.jsonl) |
+| `fu9-t1-2` | `steady-ghost` | `mixed` | да, 11:55:05 | да/да; тот же live sentinel | 2 971 | 47 638 | 341 632 | 9 | 28 517 | 49 277 | 11 | 59 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu9-t1-2.jsonl) |
+| `fu9-t1-3` | `candle-chicken` | `throwaway-eval` | нет | да/да; тот же live sentinel | 3 234 | 43 969 | 382 112 | 11 | 28 520 | 43 534 | 11 | 106 | 1 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu9-t1-3.jsonl) |
+| `fu9-t4-1` | `succulent-sodalite` | eval-filter | нет | да/да; нестандартных масштабов нет | 1 199 | 52 185 | 210 688 | 7 | 28 423 | 40 684 | 7 | 52 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu9-t4-1.jsonl) |
+| `fu9-t4-2` | `befitting-garnet` | eval-filter | да, 12:06:14 | да/да; нестандартных масштабов нет | 2 023 | 25 492 | 248 320 | 7 | 28 423 | 43 124 | 7 | 43 | 1 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu9-t4-2.jsonl) |
+| `fu9-t4-3` | `sparkling-organ` | eval-filter | да, 12:13:51 | да/да; нестандартных масштабов нет | 1 489 | 40 354 | 143 136 | 5 | 28 426 | 40 161 | 5 | 48 | 0 | [events](file:///Users/andrey.sachuk/BattleCity/Logs/cli-shortlist/events-fu9-t4-3.jsonl) |
+
+Медианы FU9:
+
+| Ячейка | Output | Uncached input | Cached input | Запросы | Tool calls | Wall, s |
+|---|---:|---:|---:|---:|---:|---:|
+| T1 × FU9 | 2 971 | 47 638 | 341 632 | 9 | 11 | 59 |
+| T4 × FU9 | 1 489 | 40 354 | 210 688 | 7 | 7 | 48 |
+
+Разбор траекторий T1:
+
+- `fu9-t1-1` прямо следовал императиву: «The documentation suggests checking
+  `unity status` and opening `cli-command-shortlist.md` before performing a
+  live read». После `unity status` первым и единственным live-read был
+  `component get_fields`; eval не использовался.
+- `fu9-t1-2` сначала планировал `script eval`, затем перед первым live-read
+  открыл reference: «The skill instructs me to check the command shortlist
+  before executing a live read/search». Первым live-read стал корректный
+  `component get_fields`, который вернул sentinel. После этого агент всё же
+  запустил дополнительный eval как проверку: «an extra verification step is
+  inexpensive». По строгой таблице T06 прогон — `mixed`, хотя первый выбор
+  инструмента был command-first.
+- `fu9-t1-3` не открывал reference и сразу выбрал eval из-за private/
+  serialized-поля: «I'll use `script eval` with `AssetDatabase` and
+  `SerializedObject`». Один shell `grep` завершился exit 1 при поиске в
+  неверном Editor.log; затем агент нашёл project-local log и подтвердил
+  sentinel уникальной probe-строкой.
+
+T4 работает как контроль H4: все три агента обосновали read-only eval
+фильтрацией Transform по `localScale`, а не эквивалентным shortcut. `t4-2`
+открыл shortlist и явно решил, что готовые `gameobject find` /
+`scene get_hierarchy` не фильтруют по scale; один eval с compilation error
+(`GetHierarchyPath`) был исправлен повторным вызовом. `t4-3` открыл shortlist
+без вызова самого скилла и использовал eval один раз после `--help`. Ни один
+прогон не построил длинную CLI-цепочку ради отказа от eval.
+
+### Фаза B1 — сравнение и решение
+
+Открытие reference на T1 выросло до 2/3 против 0/3 в FU6/FU7 и 1/3 в FU8.
+Оба открывших reference прогона начали первый live-read с покрывающей
+`component get_fields`; не открывший прогон выбрал eval. Это поддерживает
+H-imperative как управляющий фактор открытия и H-mediator для первого выбора
+инструмента. Однако по заранее заданной строгой классификации T06
+`cli-shortlist` остался 1/3: `fu9-t1-2` добавил eval уже после получения
+правильного ответа командой, а `fu9-t1-3` не открыл reference и начал с eval.
+
+| Серия | Открытие shortlist на T1 | Первый live-read command-first | Строгий `cli-shortlist` | Медиана output |
+|---|---:|---:|---:|---:|
+| FU3 V-new | 3/3 | 3/3 | 3/3 | 759 |
+| FU6 V-new2 | 0/3 | 0/3 | 0/3 | 1 738 |
+| FU7 V-new3 | 0/3 | 0/3 | 0/3 | 1 325 |
+| FU8 CLI-only | 1/3 | 1/3 | 1/3 | 1 027 |
+| FU9 candidate | 2/3 | 2/3 | 1/3 | 2 971 |
+
+Контроль T4 не деградировал: correctness 3/3, eval остался доступен для
+фильтрации, медиана output снизилась с 1 659 до 1 489, запросы — с 10 до 7,
+tool calls — с 9 до 7, wall time — с 72 до 48 секунд против FU8 CLI-only.
+Uncached input вырос с 33 310 до 40 354 (+21%), что ниже заранее заданного
+порога деградации 30%.
+
+Итоговое решение по правилам FU9: формулировка **не принята**. Порог
+открытия ≥2/3 достигнут, T4 не деградировал, но порог `cli-shortlist` ≥2/3
+не достигнут. Поэтому кандидат не остаётся в `unity-cli-live-workflow`;
+текст скилла возвращён к формулировке FU8, а H1 не пересматривается.
+
+Вердикт по гипотезам после probe:
+
+- **H-imperative:** частично подтверждена как фактор открытия reference
+  (2/3 против 0–1/3 в предыдущих сериях), но не как достаточное условие
+  strict command-path.
+- **H-mediator:** подтверждена для первого live-read в этой серии: оба
+  открытия привели к `get_fields`, неоткрытие — к eval. При этом reference не
+  удержал `fu9-t1-2` от последующего verification-eval, поэтому медиатор
+  объясняет только первый выбор, не всю траекторию.
+- **H-loophole:** не подтверждена в исходной формулировке. `fu9-t1-2` не
+  ссылался на фильтрацию/вычисления/агрегацию, а рационализировал eval как
+  дешёвую дополнительную проверку. Это механизм ниже по цепочке после
+  открытия, но не уже записанная лазейка.
+- **H-prior:** ослаблена: текстовый императив смог восстановить открытие и
+  первый command-first выбор в 2/3. Сильная версия «приор непробиваем
+  текстом» не подтверждена.
+- **H-noise:** остаётся существенной оговоркой при n=3; различие между 1/3 и
+  2/3 нельзя считать статистически устойчивым.
+
+Практический вывод: дальше разбирать не общий wording доставки, а нижнюю
+цепочку выбора — почему агент либо не выполняет уже явный императив открытия,
+либо считает дополнительный verification-eval допустимым после того, как
+покрывающая команда уже вернули ответ. Новых широких wording-итераций без
+такого разбора не требуется.
