@@ -34,10 +34,13 @@ Done-гейт общий: `python3 scripts/audit.py validate` — 0 errors; но
 - `Random.filtered.sln` через `grep -v '\.Player\.csproj'`; зафиксировать,
   что стоковый `Random.sln` roslyn-nav отклоняет (ожидаемый факт, не
   блокер — filtered и есть workaround).
-- `.devin/config.json` + `mcp_config.local.json` в Random по SPEC;
-  убедиться, что файлы не попадут в коммиты проекта (gitignore или
-  осознанное решение — зафиксировать).
-- Открыть `Random.sln` в Rider; проверить `rider_nav.py` живым запросом.
+- `.devin/config.json` в Random: `requiredPlugins` с `tools-codenav` +
+  `ide-rider`, allow `Exec(python3)`/`Exec(grep)`; MCP `rider` не
+  регистрируется — `rider_nav.py` ходит в Rider по HTTP (endpoint
+  авто-discovery). Убедиться, что файлы не попадут в коммиты проекта
+  (gitignore или осознанное решение — зафиксировать).
+- Открыть `Random.sln` в Rider; smoke `rider_nav.py --project
+  <Random> usages <символ> --count`.
 - PATH-shim для ACP-сессий: только `roslyn-nav` из бэкендов.
 - Smoke `codenav_cli.py --backend roslyn-nav --project <Random>
   symbol <реальный символ>` — первый запрос = cold-start, замерить
@@ -60,7 +63,8 @@ Done-гейт общий: `python3 scripts/audit.py validate` — 0 errors; но
 ### T03. Этап B — задача-правка
 
 - Одна фиксированная задача (rename по символу из этапа A); те же
-  режимы; метрики + correctness (0 остатков, сборка цела).
+  режимы; метрики + correctness (0 остатков; сборка — build в Rider,
+  `dotnet build` filtered sln как альтернатива с оговоркой SPEC).
 - Откат всех изменений Random (`git checkout`/`git clean`), проверить
   `git status` чистым — AC-гейт.
 - AC: RESULTS дополнен этапом B; дерево Random чистое.

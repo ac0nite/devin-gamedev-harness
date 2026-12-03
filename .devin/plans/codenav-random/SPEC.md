@@ -30,10 +30,13 @@ ZooWorldPrototype показал, что индекс не был вызван �
 1. `Random.filtered.sln` = `grep -v '\.Player\.csproj' Random.sln >
    Random.filtered.sln` — без него roslyn-nav отклонит стоковый sln
    (дубли display-имён `*.Player.csproj`). Сам отказ — фиксируемый факт.
-2. `.devin/config.json` + `.devin/mcp_config.local.json` в Random:
-   `requiredPlugins` с `tools-codenav` и `ide-rider`, allow
-   `Exec(python3)`/`Exec(grep)`; rider MCP на `Random.sln`.
-3. Открыть `Random.sln` в Rider (179 проектов — длительное открытие).
+2. `.devin/config.json` в Random: `requiredPlugins` с `tools-codenav`
+   и `ide-rider`, allow `Exec(python3)`/`Exec(grep)`. MCP `rider` **не**
+   регистрируется — `rider_nav.py` ходит в Rider по HTTP напрямую
+   (плагин dormant-by-default), endpoint находится самим скриптом
+   (`mcp_config*`/`mcpServer.xml`/default `127.0.0.1:64482`).
+3. Открыть `Random.sln` в Rider (179 проектов — длительное открытие);
+   `rider_nav.py --project <Random> usages <символ> --count` — smoke.
 4. PATH-shim: в PATH сессий только `roslyn-nav` из бэкендов —
    auto-detect не подхватит лишнего.
 5. Проверить acp-bench на чужом проекте: драйвер писался под
@@ -65,6 +68,10 @@ ZooWorldPrototype показал, что индекс не был вызван �
   Rider).
 - Откат: `git checkout`/`git clean` по затронутым файлам; дерево до
   теста чистое — это проверяется перед стартом.
+- Проверка сборки после правки: build в открытом Rider (дорого на 179
+  проектах — один раз); `dotnet build` filtered sln как дешёвая
+  альтернатива, но Unity csproj может не собраться dotnet CLI —
+  инфраструктурный отказ фиксируется UNVERIFIED, не correctness-провал.
 
 ## Ожидаемые оговорки (фиксируются, не как провал)
 
