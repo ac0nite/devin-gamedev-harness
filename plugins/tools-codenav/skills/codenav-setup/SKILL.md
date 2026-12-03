@@ -125,7 +125,7 @@ graphify-csharp --version   # smoke
   symbol <реальный символ>` (cold query; `watch` — только по явному
   решению, foreground).
 
-## roslyn-nav — пин commit 4461b98 (v2.1+, package 2.0.3)
+## roslyn-nav — пин commit 4461b98 (v2.1+, package 3.0.0)
 
 Установка не из NuGet — clone по SHA + `dotnet pack`:
 

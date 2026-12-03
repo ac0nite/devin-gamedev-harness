@@ -157,7 +157,7 @@ Scope ветки — смешанный, принято пользователе
     тестовом `.sln` → зафиксировать требования к Unity-проектам;
   - диагностика «индекс не жив»: бинарь отсутствует, daemon не
     поднялся, проект не проиндексирован, плагин не подключён.
-- `skills/codenav-setup/references/gortex.yaml.unity` — шаблон exclude
+- `skills/codenav-setup/references/gortex.yaml.txt` — шаблон exclude
   по SPEC.
 - `hooks.json` + `hooks/grep-reminder.sh` — `PreToolUse`, matcher
   `^(grep|exec)$` (иначе shell-поиск через `exec` обходит напоминание):

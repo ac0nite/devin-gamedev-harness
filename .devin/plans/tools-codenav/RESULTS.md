@@ -51,7 +51,8 @@ MSBuildLocator) нужен `DOTNET_ROOT=$HOME/.dotnet` или `~/.dotnet` в PAT
   `InvokeSafely<T>` → 2/2 корректно — единственное попадание.
 - Property-usages, `Resolve<T>`/`AddComponent<T>` generic-аргументы,
   interface dispatch — не покрываются. Для ниши «usages символа»
-  бэкенд неюзабелен → выбывает.
+  бэкенд неюзабелен → выбывает. В A/B-матрицу включён для полноты;
+  агент его не вызывал (см. «Ключевой факт» ниже).
 
 ### graphify-csharp — PASS с оговорками
 
@@ -64,7 +65,7 @@ MSBuildLocator) нужен `DOTNET_ROOT=$HOME/.dotnet` или `~/.dotnet` в PAT
   `PreyDeaths` 7 vs 22, `GameLifetimeScope` 0; ссылки из
   `ZooWorld.Tests`/`ZooWorld.PlayModeTests` отсутствуют. Method-level
   работает (`InvokeSafely` 2/2, `CreateStrategy` overrides+calls).
-- Cold query = полный переоцен MSBuild **~54 c/запрос** (n=3,
+- Cold query = полный пересбор MSBuild **~54 c/запрос** (n=3,
   stdev 2.1 c); `watch`-сессия не поднималась (по политике — только по
   явному решению).
 
@@ -97,7 +98,7 @@ MSBuildLocator) нужен `DOTNET_ROOT=$HOME/.dotnet` или `~/.dotnet` в PAT
 | `AnimalFactory` (class) | 34 | 34 ✅ | 1 ❌ | 7 ⚠️ только Runtime | 34 ✅ |
 | `PreyDeaths` (property) | 22 | 1 ❌ | 0 ❌ | 7 ⚠️ только Runtime | 22 ✅ |
 | `InvokeSafely<T>` (generic) | 2 | 2 ✅ | 2 ✅ | 2 ✅ | 2 ✅ |
-| `CreateStrategy` (method) | 2 calls + 3 overrides | 1 ⚠️ | n/a | 0 ❌ | 2 ✅ (qualified) |
+| `CreateStrategy` (method) | 2 calls + 3 overrides | 1 ⚠️ | n/a | 0 ❌ | 2 calls ✅ (+3 overrides отдельно) |
 
 Итог: roslyn-nav — полный correctness; gortex — корректен для
 type/method-ссылок, но теряет property-reads (1/22) и часть
@@ -143,7 +144,7 @@ backend-бинарей в PATH; `<backend>` = P-zoo + tools-codenav +
 grep/search + read + edit и ни разу не вызвал `codenav_cli.py`**
 (проверено по `events-*.jsonl`: ноль execute-вызовов wrapper'а;
 скиллы codenav были в `available_commands`, но не триггерились —
-задача edit-формы, не navigation-вопрос). Индекс добавил ~100 токенов
+задача edit-формы, не navigation-вопрос). Индекс добавил ~1 100 токенов
 к первому запросу (27 827 → 28 925), измеренной пользы — ноль.
 `cum_input_tokens` между прогонами сильно шумит (2.7k–61k,
 cached-input учёт) — сравнивать серии осторожно.
@@ -181,7 +182,7 @@ cached-input учёт) — сравнивать серии осторожно.
 По критериям PLAN merge **не готовить**: на фиксированной
 навигационно-правочной задаче индекс не был использован агентом ни в
 одном режиме — чтения файлов и grep-вызовы не сократились, контекст
-вырос на ~100 токенов. Correctness бэкендов сам по себе неоднороден:
+вырос на ~1 100 токенов. Correctness бэкендов сам по себе неоднороден:
 полный только у roslyn-nav (с обязательной дедупликацией `.sln`),
 gortex частичен (property-reads), graphify — FN по тестовым сборкам +
 ~54 c/cold query, code-cortex и code-index не прошли гейты.
@@ -203,5 +204,9 @@ merge/scope — за пользователем по этому отчёту.
   (точные вызовы wrapper'а); `/tmp/t03-latency/usages.txt` — серии
   wall time.
 - В ZooWorld оставлены: `.gortex.yaml`, `UnityProject.filtered.sln`
-  (gitignored), gortex daemon + индексы (untracked, безвредны);
-  `.devin/config.json` возвращён в P-zoo.
+  (gitignored, workaround для roslyn-nav — при регенерации `.sln`
+  пересоздать), индексы gortex (untracked); gortex daemon остановлен
+  после прогонов; `.devin/config.json` возвращён в P-zoo.
+- Одноразовые файлы прогонов (`/tmp/t03-*`) скопированы в
+  `ZooWorldPrototype/Logs/harness-test/t03-artifacts/` — /tmp
+  очищается, там их не найти.
