@@ -17,8 +17,10 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-DEFAULT_ZOO_ROOT = Path('/Users/andrey.sachuk/ZooWorldPrototype')
-DEFAULT_HARNESS_ROOT = Path(__file__).resolve().parents[3]
+DEFAULT_ZOO_ROOT = Path(os.environ.get('ZOO_ROOT', '/Users/andrey.sachuk/ZooWorldPrototype'))
+DEFAULT_HARNESS_ROOT = Path(
+    os.environ.get('HARNESS_ROOT',
+                     str(Path(__file__).resolve().parents[3])))
 UNITY_REL = Path('UnityProject')
 ASSETS_REL = UNITY_REL / 'Assets'
 ARTIFACT_REL = Path('Logs/harness-test/codenav-scale')
@@ -203,8 +205,15 @@ def sha256_file(path):
 
 
 def run_cmd(argv, cwd=None, env=None, timeout=30):
-    return subprocess.run(argv, cwd=cwd, env=env, text=True,
-                          capture_output=True, timeout=timeout)
+    try:
+        return subprocess.run(argv, cwd=cwd, env=env, text=True,
+                              capture_output=True, timeout=timeout)
+    except subprocess.TimeoutExpired as e:
+        return subprocess.CompletedProcess(
+            e.cmd if e.cmd else argv, returncode=-1,
+            stdout=e.output if e.output is not None else '',
+            stderr=e.stderr if e.stderr is not None
+            else f'timeout after {timeout}s')
 
 
 def git_text(zoo_root, args, timeout=30):
@@ -244,10 +253,7 @@ def scan_identifiers(unity_root, names):
         rows = []
         occurrences = 0
         for path in files:
-            try:
-                text = path.read_text(encoding='utf8')
-            except UnicodeDecodeError:
-                continue
+            text = path.read_text(encoding='utf-8-sig', errors='replace')
             count = len(rx.findall(text))
             if count:
                 rel = rel_posix(path, unity_root)
@@ -332,7 +338,7 @@ def status_entries(zoo_root, pathspec=None):
         xy = text[:2]
         path = text[3:]
         original = None
-        if 'R' in xy or 'C' in xy:
+        if xy[0] in 'RC' or (len(xy) > 1 and xy[1] in 'RC'):
             if i < len(tokens) and tokens[i]:
                 original = tokens[i].decode('utf8', 'replace')
                 i += 1
@@ -385,7 +391,7 @@ def filtered_sln_text(stock_text):
     while i < len(lines):
         line = lines[i]
         if line.startswith('Project(') and '.Player.csproj' in line:
-            m = re.search(r'\{[0-9A-Fa-f-]+\}\s*$', line.strip())
+            m = re.search(r'\{[0-9A-Fa-f-]{36}\}', line)
             if m:
                 removed_guids.add(m.group(0).lower())
             i += 1
@@ -397,8 +403,11 @@ def filtered_sln_text(stock_text):
         out.append(line)
         i += 1
     if removed_guids:
-        out = [line for line in out
-               if not any(guid in line.lower() for guid in removed_guids)]
+        def has_guid(line, guids):
+            low = line.lower()
+            return any(re.search(re.escape(g) + r'(?![0-9a-f-])', low)
+                       for g in guids)
+        out = [line for line in out if not has_guid(line, removed_guids)]
     return ''.join(out)
 
 
@@ -436,11 +445,15 @@ def snapshot_configs(unity_root, art, refresh=False):
     result = {}
     for src, name in ((cfg, 'config.json'), (mcp, 'mcp_config.local.json')):
         dst = base / name
-        if refresh or not dst.exists():
-            snapshot_file(src, dst)
-            result[name] = 'snapshotted'
-        else:
-            result[name] = 'kept-existing'
+        if not src.exists():
+            raise RuntimeError(f'config file missing: {src}')
+        if dst.exists() and not refresh:
+            if read_json(dst) != read_json(src):
+                raise RuntimeError(
+                    f'config-baseline/{name} differs from current {src}; '
+                    f'restore config or use --refresh-config-baseline')
+        snapshot_file(src, dst)
+        result[name] = 'snapshotted'
     return result
 
 
@@ -517,10 +530,13 @@ def load_baseline_config(unity_root, art):
     base = art / 'config-baseline'
     cfg_path = base / 'config.json'
     mcp_path = base / 'mcp_config.local.json'
-    if cfg_path.exists():
-        return read_json(cfg_path), read_json(mcp_path)
-    cfg, mcp = config_paths(unity_root)
-    return read_json(cfg), read_json(mcp)
+    if not cfg_path.exists():
+        raise RuntimeError(
+            f'config snapshot missing: {cfg_path}; run prepare first')
+    if not mcp_path.exists():
+        raise RuntimeError(
+            f'mcp config snapshot missing: {mcp_path}; run prepare first')
+    return read_json(cfg_path), read_json(mcp_path)
 
 
 def apply_mode(unity_root, art, mode):
@@ -533,7 +549,8 @@ def apply_mode(unity_root, art, mode):
     if missing:
         raise RuntimeError('нет plugin dirs: ' + ', '.join(missing))
     cfg['requiredPlugins'] = [
-        {'source': 'local', 'path': root + '/' + p} for p in plugins
+        {'source': 'local', 'path': str((Path(root) / p).as_posix())}
+        for p in plugins
     ]
     perms = cfg.setdefault('permissions', {})
     allow = list(dict.fromkeys(perms.get('allow', [])))
@@ -550,8 +567,12 @@ def apply_mode(unity_root, art, mode):
     servers = mcp.setdefault('mcpServers', {})
     servers.pop('rider', None)
     cfg_path, mcp_path = config_paths(unity_root)
-    write_json(cfg_path, cfg)
-    write_json(mcp_path, mcp)
+    cfg_tmp = cfg_path.with_suffix('.tmp')
+    mcp_tmp = mcp_path.with_suffix('.tmp')
+    write_json(cfg_tmp, cfg)
+    write_json(mcp_tmp, mcp)
+    cfg_tmp.replace(cfg_path)
+    mcp_tmp.replace(mcp_path)
     return {'mode': mode, 'plugins': plugins, 'rider_mcp': 'off',
             'allow_added': ['Exec(python3)', 'Exec(mv)']}
 
@@ -640,6 +661,8 @@ def prepare(args):
         raise RuntimeError('UnityProject/Assets не чист; ground truth нельзя снимать')
     write_prompt_and_modes(art)
     shim = ensure_shims(art)
+    if not shim['target_exists']:
+        raise RuntimeError(f'roslyn-nav target missing: {shim["target"]}')
     cfg_snapshot = snapshot_configs(unity_root, art, refresh=args.refresh_config_baseline)
     filtered = ensure_filtered_sln(unity_root)
     gt = collect_groundtruth(unity_root, art)
@@ -674,10 +697,13 @@ def compare_project_hashes(unity_root, art):
 
 
 def unity_editor_running():
-    p = run_cmd(['ps', '-ax', '-o', 'command'], timeout=10)
+    p = run_cmd(['ps', '-ax', '-o', 'comm,command'], timeout=10)
     rows = []
     for line in p.stdout.splitlines():
-        if 'Unity.app/Contents/MacOS/Unity' in line:
+        parts = line.split(None, 1)
+        if not parts:
+            continue
+        if parts[0] == 'Unity' or 'Unity.app/Contents/MacOS/Unity' in line:
             rows.append(line.strip())
     return rows
 
@@ -907,7 +933,8 @@ def movement_tick_api_checks(unity_root):
     new_tick_calls = 0
     for path in cs_files(unity_root):
         text = path.read_text(encoding='utf8', errors='replace')
-        new_tick_calls += len(re.findall(r'new\s+MovementTick\s*\(', text))
+        new_tick_calls += len(re.findall(
+            r'(?:new\s+MovementTick|MovementTick\s+\w+\s*=\s*new)\s*\(', text))
     if new_tick_calls == 0:
         violations.append({'kind': 'no-new-movementtick-calls'})
     return violations
@@ -968,18 +995,11 @@ def copy_project_files(unity_root, backup):
 
 def restore_project_files(unity_root, backup):
     restored = []
-    backup_names = set()
     for src in sorted(backup.iterdir()):
         if src.suffix in ('.csproj', '.sln', '.slnx'):
-            backup_names.add(src.name)
             shutil.copy2(src, unity_root / src.name)
             restored.append(src.name)
-    removed = []
-    for path in project_files(unity_root):
-        if path.name not in backup_names:
-            path.unlink()
-            removed.append(path.name)
-    return {'restored': restored, 'removed_extra': removed}
+    return {'restored': restored}
 
 
 def remap_compile_includes(unity_root):
@@ -1022,12 +1042,14 @@ def verify_compile(args):
     run_dir = Path(args.run_dir) if args.run_dir else art / 'compile-verify-latest'
     run_dir.mkdir(parents=True, exist_ok=True)
     backup = run_dir / 'project-files-backup'
-    copied = copy_project_files(unity_root, backup)
+    copied = []
     remapped = {}
     build = {'returncode': None}
     restore_error = None
+    restored = []
     start = time.monotonic()
     try:
+        copied = copy_project_files(unity_root, backup)
         remapped = remap_compile_includes(unity_root)
         log_path = run_dir / 'dotnet-build.log'
         p = run_cmd([str(Path.home() / '.dotnet' / 'dotnet'), 'build',
@@ -1164,41 +1186,73 @@ def run_experiment(args):
     if pre_rc != 0 and not args.force:
         raise RuntimeError('pre-run check failed; прогон не стартовал')
     mode_result = apply_mode(unity_root, art, args.mode)
-    acp = harness_root / 'plugins' / 'harness-test' / 'scripts' / 'acp-bench.py'
-    cmd = [sys.executable, str(acp), args.label, '--out', str(run_dir),
-           '--prompt-file', str(art / 'prompt.txt'), '--timeout', str(args.timeout),
-           '--no-scratch']
-    env = controlled_env(args.mode, art)
-    driver_log = run_dir / 'acp-driver.log'
-    start = time.monotonic()
-    with open(driver_log, 'w', encoding='utf8') as log:
-        proc = subprocess.run(cmd, cwd=unity_root, env=env, stdout=log,
-                              stderr=subprocess.STDOUT)
-    wall = time.monotonic() - start
-    git_state = save_git_state(zoo_root, run_dir)
-    archive = archive_assets(zoo_root, run_dir)
-    check_args = argparse.Namespace(**vars(args))
-    check_args.out = str(run_dir / 'checker.json')
-    check_rc = check_run(check_args)
-    verify_args = argparse.Namespace(**vars(args))
-    verify_args.run_dir = str(run_dir)
-    verify_args.build_timeout = args.build_timeout
-    verify_rc = verify_compile(verify_args)
+    proc = None
+    wall = None
+    git_state = None
+    archive = None
+    check_rc = None
+    verify_rc = None
+    run_error = None
     config_restored = None
-    if not args.keep_mode_config:
-        config_restored = restore_config(unity_root, art)
     summary = {
         'label': args.label, 'mode': args.mode,
         'pre_run_ok': pre_rc == 0, 'mode_result': mode_result,
-        'acp_returncode': proc.returncode, 'driver_wall_s': round(wall, 3),
-        'driver_log': str(driver_log), 'git_state': git_state,
-        'archive': archive, 'checker_rc': check_rc, 'compile_rc': verify_rc,
-        'config_restored': config_restored,
-        'invalid_reason': None if pre_rc == 0 else 'pre-run check failed',
     }
+    try:
+        acp = harness_root / 'plugins' / 'harness-test' / 'scripts' / 'acp-bench.py'
+        cmd = [sys.executable, str(acp), args.label, '--out', str(run_dir),
+               '--prompt-file', str(art / 'prompt.txt'), '--timeout', str(args.timeout),
+               '--no-scratch']
+        env = controlled_env(args.mode, art)
+        driver_log = run_dir / 'acp-driver.log'
+        start = time.monotonic()
+        with open(driver_log, 'w', encoding='utf8') as log:
+            proc = subprocess.run(cmd, cwd=unity_root, env=env, stdout=log,
+                                  stderr=subprocess.STDOUT,
+                                  timeout=args.timeout + 120,
+                                  text=True, encoding='utf8')
+        wall = time.monotonic() - start
+        git_state = save_git_state(zoo_root, run_dir)
+        archive = archive_assets(zoo_root, run_dir)
+        check_args = argparse.Namespace(**vars(args))
+        check_args.out = str(run_dir / 'checker.json')
+        check_rc = check_run(check_args)
+        verify_args = argparse.Namespace(**vars(args))
+        verify_args.run_dir = str(run_dir)
+        verify_args.build_timeout = args.build_timeout
+        verify_rc = verify_compile(verify_args)
+    except Exception as e:
+        run_error = str(e)
+    finally:
+        if not args.keep_mode_config:
+            try:
+                config_restored = restore_config(unity_root, art)
+            except Exception as e:
+                config_restored = {'error': str(e)}
+    summary.update({
+        'acp_returncode': proc.returncode if proc else None,
+        'driver_wall_s': round(wall, 3) if wall is not None else None,
+        'driver_log': str(run_dir / 'acp-driver.log'),
+        'git_state': git_state, 'archive': archive,
+        'checker_rc': check_rc, 'compile_rc': verify_rc,
+        'config_restored': config_restored,
+        'run_error': run_error,
+    })
+    invalid_reason = None
+    if pre_rc != 0:
+        invalid_reason = 'pre-run check failed'
+    elif run_error:
+        invalid_reason = f'run error: {run_error}'
+    elif proc and proc.returncode != 0:
+        invalid_reason = 'acp driver failed'
+    elif check_rc not in (0, None):
+        invalid_reason = 'checker failed'
+    elif verify_rc not in (0, None):
+        invalid_reason = 'compile verifier failed'
+    summary['invalid_reason'] = invalid_reason
     write_json(run_dir / 'run-summary.json', summary)
     print(json.dumps(summary, ensure_ascii=False, indent=1))
-    return 0 if proc.returncode == 0 and check_rc == 0 and verify_rc == 0 else 1
+    return 0 if invalid_reason is None else 1
 
 
 def rollback_assets(args):
@@ -1222,6 +1276,12 @@ def rollback_assets(args):
               'commands': rows, 'assets_clean_after': clean}
     print(json.dumps(result, ensure_ascii=False, indent=1))
     return 0 if result['ok'] else 1
+
+
+def safe_label(s):
+    if re.fullmatch(r'[A-Za-z0-9_-]+', s):
+        return s
+    raise argparse.ArgumentTypeError(f'invalid label: {s!r}')
 
 
 def build_parser():
@@ -1265,7 +1325,7 @@ def build_parser():
 
     p = sub.add_parser('run', help='один ACP прогон (T02/T03; в T01 не запускать)')
     p.add_argument('mode', choices=sorted(MODES))
-    p.add_argument('label')
+    p.add_argument('label', type=safe_label)
     p.add_argument('--timeout', type=float, default=1800)
     p.add_argument('--build-timeout', type=float, default=180)
     p.add_argument('--force', action='store_true')
