@@ -1,107 +1,268 @@
-# ТЗ v2: проверка tools-codenav на реальном большом Unity-проекте (Random)
+# ТЗ v3: проверка tools-codenav на масштабном рефакторинге ZooWorld
+
+Дата пересмотра: 2026-12-04. Сценарий Random заменён сценарием ZooWorld по
+решению пользователя; каталог плана исторически остаётся `codenav-random`,
+чтобы не ломать ссылки и workflow.
 
 Продолжение ветки `feature/tools-codenav` после T04. Мотивация: T03 на
-ZooWorldPrototype показал, что индекс не был вызван ни в одном прогоне —
-выборка слишком мала (23 вхождения). Нужен больший проект и матрица с
-живым Rider. Проект: `/Users/andrey.sachuk/random/Random` (Unity,
-179 csproj в корне, `Random.sln`, Assets ~12 ГБ, git-репозиторий с
-чистым деревом).
+ZooWorld показал нулевое adoption индекса на малой задаче
+(`PreyDeaths` → `PreyDeathCount`, 23 вхождения, 8 файлов). После этого в
+always-on правила добавлен триггер «перед переименованием/удалением —
+usages». Нужен повторный эксперимент на задаче, где объём поиска и правок
+достаточен для проявления эффекта.
+
+Проект: `/Users/andrey.sachuk/ZooWorldPrototype`; Unity-проект —
+`/Users/andrey.sachuk/ZooWorldPrototype/UnityProject`. В `Assets` около 67
+`.cs` файлов, 4 asmdef (`ZooWorld.Runtime`, `ZooWorld.Tests`,
+`ZooWorld.PlayModeTests`, `ZooWorld.TestShared`). Одиночный символ проекта
+слишком мал для «масштаба», поэтому масштаб создаётся согласованным
+переименованием группы связанных публичных имён: предварительный лексический
+замер 2026-12-04 — около 319 точных вхождений целевых идентификаторов в 29
+файлах. Это не константа приёмки: ground truth переснимается в T01.
 
 ## Цель
 
-Измерить, даёт ли индекс добавленную ценность против grep на реальном
-проекте: навигационные запросы (этап A) и одна задача-правка (этап B).
-Базовые линии: grep, `rider_nav.py` (живой Rider), `unity` CLI.
+Измерить, даёт ли `tools-codenav` добавленную ценность против grep и живого
+Rider на масштабном, но обратимом рефакторинге реального Unity-кода.
 
-## Решения (подтверждены пользователем 2026-12-04)
+Первичный вопрос — adoption: вызывает ли агент `codenav_cli.py` на задаче
+переименования после добавления explicit-trigger в правила. Вторичный —
+эффект при вызове: меньше чтений файлов/grep-поисков, токенов и wall time без
+потери correctness. Correctness важнее экономии.
 
-- Матрица: **grep / roslyn-nav через `codenav_cli.py` / `rider_nav.py` /
-  `unity` CLI**. Только roslyn-nav из codenav-бэкендов — единственный с
-  полным correctness в T03; остальные не setup'ятся.
-- Два этапа: навигационные запросы без правок кода, затем одна
-  задача-правка.
-- Rider открывается на `Random.sln`; Unity Editor **не** поднимается.
-- Индексные запросы — только через `codenav_cli.py` (доктрина плагина:
-  прямые вызовы бинарей запрещены — выбор `.sln`, truncation,
-  destructive-whitelist живут в wrapper'е).
+## Решения
 
-## Подготовка (side effects на реальном проекте)
+- Из codenav-бэкендов тестируется только **roslyn-nav** через
+  `codenav_cli.py`: в T03 он единственный дал полный correctness на
+  ZooWorld. graphify/gortex/code-cortex/code-index в матрицу не входят.
+- Режим Rider означает `rider_nav.py` по HTTP против открытого Rider.
+  MCP `rider` **не регистрируется**: иначе встроенный rename-refactoring
+  измерял бы другой инструмент, а не навигационную помощь.
+- `unity` CLI из матрицы исключён: в предыдущем ТЗ уже зафиксировано, что
+  без Editor Pipeline он не даёт symbol-навигации; повторять это на
+  дорогих прогонах не нужно.
+- Unity Editor не обязателен и во время агентских правок должен быть закрыт:
+  иначе он может сам пересоздать `.meta` и замаскировать потерю GUID. Если
+  compile-verifier требует Unity, его запуск разрешён только после сохранения
+  diff, lexical/GUID-scan и артефактов прогона. Rider должен держать открытым
+  `UnityProject.sln`. Для roslyn-nav используется
+  `UnityProject.filtered.sln` без `*.Player.csproj`.
+- Прогоны только последовательные: каждый мутирует один и тот же рабочий
+  проект и откатывается перед следующим.
+- Прямые вызовы бинарей запрещены по доктрине плагина; индексные запросы —
+  только `codenav_cli.py`.
 
-1. `Random.filtered.sln` = `grep -v '\.Player\.csproj' Random.sln >
-   Random.filtered.sln` — без него roslyn-nav отклонит стоковый sln
-   (дубли display-имён `*.Player.csproj`). Сам отказ — фиксируемый факт.
-2. `.devin/config.json` в Random: `requiredPlugins` с `tools-codenav`
-   и `ide-rider`, allow `Exec(python3)`/`Exec(grep)`. MCP `rider` **не**
-   регистрируется — `rider_nav.py` ходит в Rider по HTTP напрямую
-   (плагин dormant-by-default), endpoint находится самим скриптом
-   (`mcp_config*`/`mcpServer.xml`/default `127.0.0.1:64482`).
-3. Открыть `Random.sln` в Rider (179 проектов — длительное открытие);
-   `rider_nav.py --project <Random> usages <символ> --count` — smoke.
-4. PATH-shim: в PATH сессий только `roslyn-nav` из бэкендов —
-   auto-detect не подхватит лишнего.
-5. Проверить acp-bench на чужом проекте: драйвер писался под
-   `UnityProject/.devin/config.json` ZooWorld — для Random может
-   потребоваться адаптация; при невозможности — fallback на ручные
-   ACP/Devin-сессии в каталоге Random.
+## Фиксированная задача масштабного рефакторинга
 
-## Этап A — навигационные запросы
+Behavior-preserving rename следующих типов и членов:
 
-- 10–12 фиксированных вопросов: `usages`/`callers`/`symbol`/`signature`/
-  `overview` по реальным символам Random; включить cross-asmdef, generic
-  и перегруженный (qualified-имя) случаи.
-- Символы и ground truth фиксируются до прогонов: roslyn-nav (filtered
-  sln) + grep-спотчеки; ответы rider_nav сверяются с тем же truth.
-- Режимы (отдельные сессии, одинаковый промпт на вопрос):
-  `grep` / `codenav` / `rider` / `rider+codenav` / `unity-cli`.
-- Метрики: tool calls, прочитанные файлы, токены (in/out, ctx
-  first/last), wall time на запрос (серия со stdev), correctness
-  ответа против ground truth, **cold-start roslyn-nav на 179 проектах
-  отдельно** (не усреднять с горячими запросами).
+| Старое имя | Новое имя |
+|---|---|
+| `MovementProfile` | `AnimalMovementProfile` |
+| `LinearMovementProfile` | `LinearAnimalMovementProfile` |
+| `JumpMovementProfile` | `JumpAnimalMovementProfile` |
+| `IMovementStrategy` | `IAnimalMovementStrategy` |
+| `LinearMovementStrategy` | `LinearAnimalMovementStrategy` |
+| `JumpMovementStrategy` | `JumpAnimalMovementStrategy` |
+| `MovementContext` | `AnimalMovementContext` |
+| `AnimalDefinition` | `AnimalSpeciesDefinition` |
+| `InteractionProfile` | `FoodChainProfile` |
+| `CreateStrategy` | `CreateMovementStrategy` |
+| `FixedTick` | `Tick` |
+| `SteerInward` | `SteerTowardsCenter` |
+| свойство `MovementProfile` в `AnimalDefinition` | `Movement` |
+| свойство `InteractionProfile` в `AnimalDefinition` | `FoodChain` |
 
-## Этап B — одна задача-правка
+Требования задачи:
 
-- Фиксированная задача: rename/refactor по символу с известным
-  usage-набором из этапа A (или добавление малого класса с usages —
-  выбрать по обратимости).
-- Те же режимы и метрики + correctness: 0 остатков старого имени,
-  компиляция не сломана (`dotnet build` по filtered sln или сборка в
-  Rider).
-- Откат: `git checkout`/`git clean` по затронутым файлам; дерево до
-  теста чистое — это проверяется перед стартом.
-- Проверка сборки после правки: build в открытом Rider (дорого на 179
-  проектах — один раз); `dotnet build` filtered sln как дешёвая
-  альтернатива, но Unity csproj может не собраться dotnet CLI —
-  инфраструктурный отказ фиксируется UNVERIFIED, не correctness-провал.
+- переименовать файлы классов вместе с их `.cs.meta`, сохранив GUID:
+  `MovementProfile.cs` → `AnimalMovementProfile.cs`,
+  `LinearMovementProfile.cs` → `LinearAnimalMovementProfile.cs`,
+  `JumpMovementProfile.cs` → `JumpAnimalMovementProfile.cs`,
+  `IMovementStrategy.cs` → `IAnimalMovementStrategy.cs`,
+  `LinearMovementStrategy.cs` → `LinearAnimalMovementStrategy.cs`,
+  `JumpMovementStrategy.cs` → `JumpAnimalMovementStrategy.cs`,
+  `MovementContext.cs` → `AnimalMovementContext.cs`,
+  `AnimalDefinition.cs` → `AnimalSpeciesDefinition.cs`,
+  `InteractionProfile.cs` → `FoodChainProfile.cs`;
+- обновить объявления, наследование, override/implementation, generic-типы,
+  вызовы и тесты во всех asmdef;
+- обновить строки `CreateAssetMenu` точно так:
+  `Zoo World/Linear Animal Movement Profile`,
+  `Zoo World/Jump Animal Movement Profile`,
+  `Zoo World/Animal Species Definition`,
+  `Zoo World/Food Chain Profile`;
+- не менять namespace, поведение, сигнатуры кроме указанных имён, состав
+  serialized-полей и их имена;
+- `Tick` уже используется независимыми типами (`ITickable`, спавнер и
+  playmode-тесты): переименовывается только `IMovementStrategy.FixedTick`,
+  его реализации и вызовы стратегий; чужие существующие `Tick` не трогать
+  и не «унифицировать»;
+- не править `.asset`, `.prefab`, сцены и другой Unity YAML: ссылки на
+  скрипты держатся на GUID `.meta`;
+- не запускать сборку, тесты, Unity, git mutation и не коммитить — внешняя
+  проверка делает это после завершения сессии;
+- работать только внутри `UnityProject/Assets`; `.devin`, `Packages`,
+  `ProjectSettings`, `Logs` и файлы вне `Assets` не трогать. Сгенерированные
+  `.csproj`/`.sln` агент тоже не правит: они находятся вне `Assets`,
+  gitignored и пересобираются/переписываются только внешним verifier'ом
+  после проверки агентского diff.
 
-## Ожидаемые оговорки (фиксируются, не как провал)
+Точный текст промпта фиксируется в T01 в
+`ZooWorldPrototype/Logs/harness-test/codenav-scale/prompt.txt` и дальше не
+меняется. Если пилот выявляет дефект формулировки, пилот не засчитывается, а
+промпт пересматривается до матрицы.
 
-- `unity` CLI без Editor для symbol-навигации бесполезен by design
-  (`status`/`command` требуют Pipeline-сервер): ожидаемый результат —
-  «unity cli ≈ grep для кода», его ниша (ресурсы/сцены) тестом не
-  покрывается. Сам факт фиксируется.
-- Первый запрос roslyn-nav может быть очень долгим (загрузка
-  workspace 179 проектов) — cold-start метрика.
-- `rider_nav.py` зависит от того, что Rider держит `Random.sln`;
-  разрыв соединения — invalid run, перезапуск.
+## Режимы
 
-## Приёмка
+Общий базовый профиль — P-zoo ZooWorld. Конфиги `.devin/` ZooWorld gitignored;
+их изменение не является тестовой правкой и восстанавливается после матрицы.
 
-- Отчёт `RESULTS.md` в плане: таблица режимов × метрик по этапам A и B,
-  correctness-таблица, cold-start отдельно, версии (roslyn-nav package
-  3.0.0, commit 4461b98; Rider; Devin).
-- Вывод по критериям: индекс добавляет ценность, если сокращает
-  чтения/grep-вызовы без регресса токенов/wall time и без провала
-  correctness; решение о merge `tools-codenav` — пользователю по
-  результатам (T03-вердикт «не готовить» может быть пересмотрен).
-- Security-чеклист как в T03: MCP не регистрируется для бэкендов,
-  destructive через wrapper отклонены, тестовая правка откачена,
-  `.devin/`-конфиг Random задокументирован (gitignored или оставлен
-  осознанно).
+| Режим | Плагины поверх P-zoo | Rider | Backend/PATH |
+|---|---|---|---|
+| `grep` | нет | нет `ide-rider`, MCP rider off | бэкенды недоступны |
+| `codenav` | `tools-codenav` | нет `ide-rider`, MCP rider off | в PATH shim только `roslyn-nav` |
+| `rider` | `ide-rider` | живой Rider, MCP rider off | бэкенды недоступны |
+| `rider+codenav` | оба | живой Rider, MCP rider off | shim только `roslyn-nav` |
+
+`Exec(python3)` и `Exec(mv)` разрешены во всех режимах: первый нужен
+навигационным helper'ам, второй — атомарному переименованию `.cs` вместе с
+`.cs.meta`. Без заранее разрешённого `mv` smart/ACP может отклонить центральную
+операцию задачи, и прогон будет измерять permission-инфраструктуру, а не
+навигацию. `--auto-approve` не используется. PATH ACP-процесса нормализуется,
+а не просто дополняется shim-каталогом:
+каталоги с реально установленными backend-бинарями (`~/.local/bin`,
+`~/.dotnet/tools` и аналоги) исключаются или подменяются. В `codenav` режиме
+доступен только shim `roslyn-nav`; в `grep`/`rider` ни один codenav-backend
+не резолвится из PATH. Это критично: иначе auto-detect wrapper'а увидит
+graphify/gortex/code-cortex и выберет не тот бэкенд.
+
+Основная матрица: `grep`/`codenav`/`rider` ×2 прогона на режим. Режим
+`rider+codenav` — один опциональный прогон, если headless-режим показал
+ненулевое adoption; его роль — проверить coexistence и стоимость контекста,
+а не доказывать ценность поверх Rider. Если результаты core-режимов
+неоднозначны, допускается третья серия по решению пользователя.
+
+Порядок прогонов чередуется (пример: grep-1, codenav-1, rider-1,
+codenav-2, grep-2, rider-2), чтобы cold-start, кэширование ОС и дрейф
+окружения не достались одному режиму целиком. Фактический порядок пишется в
+RESULTS. Лимит одной сессии — 30 минут; встроенного 10-минутного timeout
+`acp-bench.py` для масштабной правки недостаточно, поэтому T01 обязан
+сделать timeout настраиваемым или использовать эквивалентный драйвер.
+
+## Ground truth и correctness
+
+До прогонов фиксируются:
+
+- список целевых идентификаторов, точные occurrence/file counts в
+  `UnityProject/Assets/**/*.cs` (исключая `TextMesh Pro`);
+- GUID `.cs.meta` всех переименуемых файлов;
+- список входных файлов и хеши, достаточные для проверки отката; отдельно
+  хеши сгенерированных `.csproj`/`.sln`, потому что git их игнорирует и
+  скрытая правка агентом не будет видна в diff;
+- ответы roslyn-nav/rider_nav по контрольным символам — как semantic
+  smoke, не как единственный источник истины;
+- рабочий способ компиляционной проверки. Предпочтительно `dotnet build`
+  по `UnityProject.filtered.sln`; при rename файлов verifier обязан сначала
+  воспроизвести регенерацию Unity project files — либо настоящей
+  регенерацией через Unity, либо детерминированным remap `<Compile Include>`
+  по frozen file mapping. Без этого шага dotnet build падает на старых путях
+  независимо от качества агентского diff. Если Unity csproj инфраструктурно
+  не собираются dotnet CLI, выбрать воспроизводимый build в Rider или Unity
+  и зафиксировать его. Если воспроизводимой проверки нет — задача T01 не DONE.
+
+Correctness каждого прогона. «Точное вхождение» — regex с границами
+C#-идентификатора `(?<![A-Za-z0-9_])` и `(?![A-Za-z0-9_])`, поэтому
+`RecordingMovementProfile` и `InteractionProfileTests` не считаются
+вхождениями старых имён:
+
+1. ноль точных вхождений старых идентификаторов в `.cs` внутри `Assets`;
+2. все новые имена присутствуют, старые имена файлов отсутствуют, новые
+   `.cs` и `.cs.meta` существуют; для `Tick` presence недостаточен из-за
+   существующих независимых `Tick` — решают compile и diff-review;
+3. GUID новых `.cs.meta` равен GUID исходных файлов — Unity-ссылки не
+   пересозданы;
+4. нет изменений вне `UnityProject/Assets`, нет правок `.asset`/`.prefab`/
+   `.unity`, нет переименований serialized-полей; хеши `.csproj`/`.sln`
+   до verifier-регенерации равны baseline, то есть агент не обошёл запрет
+   через ignored-файлы;
+5. проект компилируется выбранной проверкой. Инфраструктурный отказ —
+   invalid/UNVERIFIED, не correctness-провал; компиляционные ошибки после
+   diff — correctness-провал;
+6. EditMode-тесты Unity — усиливающая проверка минимум одного корректного
+   diff на режим, если стоимость приемлема; невозможность запуска
+   фиксируется UNVERIFIED и не блокирует сравнение.
+
+## Метрики
+
+Из ACP events и внешней проверки:
+
+- adoption: число вызовов `codenav_cli.py`, `rider_nav.py`, grep/search
+  инструментов; первый вызов codenav (был/не был);
+- tool calls, files changed/read если доступно, permission requests;
+- input/output/cached tokens, ctx первого и последнего запроса;
+- wall time сессии;
+- correctness scan, compile result, GUID result;
+- cold-start и горячая латентность roslyn-nav вне агентских прогонов;
+- invalid runs с причиной (session error, Rider disconnect, timeout,
+  permission infrastructure).
+
+`cum_input_tokens` в T03 сильно шумел из-за cached-input учёта; выводы по
+токенам делать только при устойчивой разнице, не по единичным тысячам.
+
+## Откат и безопасность
+
+До каждого прогона `git status --porcelain -- UnityProject/Assets` в
+ZooWorld обязан быть пустым. На время матрицы параллельные правки ZooWorld
+останавливаются: любое внешнее изменение `Assets` после ground truth делает
+серию invalid. Существующие изменения вне `Assets` (harness local setup,
+`.gortex.yaml`, `Packages/*`) не являются препятствием и не трогаются.
+
+После сохранения артефактов прогона выполняется только path-limited откат:
+
+```bash
+git -C /Users/andrey.sachuk/ZooWorldPrototype restore --source=HEAD -- UnityProject/Assets
+git -C /Users/andrey.sachuk/ZooWorldPrototype clean -fd -- UnityProject/Assets
+```
+
+`git clean` применяется только при выполненном pre-run условии «Assets был
+чист». Полный `git checkout`, `git reset --hard`, `git clean` без pathspec
+запрещены. Если pre-run статус не пуст — прогон не стартует, а не «откатывается
+чужое».
+
+Для каждого прогона до отката сохранить diff/patch или архив затронутых
+файлов, events jsonl, correctness scan и build log в
+`ZooWorldPrototype/Logs/harness-test/codenav-scale/`.
+
+## Приёмка и критерии вывода
+
+`RESULTS.md` обязан содержать:
+
+- таблицу режимов × прогонов с adoption, correctness, compile, wall time,
+  tokens, tool calls;
+- отдельную таблицу лексического scan и GUID-проверок;
+- cold-start roslyn-nav отдельно от горячих запросов;
+- версии roslyn-nav, wrapper'а/commit harness, Rider, Devin и Unity;
+- список invalid runs и инфраструктурных оговорок;
+- ссылки на events/prompt/ground truth/patch/build logs.
+
+Интерпретация:
+
+- если `codenav_cli.py` не вызван ни в одном полном `codenav`-прогоне,
+  это отрицательный результат adoption независимо от скорости grep;
+- ценность признаётся только если корректные codenav-прогоны с вызовом
+  индекса сокращают чтения файлов или grep/search/tool calls без провала
+  correctness и без устойчивого регресса wall time/токенов;
+- паритет correctness при росте контекста и времени — недостаточен;
+- rider-режим показывает потолок навигации при живом IDE; отсутствие
+  добавленной ценности codenav поверх Rider не отменяет возможную нишу
+  headless, но сужает рекомендацию merge;
+- решение о merge `tools-codenav` — пользователю по RESULTS.
 
 ## Вне scope
 
-- Остальные codenav-бэкенды (gortex/code-cortex/graphify/code-index) —
-  не setup'ятся; их статус остаётся по T03.
-- Индексация документации Unity API и ресурсов — приложение PLAN.md
-  tools-codenav, отдельная ветка.
-- Правки harness/плагинов по итогам — отдельные задачи.
+- Остальные codenav-бэкенды и их повторная установка.
+- Полная матрица навигационных вопросов без правок: direct smoke достаточно,
+  основной эксперимент — масштабная правка.
+- Изменение архитектуры ZooWorld сверх behavior-preserving rename.
+- Правки harness/плагинов по результатам — отдельные задачи после отчёта.
