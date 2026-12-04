@@ -1238,6 +1238,9 @@ def run_experiment(args):
         'config_restored': config_restored,
         'run_error': run_error,
     })
+    # Invalid — только инфраструктурные сбои (SPEC): pre-run, ошибка
+    # драйвера/сессии. Провал checker или compile — корректный прогон с
+    # correctness=fail, он считается репетицией и не выбрасывается.
     invalid_reason = None
     if pre_rc != 0:
         invalid_reason = 'pre-run check failed'
@@ -1245,14 +1248,44 @@ def run_experiment(args):
         invalid_reason = f'run error: {run_error}'
     elif proc and proc.returncode != 0:
         invalid_reason = 'acp driver failed'
-    elif check_rc not in (0, None):
-        invalid_reason = 'checker failed'
-    elif verify_rc not in (0, None):
-        invalid_reason = 'compile verifier failed'
     summary['invalid_reason'] = invalid_reason
+    summary['correctness'] = {
+        'ok': check_rc == 0 and verify_rc == 0,
+        'checker_rc': check_rc,
+        'compile_rc': verify_rc,
+    }
     write_json(run_dir / 'run-summary.json', summary)
     print(json.dumps(summary, ensure_ascii=False, indent=1))
     return 0 if invalid_reason is None else 1
+
+
+def restore_folder_meta_dirs(zoo_root):
+    # git clean -fd удаляет пустые untracked-каталоги: у Unity-папок
+    # остаётся tracked `X.meta` без самого каталога (meta-сирота).
+    # Восстанавливаем каталоги по folderAsset-метам.
+    unity_root = zoo_root / UNITY_REL
+    recreated = []
+    raw = subprocess.run(['git', 'ls-files', '-z', '--', '*.meta'],
+                         cwd=zoo_root, capture_output=True,
+                         timeout=30).stdout
+    for token in raw.split(b'\0'):
+        if not token:
+            continue
+        rel = token.decode('utf8', 'replace')
+        if not rel.startswith(ASSETS_REL.as_posix() + '/'):
+            continue
+        meta = zoo_root / rel
+        asset = zoo_root / rel[:-len('.meta')]
+        if asset.exists():
+            continue
+        try:
+            text = meta.read_text(encoding='utf8', errors='replace')
+        except OSError:
+            continue
+        if 'folderAsset: yes' in text:
+            asset.mkdir(parents=True, exist_ok=True)
+            recreated.append(rel[:-len('.meta')])
+    return recreated
 
 
 def rollback_assets(args):
@@ -1271,9 +1304,11 @@ def rollback_assets(args):
                      'stdout': p.stdout, 'stderr': p.stderr})
         if p.returncode != 0:
             break
+    recreated = restore_folder_meta_dirs(zoo_root)
     clean = baseline_assets_clean(zoo_root)
     result = {'ok': all(r['returncode'] == 0 for r in rows) and clean,
-              'commands': rows, 'assets_clean_after': clean}
+              'commands': rows, 'recreated_dirs': recreated,
+              'assets_clean_after': clean}
     print(json.dumps(result, ensure_ascii=False, indent=1))
     return 0 if result['ok'] else 1
 
