@@ -369,6 +369,12 @@ def parse_args():
                         help="файл с текстом промпта вместо встроенного "
                              "BENCH_PROMPT (поведенческие бенчи, например "
                              "cli-shortlist)")
+    parser.add_argument("--timeout", type=float, default=600,
+                        help="таймаут session/prompt в секундах "
+                             "(default: 600)")
+    parser.add_argument("--no-scratch", action="store_true",
+                        help="не создавать/удалять .harness-test-scratch "
+                             "(внешние задачи с собственной областью правок)")
     return parser.parse_args()
 
 
@@ -408,7 +414,9 @@ def main():
         metrics["profile"] = profile
 
     scratch = os.path.join(cwd, SCRATCH_NAME)
-    os.makedirs(scratch, exist_ok=True)
+    scratch_created = not args.no_scratch
+    if scratch_created:
+        os.makedirs(scratch, exist_ok=True)
     os.makedirs(out_dir, exist_ok=True)
 
     acp = Acp(devin, cwd, auto_approve=args.auto_approve)
@@ -448,11 +456,12 @@ def main():
 
         if args.prompt_file:
             metrics["prompt_file"] = args.prompt_file
+        metrics["prompt_timeout_s"] = args.timeout
         start = time.time()
         res = call(acp, "session/prompt", {
             "sessionId": sid,
             "prompt": [{"type": "text", "text": prompt_text}]},
-            timeout=600, step="session/prompt")
+            timeout=args.timeout, step="session/prompt")
         metrics["wall_s"] = int(time.time() - start)
         metrics["stop_reason"] = res.get("stopReason")
         metrics["last_req_input"] = res.get("usage", {}).get("inputTokens")
@@ -499,7 +508,8 @@ def main():
     except Exception:
         pass
 
-    metrics["scratch_removed"] = remove_scratch(cwd)
+    metrics["scratch_removed"] = (
+        remove_scratch(cwd) if scratch_created else None)
 
     with open(os.path.join(out_dir, f"events-{label}.jsonl"), "w") as f:
         for e in acp.events:
@@ -513,8 +523,11 @@ def main():
     outp = metrics.get("cum_output_tokens", "n/a")
     total = (inp + outp) if isinstance(inp, (int, float)) and isinstance(
         outp, (int, float)) else "n/a"
-    scratch_msg = ("scratch удалён" if metrics.get("scratch_removed")
-                   else "scratch НЕ удалён")
+    if metrics.get("scratch_removed") is None:
+        scratch_msg = "scratch не создавался"
+    else:
+        scratch_msg = ("scratch удалён" if metrics.get("scratch_removed")
+                       else "scratch НЕ удалён")
     sess_msg = (f"сессия {sid} удалена" if metrics.get("session_deleted")
                 else "сессия НЕ удалена")
     for k, v in [

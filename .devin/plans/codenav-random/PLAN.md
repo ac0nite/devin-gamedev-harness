@@ -29,7 +29,7 @@ harness-local изменения вне `Assets` фиксируются и не 
 
 | ID | Задача | Зависит от | Статус |
 |---|---|---|---|
-| T01 | Подготовка ZooWorld, ground truth, prompt и verifier | — | TODO |
+| T01 | Подготовка ZooWorld, ground truth, prompt и verifier | — | DONE |
 | T02 | Пилот масштабного прогона и заморозка протокола | T01 | TODO |
 | T03 | Основная матрица масштабного рефакторинга | T02 | TODO |
 | T04 | Отчёт RESULTS.md + решение о merge | T03 | TODO |
