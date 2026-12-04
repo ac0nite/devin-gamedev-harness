@@ -58,7 +58,8 @@ harness-local изменения вне `Assets` фиксируются и не 
 - Зафиксировать ground truth до любого тестового прогона:
   - точные counts/файлы всех старых идентификаторов из SPEC (12 уникальных
     лексических имён; переименования свойств сверяются отдельно);
-  - GUID `.cs.meta` девяти переименуемых файлов;
+  - GUID `.cs.meta` девяти переименуемых файлов и полный инвентарь GUID
+    существующих `.meta` для проверки уникальности нового `MovementTick`;
   - контрольные semantic-запросы roslyn-nav/rider_nav (`AnimalDefinition`,
     `MovementProfile.CreateStrategy`, `IMovementStrategy.FixedTick`,
     `MovementContext.TryCreate`, `InteractionProfile.CreateSnapshot`).
@@ -75,12 +76,17 @@ harness-local изменения вне `Assets` фиксируются и не 
 - Установить compile-verifier до прогонов: сначала проверить baseline
   `dotnet build` по filtered sln; отдельно решить регенерацию Unity project
   files после rename (настоящая регенерация или deterministic remap
-  `<Compile Include>` по frozen mapping), потому что исходные csproj держат
-  старые пути. Если baseline инфраструктурно не работает, выбрать Rider/Unity
-  build с точной командой и записать ограничение. Без воспроизводимого
-  verifier задачу не закрывать DONE.
+  `<Compile Include>` по frozen mapping с добавлением `MovementTick.cs` в
+  `ZooWorld.Runtime.csproj`), потому что исходные csproj держат старые пути.
+  Verifier обязан сохранять копию всех `.csproj`/`.sln` перед
+  remap/re-generation и восстанавливать pre-run baseline после compile —
+  иначе следующий прогон получит project files от чужого rename. Если
+  baseline инфраструктурно не работает, выбрать Rider/Unity build с точной
+  командой и записать ограничение. Без воспроизводимого verifier задачу не
+  закрывать DONE.
 - Подготовить checker прогона: scan старых/новых идентификаторов, имена
-  файлов, GUID `.meta`, запрет изменений вне Assets, хеши ignored
+  файлов, GUID `.meta` (для нового `MovementTick.cs.meta` — уникальность,
+  не baseline equality), запрет изменений вне Assets, хеши ignored
   `.csproj`/`.sln` до verifier-регенерации и проверку build.
 - AC: prompt, ground truth, режимы, shim, checker и verifier зафиксированы;
   smoke wrapper/rider проходят; исходное состояние ZooWorld восстановлено;
@@ -92,7 +98,9 @@ harness-local изменения вне `Assets` фиксируются и не 
   для проверки драйвера, permission, rollback, events-парсинга и checker'а;
   он не является статистической репетицией.
 - После сессии до отката:
-  - сохранить events/patch или архив изменений;
+  - сохранить events, `git status`/`git diff` и обязательный архив всех
+    changed/untracked файлов `Assets` (одного patch недостаточно: untracked
+    rename targets не попадают в `git diff`);
   - прогнать lexical/GUID/diff-scope checker;
   - выполнить compile-verifier;
   - разобрать events: был ли вызов `codenav_cli.py`, были ли ложные
@@ -116,10 +124,12 @@ harness-local изменения вне `Assets` фиксируются и не 
 - Core-матрица: `grep`/`codenav`/`rider` ×2 валидных прогона на режим.
   Прогоны только последовательные, порядок чередовать. Один опциональный
   `rider+codenav` — по условию SPEC.
-- Перед каждым прогоном проверять чистоту `UnityProject/Assets` и отсутствие
-  живого Unity Editor; выставлять конфиг режима и controlled PATH; после
-  прогона сохранять events, метрики,
-  patch/archive, checker output и build log; затем откатывать только Assets.
+- Перед каждым прогоном проверять чистоту `UnityProject/Assets`, baseline
+  hash `.csproj`/`.sln` и отсутствие живого Unity Editor; выставлять конфиг
+  режима и controlled PATH; после прогона сохранять events, метрики, полный
+  archive changed/untracked файлов, checker output и build log; затем
+  восстанавливать project files из снимка verifier'а и откатывать только
+  Assets.
 - Invalid run: session error/timeout, отсутствие Rider, сломанный driver,
   нарушение окружения. Такие прогоны не считать репетицией, но сохранить в
   артефактах с причиной.

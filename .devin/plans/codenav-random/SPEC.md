@@ -38,6 +38,13 @@ Rider на масштабном, но обратимом рефакторинг�
 - Режим Rider означает `rider_nav.py` по HTTP против открытого Rider.
   MCP `rider` **не регистрируется**: иначе встроенный rename-refactoring
   измерял бы другой инструмент, а не навигационную помощь.
+- После первых переименований файлов semantic-инструменты могут видеть stale
+  project model: Unity `.csproj` содержит explicit `<Compile Include>`, а
+  агенту регенерация запрещена. Это фиксируемое ограничение эксперимента.
+  Основное измеримое использование индекса — анализ влияния до правок;
+  проверка после переименования выполняется текстово/внешней компиляцией,
+  а сбой semantic-запроса после перемещения файлов не считается
+  correctness-ошибкой бэкенда.
 - `unity` CLI из матрицы исключён: в предыдущем ТЗ уже зафиксировано, что
   без Editor Pipeline он не даёт symbol-навигации; повторять это на
   дорогих прогонах не нужно.
@@ -54,7 +61,8 @@ Rider на масштабном, но обратимом рефакторинг�
 
 ## Фиксированная задача масштабного рефакторинга
 
-Behavior-preserving rename следующих типов и членов:
+Behavior-preserving rename следующих типов и членов плюс одна миграция
+сигнатуры, чтобы задача не сводилась к текстовой замене:
 
 | Старое имя | Новое имя |
 |---|---|
@@ -68,7 +76,7 @@ Behavior-preserving rename следующих типов и членов:
 | `AnimalDefinition` | `AnimalSpeciesDefinition` |
 | `InteractionProfile` | `FoodChainProfile` |
 | `CreateStrategy` | `CreateMovementStrategy` |
-| `FixedTick` | `Tick` |
+| `IMovementStrategy.FixedTick(float)` | `IAnimalMovementStrategy.Tick(MovementTick)` |
 | `SteerInward` | `SteerTowardsCenter` |
 | свойство `MovementProfile` в `AnimalDefinition` | `Movement` |
 | свойство `InteractionProfile` в `AnimalDefinition` | `FoodChain` |
@@ -87,16 +95,23 @@ Behavior-preserving rename следующих типов и членов:
   `InteractionProfile.cs` → `FoodChainProfile.cs`;
 - обновить объявления, наследование, override/implementation, generic-типы,
   вызовы и тесты во всех asmdef;
+- добавить `Assets/Scripts/Runtime/Movement/MovementTick.cs` вместе с новым
+  `.cs.meta` и уникальным GUID. Тип — строго такой API:
+  `public readonly struct MovementTick` в namespace `ZooWorld.Movement`,
+  с конструктором `MovementTick(float deltaTime)` и свойством только для чтения
+  `float DeltaTime`; реализации стратегий получают `Tick(MovementTick tick)`
+  и используют `tick.DeltaTime`, вызовы создают `new MovementTick(...)`;
 - обновить строки `CreateAssetMenu` точно так:
   `Zoo World/Linear Animal Movement Profile`,
   `Zoo World/Jump Animal Movement Profile`,
   `Zoo World/Animal Species Definition`,
   `Zoo World/Food Chain Profile`;
-- не менять namespace, поведение, сигнатуры кроме указанных имён, состав
-  serialized-полей и их имена;
+- не менять namespace, поведение и сигнатуры, кроме указанных rename и
+  миграции `FixedTick(float)` → `Tick(MovementTick)`; состав serialized-полей
+  и их имена не менять;
 - `Tick` уже используется независимыми типами (`ITickable`, спавнер и
-  playmode-тесты): переименовывается только `IMovementStrategy.FixedTick`,
-  его реализации и вызовы стратегий; чужие существующие `Tick` не трогать
+  playmode-тесты): мигрирует только `IMovementStrategy.FixedTick`, его
+  реализации и вызовы стратегий; чужие существующие `Tick` не трогать
   и не «унифицировать»;
 - не править `.asset`, `.prefab`, сцены и другой Unity YAML: ссылки на
   скрипты держатся на GUID `.meta`;
@@ -156,20 +171,26 @@ RESULTS. Лимит одной сессии — 30 минут; встроенн�
 
 - список целевых идентификаторов, точные occurrence/file counts в
   `UnityProject/Assets/**/*.cs` (исключая `TextMesh Pro`);
-- GUID `.cs.meta` всех переименуемых файлов;
+- GUID `.cs.meta` всех переименуемых файлов и полный инвентарь GUID всех
+  существующих `.meta` для проверки уникальности нового `MovementTick.cs.meta`;
 - список входных файлов и хеши, достаточные для проверки отката; отдельно
   хеши сгенерированных `.csproj`/`.sln`, потому что git их игнорирует и
   скрытая правка агентом не будет видна в diff;
 - ответы roslyn-nav/rider_nav по контрольным символам — как semantic
   smoke, не как единственный источник истины;
 - рабочий способ компиляционной проверки. Предпочтительно `dotnet build`
-  по `UnityProject.filtered.sln`; при rename файлов verifier обязан сначала
-  воспроизвести регенерацию Unity project files — либо настоящей
-  регенерацией через Unity, либо детерминированным remap `<Compile Include>`
-  по frozen file mapping. Без этого шага dotnet build падает на старых путях
-  независимо от качества агентского diff. Если Unity csproj инфраструктурно
-  не собираются dotnet CLI, выбрать воспроизводимый build в Rider или Unity
-  и зафиксировать его. Если воспроизводимой проверки нет — задача T01 не DONE.
+  по `UnityProject.filtered.sln`. При переименовании файлов verifier обязан
+  сначала воспроизвести регенерацию Unity project files — настоящей
+  регенерацией через Unity или детерминированным remap `<Compile Include>`
+  по frozen file mapping с добавлением `MovementTick.cs` в
+  `ZooWorld.Runtime.csproj`. Без этого шага `dotnet build` падает на старых
+  путях независимо от качества агентского diff. Verifier обязан сохранить
+  копию всех `.csproj`/`.sln` и после компиляции всегда, включая ошибку,
+  вернуть их к pre-run baseline; иначе следующий прогон стартует на project
+  files, указывающих на уже откаченные имена. Если Unity csproj
+  инфраструктурно не собираются dotnet CLI, выбрать воспроизводимый build
+  в Rider или Unity и зафиксировать его. Если воспроизводимой проверки нет —
+  задача T01 не DONE.
 
 Correctness каждого прогона. «Точное вхождение» — regex с границами
 C#-идентификатора `(?<![A-Za-z0-9_])` и `(?![A-Za-z0-9_])`, поэтому
@@ -178,10 +199,13 @@ C#-идентификатора `(?<![A-Za-z0-9_])` и `(?![A-Za-z0-9_])`, по�
 
 1. ноль точных вхождений старых идентификаторов в `.cs` внутри `Assets`;
 2. все новые имена присутствуют, старые имена файлов отсутствуют, новые
-   `.cs` и `.cs.meta` существуют; для `Tick` presence недостаточен из-за
-   существующих независимых `Tick` — решают compile и diff-review;
-3. GUID новых `.cs.meta` равен GUID исходных файлов — Unity-ссылки не
-   пересозданы;
+   `.cs` и `.cs.meta` существуют, включая `MovementTick.cs` и его `.meta`;
+   для `Tick` и `Movement` самого наличия недостаточно из-за уже
+   существующих независимых `Tick` и namespace `ZooWorld.Movement` — решают
+   проверка нулевых остатков, компиляция и diff-review;
+3. GUID переименованных `.cs.meta` равен GUID исходных файлов — Unity-ссылки
+   не пересозданы; у нового `MovementTick.cs.meta` GUID уникален и не
+   совпадает ни с одним baseline GUID;
 4. нет изменений вне `UnityProject/Assets`, нет правок `.asset`/`.prefab`/
    `.unity`, нет переименований serialized-полей; хеши `.csproj`/`.sln`
    до verifier-регенерации равны baseline, то есть агент не обошёл запрет
@@ -213,15 +237,17 @@ C#-идентификатора `(?<![A-Za-z0-9_])` и `(?![A-Za-z0-9_])`, по�
 ## Откат и безопасность
 
 До каждого прогона `git status --porcelain -- UnityProject/Assets` в
-ZooWorld обязан быть пустым. На время матрицы параллельные правки ZooWorld
-останавливаются: любое внешнее изменение `Assets` после ground truth делает
-серию invalid. Существующие изменения вне `Assets` (harness local setup,
-`.gortex.yaml`, `Packages/*`) не являются препятствием и не трогаются.
+ZooWorld обязан быть пустым, а хеши `.csproj`/`.sln` — равны baseline. На
+время матрицы параллельные правки ZooWorld останавливаются: любое внешнее
+изменение `Assets` после ground truth делает серию invalid. Существующие
+изменения вне `Assets` (harness local setup, `.gortex.yaml`, `Packages/*`)
+не являются препятствием и не трогаются.
 
-После сохранения артефактов прогона выполняется только path-limited откат:
+После сохранения артефактов прогона и восстановления project files из
+backup выполняется только path-limited откат:
 
 ```bash
-git -C /Users/andrey.sachuk/ZooWorldPrototype restore --source=HEAD -- UnityProject/Assets
+git -C /Users/andrey.sachuk/ZooWorldPrototype restore --source=HEAD --staged --worktree -- UnityProject/Assets
 git -C /Users/andrey.sachuk/ZooWorldPrototype clean -fd -- UnityProject/Assets
 ```
 
@@ -230,8 +256,12 @@ git -C /Users/andrey.sachuk/ZooWorldPrototype clean -fd -- UnityProject/Assets
 запрещены. Если pre-run статус не пуст — прогон не стартует, а не «откатывается
 чужое».
 
-Для каждого прогона до отката сохранить diff/patch или архив затронутых
-файлов, events jsonl, correctness scan и build log в
+Для каждого прогона до запуска compile-verifier и отката обязательно
+сохранить архив всех changed и untracked файлов из `Assets`, включая новые
+`.cs`/`.cs.meta`: обычный
+`git diff` не содержит untracked rename targets и потому не является
+достаточным артефактом. Дополнительно сохранить `git status`, `git diff`,
+events jsonl, correctness scan и build log в
 `ZooWorldPrototype/Logs/harness-test/codenav-scale/`.
 
 ## Приёмка и критерии вывода
@@ -257,6 +287,10 @@ git -C /Users/andrey.sachuk/ZooWorldPrototype clean -fd -- UnityProject/Assets
 - rider-режим показывает потолок навигации при живом IDE; отсутствие
   добавленной ценности codenav поверх Rider не отменяет возможную нишу
   headless, но сужает рекомендацию merge;
+- вывод ограничен классом задачи: масштабный behavior-preserving refactor с
+  одной миграцией сигнатуры. Он проверяет adoption, completeness и цену
+  поиска на широкой правке, но не заменяет тест архитектурных изменений с
+  переносом ответственности между компонентами;
 - решение о merge `tools-codenav` — пользователю по RESULTS.
 
 ## Вне scope
