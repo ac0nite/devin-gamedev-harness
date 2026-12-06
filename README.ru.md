@@ -229,7 +229,8 @@ shell-mutations до свежих `CHECKPOINT.md` и `.devin/stage-log.md` (за
 бесконечного цикла;
 `PreCompact` пишет минимальный аварийный checkpoint, если агент не успел
 сохранить полноценный. Это enforcement порядка и честного pending, но не
-доказательство качества содержимого артефактов.
+доказательство качества содержимого артефактов. План дальнейшей переработки
+в enforceable process — [docs/process-enforcement-plan.md](docs/process-enforcement-plan.md).
 
 Advisory-хуки `process-verify`:
 `read-guard` предупреждает о больших markdown-чтениях, `commit-guard` — о

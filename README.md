@@ -227,7 +227,8 @@ when gates are missing,
 then requires an explicit pending report instead of looping forever;
 `PreCompact` writes a minimal emergency checkpoint if the agent did not
 save a full one. This enforces ordering and honest pending state, not the
-quality of the artifacts' contents.
+quality of the artifacts' contents. The further enforcement redesign plan is
+[docs/process-enforcement-plan.md](docs/process-enforcement-plan.md).
 
 Advisory `process-verify` hooks: `read-guard` warns on large markdown
 reads, `commit-guard` warns on staged `.env`/TODO/broken JSON,
