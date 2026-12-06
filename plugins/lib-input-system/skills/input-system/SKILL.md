@@ -2,6 +2,18 @@
 name: input-system
 description: >
   Пакет ввода вместо Input.GetKey
+activation:
+  class: routed
+  priority: 80
+  task_types: [implementation, refactor, input, ui]
+  packages: [com.unity.inputsystem]
+  namespaces: [UnityEngine.InputSystem]
+  path_patterns:
+    - "Assets/**/*.cs"
+    - "Assets/**/*.inputactions"
+  symbols: [InputAction, PlayerInput, InputSystem, InputControl]
+  conflicts: []
+  negative_triggers: [legacy-input-prototype]
 ---
 
 # Input System

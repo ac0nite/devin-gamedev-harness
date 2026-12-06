@@ -150,7 +150,121 @@ Platform-dependent минимум, без которого требование 
 Критерий приёмки: файл-пустышка не закрывает gate; в отчёте hook названо,
 какое поле отсутствует.
 
-## P2 — точная классификация задач и пользовательские override
+## P2 — skill activation enforcement
+
+Исходная задумка Harness: если skill включён и его условия совпали с задачей,
+его знание должно быть применено. Сейчас включение плагина лишь делает skill
+доступным: модель видит имя/description и вероятностно решает вызвать его.
+Это activation gap. Цель фазы — гарантировать применение знания, не требуя
+загружать все 95 skills целиком в каждый контекст.
+
+### Activation invariant
+
+Если skill включён и его activation conditions совпали, Harness обязан либо:
+
+1. ввести критическое compressed guidance этого skill в контекст;
+2. добиться full skill invocation;
+3. явно записать, почему skill не применён.
+
+Decorative invocation сам по себе не является целью. Enforcement гарантирует
+применение знания и наличие evidence, а не формальный вызов.
+
+### Классификация skills
+
+Каждый skill получает activation class:
+
+- `enforced` — обязателен при совпадении условий; silent skip запрещён;
+- `routed` — активируется deterministic router'ом при совпадении project/task
+  conditions;
+- `manual` — вызывается только явно (`commit`, handoff, benchmark);
+- `reference` — справочный материал по запросу;
+- `dormant` — выключен по умолчанию и объясняет исключение.
+
+### Declarative metadata
+
+В frontmatter skills добавляется machine-readable блок, например:
+
+```yaml
+activation:
+  class: routed
+  priority: 80
+  task_types: [implementation, refactor, networking]
+  packages: [mirror]
+  namespaces: [Mirror]
+  path_patterns:
+    - "Assets/**/Net/**/*.cs"
+  symbols: [NetworkBehaviour, NetworkManager, SyncVar]
+  conflicts: [lib-netcode]
+  negative_triggers: [singleplayer-only]
+```
+
+Минимальный набор полей: `class`, `priority`, `task_types`, `packages`,
+`path_patterns`, `symbols`, `conflicts`, `negative_triggers`. Description
+остаётся человеко-читаемым fallback, но не единственным источником routing.
+
+### Deterministic router
+
+1. `SessionStart` сканирует проект: `Packages/manifest.json`,
+   `Packages/packages-lock.json`, `.asmdef`, vendored directories, project
+   config и типы файлов.
+2. Router пишет `.devin/skill-activation.json`: активные routes, winners по
+   conflicts, причины и отключённые alternatives.
+3. `UserPromptSubmit` сопоставляет prompt, task type и project routes, затем
+   инжектирует 1–3 compressed mandatory guidance blocks вместо всего skill.
+4. `PreToolUse`/`PostToolUse` дополнительно смотрит реальные file paths и
+   symbols, потому что пользователь может не называть библиотеку словами.
+5. Для full knowledge агент обязан вызвать соответствующий skill; compressed
+   guidance задаёт только обязательный минимум и ссылку на полный skill.
+
+Пример BattleCity:
+
+- vendored/used Mirror → Mirror/netcode routes имеют priority над generic
+  Netcode;
+- используется MemoryPack → MemoryPack имеет priority над MessagePack;
+- найден VContainer в asmdef → VContainer route активен для composition/DI;
+- `.uxml/.uss`/`UIDocument` → UI Toolkit routes;
+- test assemblies/files → testing workflow routes.
+
+### Conflict и priority resolution
+
+Router обязан выбирать project-specific winner:
+
+- фактическая зависимость сильнее theoretical alternative;
+- project rule сильнее generic pattern;
+- explicit user instruction сильнее всего;
+- vendored implementation важнее описания библиотеки как опции;
+- manual-only skill не может победить автоматически без явного вызова.
+
+Невыбранная альтернатива при архитектурном выборе должна быть объяснена, а не
+просто пропущена.
+
+### Evidence и observability
+
+`.devin/process-events.jsonl` должен фиксировать:
+
+- совпавшие activation conditions;
+- выбранный route/skill;
+- compressed injection или full invocation;
+- отклонённые alternatives и причину;
+- evidence того, что рекомендация повлияла на diff/verification, либо explicit
+  `not-applicable`.
+
+Если платформа не даёт наблюдать сам факт skill invocation, Harness обязан
+фиксировать это ограничение и enforce'ить observable outcome, а не подделывать
+usage evidence.
+
+### Критерии приёмки
+
+- Prompt про Mirror networking в проекте с Mirror активирует Mirror routes и
+  не выбирает generic Netcode как winner.
+- Serialization prompt в проекте с MemoryPack активирует MemoryPack и
+  объясняет неприменение MessagePack.
+- Edit `.uxml` активирует UI Toolkit route даже без слов «UI Toolkit» в prompt.
+- Manual-only skill не срабатывает без явной команды.
+- Regression fixtures различают `skill not relevant`, `route matched`,
+  `guidance injected`, `full skill invoked` и `platform telemetry unavailable`.
+
+## P3 — точная классификация задач и пользовательские override
 
 Сейчас классификация regex-эвристическая. Цель:
 
@@ -169,7 +283,7 @@ Platform-dependent минимум, без которого требование 
 GDD/TDD запускает всегда; явный override воспроизводимо отключает только
 названный gate.
 
-## P3 — subagent orchestration и evidence
+## P4 — subagent orchestration и evidence
 
 1. Routing matrix:
    - fanout exploration → `subagent_explore`;
@@ -190,7 +304,7 @@ GDD/TDD запускает всегда; явный override воспроизв�
 Критерий приёмки: self-review и unrelated subagent не закрывают review gate;
 отчёт содержит профиль и verdict.
 
-## P4 — compaction recovery и handoff
+## P5 — compaction recovery и handoff
 
 1. Полноценный checkpoint остаётся обязанностью агента: hook не знает его
    рассуждений.
@@ -206,7 +320,7 @@ GDD/TDD запускает всегда; явный override воспроизв�
 HEAD, dirty files, исходный prompt, следующий шаг и pending без полного
 перечитывания истории.
 
-## P5 — enforcement безопасности и shell coverage
+## P6 — enforcement безопасности и shell coverage
 
 1. Расширить shell parser для очевидных mutations: redirection, `sed -i`,
    `perl -pi`, `tee`, `mv/cp/mkdir/touch/rm`, mutating git.
@@ -221,7 +335,7 @@ HEAD, dirty files, исходный prompt, следующий шаг и pending
 Критерий приёмки: типичный обход `echo > file` блокируется до process
 artifacts; read-only `git status 2>&1` не блокируется.
 
-## P6 — regression tests Harness
+## P7 — regression tests Harness
 
 Добавить harness-test сценарии:
 
@@ -246,7 +360,7 @@ artifacts; read-only `git status 2>&1` не блокируется.
 Метрики: число blocking events, false positives, false negatives, token cost,
 время до done, количество silent pending (цель — ноль).
 
-## P7 — rollout и миграция проектов
+## P8 — rollout и миграция проектов
 
 1. Версия `0.1.60` — baseline enforcing.
 2. Обновление проекта: UPM re-resolve → `Devin → Update` → перезапуск сессии.

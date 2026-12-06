@@ -2,6 +2,17 @@
 name: memorypack
 description: >
   Source-gen бинарная сериализация вместо BinaryWriter/JsonUtility
+activation:
+  class: routed
+  priority: 85
+  task_types: [implementation, refactor, serialization, networking, save-system]
+  packages: [com.cysharp.memorypack, memorypack]
+  namespaces: [MemoryPack]
+  path_patterns:
+    - "Assets/**/*.cs"
+  symbols: [MemoryPackable, MemoryPackSerializer, MemoryPackUnion]
+  conflicts: [lib-messagepack]
+  negative_triggers: [json-only]
 ---
 
 # MemoryPack

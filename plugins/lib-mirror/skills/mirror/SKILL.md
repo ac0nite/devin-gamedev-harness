@@ -2,6 +2,18 @@
 name: mirror
 description: >
   Community-замена Netcode — больше фич, зрелее. Хаб пакета lib-mirror.
+activation:
+  class: routed
+  priority: 90
+  task_types: [implementation, refactor, architecture, networking]
+  packages: [mirror]
+  namespaces: [Mirror]
+  path_patterns:
+    - "Assets/**/Net/**/*.cs"
+    - "Assets/Mirror/**/*.cs"
+  symbols: [NetworkBehaviour, NetworkManager, NetworkIdentity, SyncVar, Command, Rpc]
+  conflicts: [lib-netcode]
+  negative_triggers: [singleplayer-only]
 argument-hint: "[topic]"
 triggers:
   - user

@@ -2,6 +2,17 @@
 name: vcontainer
 description: >
   DI-контейнер со scoping вместо .Instance/statics
+activation:
+  class: routed
+  priority: 85
+  task_types: [implementation, refactor, architecture, composition]
+  packages: [jp.hadashikick.vcontainer, vcontainer]
+  namespaces: [VContainer, VContainer.Unity]
+  path_patterns:
+    - "Assets/**/*.cs"
+  symbols: [LifetimeScope, IContainerBuilder, IObjectResolver, RegisterEntryPoint]
+  conflicts: []
+  negative_triggers: [no-di]
 ---
 
 # VContainer
