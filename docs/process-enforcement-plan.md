@@ -14,6 +14,31 @@ Harness должен быть не набором советов агенту, �
 - Plan/Ask выполняют все действия Code mode, которые не изменяют проект;
 - переполнение/компакция контекста не приводит к безмолвной потере состояния.
 
+## Architectural invariant
+
+Harness развивается как runtime enforcement system. Гибкость допустима в policy
+layer, но не в отмене enforcement core.
+
+Негибкий core:
+
+- машинно читаемое состояние процесса;
+- evidence-based gates;
+- блокировка mutations/stop до выполнения обязательных этапов;
+- явный `pending` вместо скрытого пропуска;
+- независимое review без подмены self-review;
+- regression tests на фактическое enforcement behavior.
+
+Гибкий policy layer:
+
+- классы задач, считающиеся нетривиальными;
+- набор обязательных артефактов и subagent profiles;
+- project-specific exceptions;
+- explicit overrides пользователя (`без субагентов`, `quick answer`);
+- строгость для prototype/production.
+
+Нельзя делать гибким принцип «процесс можно пропустить молча»: это возвращает
+Harness к набору советов.
+
 ## Принцип разделения ответственности
 
 Harness может enforce'ить только то, что видит runtime CLI/Desktop: hooks,
