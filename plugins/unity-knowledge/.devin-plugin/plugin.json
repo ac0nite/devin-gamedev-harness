@@ -1,7 +1,7 @@
 {
   "name": "unity-knowledge",
   "version": "0.1.0",
-  "description": "Deep Unity 6 API knowledge: scripting, physics, UI, animation, input, testing, performance (26 skills, vendored from Nice-Wolf-Studio/unity-claude-skills)",
+  "description": "Глубокие знания Unity 6 API: scripting, physics, UI, animation, input, testing",
   "license": "MIT",
   "keywords": ["unity", "api", "knowledge", "reference"]
 }

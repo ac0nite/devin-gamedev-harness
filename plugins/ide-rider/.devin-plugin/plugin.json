@@ -1,7 +1,7 @@
 {
   "name": "ide-rider",
   "version": "0.1.6",
-  "description": "Rider MCP skills, dormant by default: compact rider_nav.py code navigation always available; semantic refactoring, debugger, test discovery and Unity profiler after explicit activation (devin mcp enable rider) via rider-connect (requires running Rider with MCP enabled)",
+  "description": "Скиллы Rider MCP, dormant by default: компактная навигация rider_nav.py доступна всегда; семантический рефакторинг, дебаггер, поиск тестов и Unity-профайлер — после явной активации (devin mcp enable rider) через rider-connect; требуется запущенный Rider с включённым MCP",
   "license": "MIT",
   "keywords": [
     "rider",

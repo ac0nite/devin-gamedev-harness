@@ -1,10 +1,10 @@
 ---
 name: restore
 description: >
-  Use in a new session, or after /clear or compaction, to continue work
-  recorded in CHECKPOINT.md. Summarizes the checkpoint, reports drift
-  since it was saved, and asks before resuming anything. Trigger on
-  "restore", "продолжить с чекпоинта", "где мы остановились".
+  Использовать в новой сессии или после /clear и компакции для
+  продолжения работы, записанной в CHECKPOINT.md: сводит checkpoint,
+  показывает дрейф с момента сохранения и спрашивает перед стартом.
+  Триггеры: "restore", "продолжить с чекпоинта", "где мы остановились".
 ---
 
 # Restore

@@ -1,11 +1,12 @@
 ---
 name: verify
 description: >
-  Use before calling a fix, feature, or refactor done — or when proof is
-  needed that uncommitted changes work. Finds the project's own check
-  commands, runs the narrowest that cover the change, and reports what
-  was and was not verified. Trigger on "verify", "проверь изменения",
-  "докажи что работает", "запусти проверки".
+  Использовать перед тем, как назвать фикс, фичу или рефакторинг done —
+  или когда нужно доказательство, что незакоммиченные изменения
+  работают. Находит собственные проверочные команды проекта, запускает
+  самый узкий покрывающий прогон и отчитывается, что проверено, а что
+  нет. Триггеры: "verify", "проверь изменения", "докажи что работает",
+  "запусти проверки".
 ---
 
 # Verify

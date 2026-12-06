@@ -1,11 +1,11 @@
 ---
 name: commit
 description: >
-  Use when there are uncommitted changes and the user wants them committed
-  in the project's own convention, split by intent. Proposes the commit
-  set first, scans added lines for secrets, commits only after approval.
-  Never pushes, never bypasses hooks. Trigger on "commit", "закоммить",
-  "разбей на коммиты", "/commit".
+  Использовать, когда есть незакоммиченные изменения и нужны коммиты в
+  конвенции проекта с разбиением по смыслу. Сначала предлагает набор
+  коммитов, сканирует добавленные строки на секреты, коммитит только
+  после подтверждения. Push — никогда, обход хуков — никогда. Триггеры:
+  "commit", "закоммить", "разбей на коммиты", "/commit".
 ---
 
 # Commit

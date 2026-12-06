@@ -4,7 +4,7 @@
     {
       "id": "default",
       "label": "Default",
-      "description": "unity-baseline + unity-mcp",
+      "description": "Базовый набор: unity-baseline + unity-mcp",
       "pluginPaths": [
         "plugins/unity-baseline",
         "plugins/unity-mcp"
@@ -15,7 +15,7 @@
     {
       "id": "unity-baseline",
       "label": "Unity Base",
-      "description": "C# conventions, Unity CLI workflow, project hygiene",
+      "description": "Конвенции C#, рабочий цикл Unity CLI, гигиена проекта",
       "pluginPath": "plugins/unity-baseline"
     },
     {
@@ -39,7 +39,7 @@
     {
       "id": "ui-ux",
       "label": "UI/UX",
-      "description": "Unity uGUI checklists",
+      "description": "Чек-листы Unity uGUI",
       "pluginPath": "plugins/ui-ux"
     },
     {
@@ -271,7 +271,7 @@
     {
       "id": "git-repo",
       "label": "Git: создание репозитория",
-      "description": "git init / clone / remote add",
+      "description": "Команды git: init / clone / remote add",
       "allow": [
         "Exec(git init)",
         "Exec(git clone)",
@@ -286,7 +286,7 @@
     {
       "id": "git-commit",
       "label": "Git: коммиты",
-      "description": "git add / commit / stash",
+      "description": "Команды git: add / commit / stash",
       "allow": [
         "Exec(git add)",
         "Exec(git commit)",
@@ -302,7 +302,7 @@
     {
       "id": "git-push",
       "label": "Git: push/pull",
-      "description": "git push / pull / fetch",
+      "description": "Команды git: push / pull / fetch",
       "allow": [
         "Exec(git push)",
         "Exec(git pull)",
@@ -330,7 +330,7 @@
     {
       "id": "unity",
       "label": "Unity (Editor bridge)",
-      "description": "unity mcp stdio server targeting this project's Editor",
+      "description": "unity MCP stdio-сервер для Editor этого проекта",
       "command": "unity",
       "args": [
         "mcp"

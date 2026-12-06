@@ -1,7 +1,7 @@
 {
   "name": "harness-guide",
   "version": "0.1.2",
-  "description": "Operational guides for the configured harness: /general-guideline and /liveops-guidelines generate a usage guide adapted to the plugins actually enabled in the consuming project",
+  "description": "Эксплуатационные гайды под включённые плагины: /general-guideline и /liveops-guidelines генерируют гайд по проекту",
   "license": "MIT",
   "keywords": ["unity", "gamedev", "guide", "workflow", "liveops"]
 }

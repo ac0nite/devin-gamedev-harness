@@ -1,10 +1,10 @@
 ---
 name: ai-slop-cleaner
 description: >
-  Use when code works but is bloated: duplicate logic, dead code,
-  pass-through wrappers, needless abstraction — typical AI output.
-  Behavior-preserving cleanup in small verified passes, locked by tests
-  first. Not for new features or formatting. Trigger on "почисти код",
+  Использовать, когда код работает, но раздут: дубли логики, мёртвый
+  код, сквозные обёртки, лишние абстракции — типичный AI-вывод. Чистка
+  без смены поведения малыми проверяемыми проходами, сначала под замок
+  тестов. Не для новых фич и форматирования. Триггеры: "почисти код",
   "slop cleaner", "убери дубли", "раздутый код".
 ---
 

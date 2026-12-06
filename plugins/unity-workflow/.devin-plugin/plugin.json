@@ -1,7 +1,7 @@
 {
   "name": "unity-workflow",
   "version": "0.1.0",
-  "description": "Unity codegen workflows: feature scaffold, NUnit tests, UI Toolkit binding, FSM, SO architecture, game feel, debugging, editor tooling (adapted from devdavv/unity-ai-workflow)",
+  "description": "Codegen-workflows Unity: feature scaffold, NUnit-тесты, биндинг UI Toolkit, FSM и др.",
   "license": "MIT",
   "keywords": ["unity", "workflow", "codegen", "scaffold", "tests"]
 }

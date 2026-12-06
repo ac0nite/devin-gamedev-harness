@@ -10,6 +10,18 @@
       ]
     }
   ],
+  "PreCompact": [
+    {
+      "matcher": "manual|auto",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "bash \"$CLAUDE_PLUGIN_ROOT/hooks/pre-compact.sh\" || bash \"$PLUGIN_ROOT/hooks/pre-compact.sh\" || bash ./hooks/pre-compact.sh || true",
+          "timeout": 5
+        }
+      ]
+    }
+  ],
   "PostCompaction": [
     {
       "hooks": [

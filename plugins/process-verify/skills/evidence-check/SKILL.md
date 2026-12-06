@@ -1,10 +1,11 @@
 ---
 name: evidence-check
 description: >
-  Use when a change affects anything the player sees — UI, scenes, camera,
-  VFX, gameplay feel. The gate: run the game/scene, look at it, keep
-  screenshot evidence. A parse check or green tests are not a run.
-  Trigger before closing visual stories or on "проверь что выглядит".
+  Использовать, когда изменение затрагивает то, что видит игрок — UI,
+  сцены, камеру, VFX, ощущения от геймплея. Гейт: запустить игру/сцену,
+  осмотреть, сохранить скриншот. Парсинг-проверка и зелёные тесты — не
+  запуск. Триггеры: перед закрытием визуальных историй и "проверь что
+  выглядит".
 ---
 
 # Evidence Check

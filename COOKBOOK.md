@@ -20,6 +20,7 @@
 | Спека о внешней системе (реверс, библиотека) | `/process-verify:claim-check` + матрица `source-evidence.md` |
 | Проверить спеку против источника | `/process-verify:review-gate` реверс-режим |
 | Сохранить состояние перед clear/компакцией | `/process-story:checkpoint`, продолжить — `/process-story:restore` |
+| Переполнение контекста / перенос в новую сессию | `/process-story:session-handoff` — состояние + готовый промт |
 | Доказать, что изменение работает | `/process-verify:verify` |
 | Закоммитить в конвенции проекта | `/process-verify:commit` |
 | Понять, почему происходит баг | `/process-verify:trace` |
@@ -95,7 +96,8 @@ MCP-response схлопывается в один компактный JSON). Т
 
 | Хук | Срабатывает | Делает |
 |---|---|---|
-| session-start | старт сессии | git-контекст, workflow-log, checkpoint-подсказка |
+| session-start | старт сессии | git-контекст, workflow-log (размер + флаг ротации), checkpoint-подсказка |
+| pre-compact | перед компакцией | напоминание запустить /checkpoint |
 | post-compact | после компакции | напоминание перечитать workflow-log / CHECKPOINT.md |
 | read-guard | read больших md | warn на большие чтения |
 | commit-guard | exec git commit | warn на staged .env/ключи, TODO, битый JSON |

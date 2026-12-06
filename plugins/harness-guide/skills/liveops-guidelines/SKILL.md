@@ -73,7 +73,9 @@ AGENTS.md-правила, rules/ и hooks/ подключённых плагин
   (для Mirror: mirror-netcode-perf, mirror-deploy, mirror-docs и т.п. —
   по факту конфига), security-checklist из netcode-patterns при ревью
   netcode-диффов;
-- **Сессия**: checkpoint/restore, workflow-log, stage-log.
+- **Сессия**: checkpoint/restore, workflow-log, stage-log;
+  переполнение контекста — session-handoff (состояние + промт для
+  новой сессии).
 
 ### 3. «Ситуация → действие»
 
