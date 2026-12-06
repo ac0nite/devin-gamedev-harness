@@ -1,10 +1,10 @@
 ---
 name: story-loop
 description: >
-  Use when starting, implementing, or closing a scoped piece of work (story,
-  task, stage). Covers readiness criteria, the implement-verify loop, done
-  criteria, and workflow-log records. Trigger on "новая задача", "этап",
-  "стори", and before marking work as done.
+  Использовать при старте, реализации или закрытии обособленного куска
+  работы (стори, задача, этап): критерии готовности, цикл
+  реализация–проверка, критерии done, записи в workflow-log. Триггеры:
+  "новая задача", "этап", "стори", и перед отметкой работы как done.
 ---
 
 # Story Loop

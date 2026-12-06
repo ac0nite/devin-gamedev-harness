@@ -28,5 +28,7 @@
 
 # Process-story local logs
 .devin/workflow-log.md
+.devin/workflow-log-archive.md
+.devin/handoff-prompt.md
 .devin/stage-log.md
 CHECKPOINT.md

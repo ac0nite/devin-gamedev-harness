@@ -1,7 +1,7 @@
 {
   "name": "unity-mcp",
   "version": "0.1.0",
-  "description": "Unity MCP workflow: driving the Editor via unity CLI / MCP tools",
+  "description": "Рабочий цикл Unity MCP: управление Editor через unity CLI / инструменты MCP",
   "license": "MIT",
   "keywords": ["unity", "mcp", "editor"]
 }

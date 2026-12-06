@@ -1,10 +1,11 @@
 ---
 name: design-docs
 description: >
-  Use when a feature or phase needs documentation heavier than design-lite:
-  полный GDD системы, технический дизайн-документ, UX-спецификация,
-  тест-план, спринт-план, ретроспектива. Trigger on requests for a full
-  design document, TDD, test plan, sprint plan, or post-mortem.
+  Использовать, когда фиче или этапу нужна документация тяжелее
+  design-lite: полный GDD системы, технический дизайн-документ,
+  UX-спецификация, тест-план, спринт-план, ретроспектива. Триггеры:
+  запрос на полный дизайн-документ, TDD, тест-план, спринт-план,
+  post-mortem.
 ---
 
 # Design Docs — полные шаблоны

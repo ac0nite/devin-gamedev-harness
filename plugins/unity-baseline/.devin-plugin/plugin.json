@@ -1,7 +1,7 @@
 {
   "name": "unity-baseline",
   "version": "0.1.0",
-  "description": "Baseline Unity gamedev rules and skills: C# conventions, Unity CLI workflow, project hygiene",
+  "description": "Базовые правила и скиллы Unity gamedev: конвенции C#, рабочий цикл Unity CLI, гигиена проекта",
   "license": "MIT",
   "keywords": ["unity", "gamedev", "baseline"]
 }

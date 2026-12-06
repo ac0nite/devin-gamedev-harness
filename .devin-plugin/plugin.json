@@ -1,7 +1,7 @@
 {
   "name": "devin-gamedev-harness",
   "version": "0.1.0",
-  "description": "Meta-plugin: baseline Devin configuration for Unity gamedev projects",
+  "description": "Мета-плагин: базовая конфигурация Devin для Unity gamedev-проектов",
   "author": {
     "name": "ac0nite"
   },

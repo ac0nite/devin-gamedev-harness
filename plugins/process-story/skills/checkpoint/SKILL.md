@@ -1,11 +1,11 @@
 ---
 name: checkpoint
 description: >
-  Use before clearing, compacting, or closing a session in the middle of
-  a piece of work. Saves where the session stands to CHECKPOINT.md at the
-  repository root, linking to the project's planning files instead of
-  copying them. Trigger on "checkpoint", "сохрани состояние", "перед
-  компакцией", "запомни где остановились".
+  Использовать перед /clear, компакцией или закрытием сессии посреди
+  работы: сохраняет состояние сессии в CHECKPOINT.md в корне
+  репозитория, ссылаясь на planning-файлы проекта вместо копирования.
+  Триггеры: "checkpoint", "сохрани состояние", "перед компакцией",
+  "запомни где остановились".
 ---
 
 # Checkpoint
@@ -15,7 +15,8 @@ description: >
 с того же места. Один checkpoint на репозиторий: каждое сохранение
 перезаписывает предыдущий. В git worktree — свой checkpoint.
 
-Восстановление — `/process-story:restore`.
+Восстановление — `/process-story:restore`; перенос в новую сессию
+с готовым промтом — `/process-story:session-handoff`.
 
 ## 1. Собрать контекст
 

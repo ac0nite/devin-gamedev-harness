@@ -1,10 +1,11 @@
 ---
 name: trace
 description: >
-  Use when something behaves unexpectedly and the cause is not obvious:
-  a bug, regression, slowdown, odd output, or failed experiment. Explains
-  why it happens by testing competing hypotheses — it does not fix.
-  Trigger on "trace", "почему происходит", "найди причину", "откуда баг".
+  Использовать, когда что-то ведёт себя неожиданно и причина неочевидна:
+  баг, регрессия, тормоза, странный вывод, провалившийся эксперимент.
+  Объясняет, почему это происходит, проверкой конкурирующих гипотез —
+  не чинит. Триггеры: "trace", "почему происходит", "найди причину",
+  "откуда баг".
 ---
 
 # Trace

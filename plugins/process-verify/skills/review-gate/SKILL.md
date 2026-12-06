@@ -1,11 +1,11 @@
 ---
 name: review-gate
 description: >
-  Use when closing a stage/story that needs independent review — code vs
-  spec after implementation, or spec vs source for factual/reverse
-  documents before approval. Spawns a read-only reviewer subagent.
-  Trigger on "ревью", "этап готов", "независимая проверка", "спека
-  против источника", "проверь факты".
+  Использовать при закрытии этапа/стори, требующих независимого ревью —
+  код против спеки после реализации или спека против источника для
+  фактологических и реверсных документов до аппрува. Запускает
+  read-only reviewer-сабагента. Триггеры: "ревью", "этап готов",
+  "независимая проверка", "спека против источника", "проверь факты".
 ---
 
 # Review Gate

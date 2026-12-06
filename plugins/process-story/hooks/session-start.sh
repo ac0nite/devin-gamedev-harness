@@ -11,7 +11,11 @@ if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
 fi
 
 if [ -f .devin/workflow-log.md ]; then
-  lines="${lines}"$'\n'"workflow-log: .devin/workflow-log.md — прочитать перед продолжением работы."
+  wl_lines="$(wc -l < .devin/workflow-log.md | tr -d ' ')"
+  lines="${lines}"$'\n'"workflow-log: .devin/workflow-log.md (${wl_lines} строк) — читать хвост и stage-log перед продолжением работы."
+  if [ "${wl_lines:-0}" -gt 300 ]; then
+    lines="${lines}"$'\n'"workflow-log: >300 строк — требуется ротация (старые записи → .devin/workflow-log-archive.md)."
+  fi
 else
   lines="${lines}"$'\n'"workflow-log: отсутствует — создаётся скиллом story-loop при первой записи."
 fi

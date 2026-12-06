@@ -1,10 +1,11 @@
 ---
 name: mutation-check
 description: >
-  Use for targeted mutation testing of a test suite — deliberate behavior
-  mutations in an isolated git worktree to prove tests actually catch
-  regressions. Trigger on "мутацион", "проверь что тесты ловят", or after
-  a green baseline when test strength is in doubt.
+  Использовать для точечного мутационного тестирования набора тестов —
+  преднамеренные мутации поведения в изолированном git worktree, чтобы
+  доказать, что тесты реально ловят регрессии. Триггеры: "мутацион",
+  "проверь что тесты ловят", или после зелёного baseline при сомнениях
+  в силе тестов.
 ---
 
 # Mutation Check

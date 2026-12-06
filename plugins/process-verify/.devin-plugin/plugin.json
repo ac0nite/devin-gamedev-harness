@@ -1,7 +1,7 @@
 {
   "name": "process-verify",
   "version": "0.2.0",
-  "description": "Verification layer for Unity gamedev: verify/commit/trace/cleanup skills, reviewer + plan-reviewer agents, mutation checks, visual evidence, guard hooks",
+  "description": "Слой проверок для Unity gamedev: скиллы verify/commit/trace/cleanup, агенты reviewer + plan-reviewer, мутационные проверки, визуальные доказательства, guard-хуки",
   "license": "MIT",
   "keywords": ["unity", "gamedev", "process", "review", "qa"]
 }

@@ -1,10 +1,11 @@
 ---
 name: claim-check
 description: >
-  Use when a spec states facts about a system the project does not control —
-  реверс оригинала, библиотека, протокол. Evidence-матрица FACT/INFERENCE/
-  DECISION/UNKNOWN, confirmed не ставит автор. Trigger on "реверс",
-  "восстановление механик", "фактология", "проверь факты в спеке".
+  Использовать, когда спека заявляет факты о системе, которую проект не
+  контролирует — реверс оригинала, библиотека, протокол. Evidence-матрица
+  FACT/INFERENCE/DECISION/UNKNOWN, confirmed не ставит автор. Триггеры:
+  "реверс", "восстановление механик", "фактология", "проверь факты в
+  спеке".
 ---
 
 # Claim Check
