@@ -56,16 +56,17 @@ for (const pp of catalogPaths) {
   ok(existsSync(join(root, pp)), `catalog.json: path does not exist "${pp}"`);
 }
 
-// catalog permissions: rules must look like permission scopes
+// catalog permissions: scoped rules plus raw MCP tool patterns accepted by Devin CLI
 const ruleRe = /^(Exec|Read|Write|Fetch|Mcp)\(.+\)$/;
+const mcpRuleRe = /^mcp__[\w*]+$/;
 const checkRules = (obj, where) => {
-  for (const key of ['allow', 'ask', 'deny']) {
+  for (const key of ['allow', 'ask', 'deny', 'denyWhenOff']) {
     const list = obj[key];
     if (list == null) continue;
     ok(Array.isArray(list), `${where}: ${key} must be array`);
     if (!Array.isArray(list)) continue;
     for (const r of list) {
-      ok(typeof r === 'string' && ruleRe.test(r), `${where}: bad rule ${JSON.stringify(r)}`);
+      ok(typeof r === 'string' && (ruleRe.test(r) || mcpRuleRe.test(r)), `${where}: bad rule ${JSON.stringify(r)}`);
     }
   }
 };

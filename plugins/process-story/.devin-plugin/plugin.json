@@ -1,7 +1,7 @@
 {
   "name": "process-story",
-  "version": "0.2.0",
-  "description": "Лёгкий процессный слой для Unity gamedev: жизненный цикл стори, шаблоны design-lite и полных design-docs, workflow-log, checkpoint/restore состояния сессии",
+  "version": "0.3.0",
+  "description": "Процессный слой для Unity gamedev: обязательный runtime contract нетривиальной работы, story-loop, design-docs, workflow-log, checkpoint/restore и process-gate hooks",
   "license": "MIT",
   "keywords": ["unity", "gamedev", "process", "workflow", "story"]
 }

@@ -76,6 +76,16 @@ MCP-response схлопывается в один компактный JSON). Т
 3. Визуал — `/process-verify:evidence-check`.
 4. `/process-verify:verify` → `/process-verify:commit`.
 
+**Архитектурный/design-разбор GDD/TDD/Core.**
+1. `/process-story:story-loop` — readiness verdict и источник истины.
+2. `/process-story:checkpoint` + `/process-story:stage-log` до любых mutations.
+3. Веерное чтение документов и независимая сверка противоречий — через
+   read-only `run_subagent`/explore, не весь сырой текст в основной контекст.
+4. Перед approval — `/process-verify:review-gate` reviewer/plan-reviewer.
+5. Финал — `.devin/workflow-log.md` с проверками и pending. Plan/Ask:
+   выполняются только read-only gates; недоступные mutation/subagent gates
+   явно остаются pending, а не пропускаются.
+
 **Реверс/фактологический документ.**
 1. Документ + evidence-матрица по `source-evidence.md`; каждое число —
    замер/артефакт инструмента, неизвестное — UNKNOWN с зондом
@@ -92,18 +102,23 @@ MCP-response схлопывается в один компактный JSON). Т
 1. `/process-verify:ai-slop-cleaner <пути>`.
 2. `reviewer` на дифф; netcode/ввод/секреты — пристальнее.
 
-## Хуки (advisory по умолчанию)
+## Хуки
 
 | Хук | Срабатывает | Делает |
 |---|---|---|
-| session-start | старт сессии | git-контекст, workflow-log (размер + флаг ротации), checkpoint-подсказка |
-| pre-compact | перед компакцией | напоминание запустить /checkpoint |
-| post-compact | после компакции | напоминание перечитать workflow-log / CHECKPOINT.md |
+| session-start | старт сессии | git-контекст, workflow-log (размер + флаг ротации), checkpoint-подсказка, обязательный runtime contract |
+| process-gate prompt | UserPromptSubmit | классифицирует нетривиальную задачу и инжектирует обязательный порядок |
+| process-gate pre | edit/write/exec/run_subagent | блокирует project mutation до свежих CHECKPOINT.md + .devin/stage-log.md; учитывает доказательства субагентов |
+| process-gate stop | Stop | один раз блокирует молчаливое завершение с missing gates; дальше требует явный pending-отчёт |
+| pre-compact | перед компакцией | напоминание + минимальный аварийный checkpoint, если полноценный не сохранён |
+| post-compact | после компакции | напоминание перечитать workflow-log / CHECKPOINT.md / emergency-checkpoint |
 | read-guard | read больших md | warn на большие чтения |
 | commit-guard | exec git commit | warn на staged .env/ключи, TODO, битый JSON |
 | exec-guard | любой exec | warn на деструктивный git в составных командах |
 | unity-files-guard | edit/write/exec | warn на правку .meta/.csproj/.sln, Library/Temp/obj/UserSettings; сгенерированный код |
 
-Advisory = approve с предупреждением, не блокирует. Для блокирующего
-режима — те же скрипты без `--warn` в `.devin/hooks.v1.json`
-consumer-проекта (см. README → Process plugins).
+Guard-хуки `process-verify` advisory по умолчанию: approve с
+предупреждением, не блокируют. Для их блокирующего режима — те же скрипты
+без `--warn` в `.devin/hooks.v1.json` consumer-проекта. `process-gate` —
+отдельный enforcing-слой порядка процесса: он не доказывает качество
+артефактов, но не даёт silently skip обязательные этапы.

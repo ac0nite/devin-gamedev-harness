@@ -428,21 +428,27 @@ namespace DevinHarness.EditorTools
                 : sha.Substring(0, Math.Min(9, sha.Length));
         }
 
+        private const string ManagedAgentsContent =
+            "Devin harness активирован. Обязательный runtime contract:\n" +
+            "- Нетривиальная задача (этап/стори, архитектура/design/GDD/TDD/Core, реверс, реализация, багфикс, рефакторинг, >3–5 файлов) начинается с /process-story:story-loop.\n" +
+            "- До первой mutation создаются/обновляются CHECKPOINT.md и .devin/stage-log.md; правка проекта до них — процессный violation.\n" +
+            "- Веерные чтения, архитектурная разведка, реверс и проверка фактов обязаны использовать run_subagent/read-only субагента, если инструмент доступен; это явное требование правила проекта.\n" +
+            "- Перед done/approval обязателен /process-verify:review-gate с reviewer/plan-reviewer; self-review не засчитывается.\n" +
+            "- Перед завершением обновляется .devin/workflow-log.md с фактическими проверками и pending.\n" +
+            "- Plan/Ask не отменяют Harness: выполняются все read-only gates, mutations не выполняются, технически недоступные gates явно помечаются pending(<режим/инструмент>).\n" +
+            "Проектные правила — в разделах ниже.";
+
         private static void EnsureAgentsBlock(List<string> log)
         {
             var agentsPath = Path.Combine(DevinConfigIO.ProjectRoot, "AGENTS.md");
-            if (!File.Exists(agentsPath))
-            {
-                DevinConfigIO.UpsertAgentsBlock(
-                    "Devin harness активирован. Проектные правила — в разделах ниже.");
-                log.Add("AGENTS.md: создан с managed-блоком");
-            }
-            else if (!File.ReadAllText(agentsPath).Contains(DevinConfigIO.AgentsBlockBegin))
-            {
-                DevinConfigIO.UpsertAgentsBlock(
-                    "Devin harness активирован. Проектные правила — в разделах ниже.");
-                log.Add("AGENTS.md: добавлен managed-блок");
-            }
+            var exists = File.Exists(agentsPath);
+            var hadBlock = exists && File.ReadAllText(agentsPath).Contains(DevinConfigIO.AgentsBlockBegin);
+            DevinConfigIO.UpsertAgentsBlock(ManagedAgentsContent);
+            log.Add(!exists
+                ? "AGENTS.md: создан с managed-блоком"
+                : hadBlock
+                    ? "AGENTS.md: managed-блок обновлён"
+                    : "AGENTS.md: добавлен managed-блок");
         }
 
         private static void ApplyUnityMcp(List<string> log)

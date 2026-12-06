@@ -10,14 +10,48 @@
       ]
     }
   ],
+  "UserPromptSubmit": [
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python3 \"$CLAUDE_PLUGIN_ROOT/hooks/process-gate.py\" prompt || python3 \"$PLUGIN_ROOT/hooks/process-gate.py\" prompt || python3 ./hooks/process-gate.py prompt || true",
+          "timeout": 10
+        }
+      ]
+    }
+  ],
+  "PreToolUse": [
+    {
+      "matcher": "run_subagent|subagent|edit|write|notebook_edit|exec",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python3 \"$CLAUDE_PLUGIN_ROOT/hooks/process-gate.py\" pre || python3 \"$PLUGIN_ROOT/hooks/process-gate.py\" pre || python3 ./hooks/process-gate.py pre || true",
+          "timeout": 10
+        }
+      ]
+    }
+  ],
+  "Stop": [
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python3 \"$CLAUDE_PLUGIN_ROOT/hooks/process-gate.py\" stop || python3 \"$PLUGIN_ROOT/hooks/process-gate.py\" stop || python3 ./hooks/process-gate.py stop || true",
+          "timeout": 10
+        }
+      ]
+    }
+  ],
   "PreCompact": [
     {
       "matcher": "manual|auto",
       "hooks": [
         {
           "type": "command",
-          "command": "bash \"$CLAUDE_PLUGIN_ROOT/hooks/pre-compact.sh\" || bash \"$PLUGIN_ROOT/hooks/pre-compact.sh\" || bash ./hooks/pre-compact.sh || true",
-          "timeout": 5
+          "command": "python3 \"$CLAUDE_PLUGIN_ROOT/hooks/process-gate.py\" precompact || python3 \"$PLUGIN_ROOT/hooks/process-gate.py\" precompact || python3 ./hooks/process-gate.py precompact || bash \"$CLAUDE_PLUGIN_ROOT/hooks/pre-compact.sh\" || bash \"$PLUGIN_ROOT/hooks/pre-compact.sh\" || bash ./hooks/pre-compact.sh || true",
+          "timeout": 10
         }
       ]
     }

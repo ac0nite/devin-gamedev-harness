@@ -197,7 +197,13 @@ done), `design-lite` (GDD-lite, ADR, шаблоны acceptance-критерие�
 после clear/компакции с drift-проверкой).
 Всегда-активные правила: планы и дизайн-документы — источник истины;
 проверенные рабочие процессы — в `.devin/workflow-log.md`; невыполненные
-проверки отчитываются как `pending`, никогда «done».
+проверки отчитываются как `pending`, никогда «done». Для нетривиальной
+работы действует runtime contract: `story-loop` → `CHECKPOINT.md` +
+`.devin/stage-log.md` до первой mutation → read-only субагент для
+веерной разведки/архитектуры/реверса → независимый reviewer перед
+done/approval → workflow-log. Plan/Ask не отменяют процесс: выполняются
+все read-only gates, mutations запрещены, технически недоступные gates
+явно отчитываются как `pending(<режим/инструмент>)`.
 
 **process-verify** — `verify` (найти и прогнать собственные проверки
 проекта, отчёт Verified/Unverified), `commit` (коммиты в конвенции
@@ -213,15 +219,27 @@ done), `design-lite` (GDD-lite, ADR, шаблоны acceptance-критерие�
 evidence-артефактов инструментов; у `review-gate` есть реверс-режим
 «спека против первоисточника», шаблон матрицы `source-evidence.md`
 в design-docs).
-Advisory-хуки:
+
+Runtime-хуки `process-story` частично enforcing: `UserPromptSubmit`
+классифицирует нетривиальную задачу и инжектирует обязательный порядок;
+`PreToolUse` блокирует `edit/write` production/design файлов и явные
+shell-mutations до свежих `CHECKPOINT.md` и `.devin/stage-log.md` (запись
+самих процессных файлов разрешена); `Stop` один раз блокирует молчаливое
+завершение с missing gates, затем требует явный pending-отчёт вместо
+бесконечного цикла;
+`PreCompact` пишет минимальный аварийный checkpoint, если агент не успел
+сохранить полноценный. Это enforcement порядка и честного pending, но не
+доказательство качества содержимого артефактов.
+
+Advisory-хуки `process-verify`:
 `read-guard` предупреждает о больших markdown-чтениях, `commit-guard` — о
 staged `.env`/TODO/битом JSON, `exec-guard` — о деструктивном git в
 составных командах, `unity-files-guard` — о правках `.meta`/`.csproj`/`.sln`
 и путей `Library`/`Temp`/`obj`/`UserSettings`.
 
-Enforcing-вариант — подключить те же скрипты в `.devin/hooks.v1.json`
-потребляющего проекта в режиме block: хуки плагина спроектированы
-advisory (fail-open).
+Enforcing-вариант для guard-хуков — подключить те же скрипты в
+`.devin/hooks.v1.json` потребляющего проекта в режиме block: сами guard'ы
+по умолчанию спроектированы advisory (fail-open).
 
 Маршрутизация «задача → инструмент» и связки — в [COOKBOOK.md](COOKBOOK.md).
 

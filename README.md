@@ -197,7 +197,13 @@ Two optional plugins add a workflow layer on top of the library skills.
 clear/compaction with a drift check). Always-on rules:
 plans and design docs are the source of truth; verified workflows go into
 `.devin/workflow-log.md`; unrun checks are reported as `pending`, never
-"done".
+"done". Non-trivial work has a runtime contract: `story-loop` →
+`CHECKPOINT.md` + `.devin/stage-log.md` before the first mutation →
+read-only subagent for fanout exploration/architecture/reverse work →
+independent reviewer before done/approval → workflow log. Plan/Ask do not
+cancel the process: every read-only gate still runs, mutations are not
+performed, and technically unavailable gates are explicitly reported as
+`pending(<mode/tool>)`.
 
 **process-verify** — `verify` (find and run the project's own checks,
 report Verified/Unverified), `commit` (convention-aware commits split by
@@ -210,15 +216,28 @@ time in a detached worktree), `evidence-check` (visual changes need a real
 screenshot, not green tests), `claim-check` (factual claims about external
 systems — reverse-engineered originals, libraries, protocols — require
 tool-produced evidence; `review-gate` has a reverse spec-vs-source mode,
-matrix template `source-evidence.md` in design-docs). Advisory hooks: `read-guard` warns on large
-markdown reads, `commit-guard` warns on staged `.env`/TODO/broken JSON,
+matrix template `source-evidence.md` in design-docs).
+
+`process-story` runtime hooks are partially enforcing: `UserPromptSubmit`
+classifies non-trivial work and injects the required order; `PreToolUse`
+blocks `edit/write` to production/design files and obvious shell mutations
+until `CHECKPOINT.md` and `.devin/stage-log.md` are fresh (writes to
+process files themselves are allowed); `Stop` blocks silent completion once
+when gates are missing,
+then requires an explicit pending report instead of looping forever;
+`PreCompact` writes a minimal emergency checkpoint if the agent did not
+save a full one. This enforces ordering and honest pending state, not the
+quality of the artifacts' contents.
+
+Advisory `process-verify` hooks: `read-guard` warns on large markdown
+reads, `commit-guard` warns on staged `.env`/TODO/broken JSON,
 `exec-guard` warns on destructive git hidden in compound commands,
 `unity-files-guard` warns on edits to `.meta`/`.csproj`/`.sln` and
 `Library`/`Temp`/`obj`/`UserSettings` paths.
 
-For the enforcing variant, wire the same scripts into the consuming
-project's `.devin/hooks.v1.json` in block mode — plugin hooks are advisory
-(fail-open) by design.
+For enforcing guard hooks, wire the same scripts into the consuming
+project's `.devin/hooks.v1.json` in block mode — the guard hooks
+themselves are advisory (fail-open) by default.
 
 For task→tool routing and combined workflows see [COOKBOOK.md](COOKBOOK.md).
 

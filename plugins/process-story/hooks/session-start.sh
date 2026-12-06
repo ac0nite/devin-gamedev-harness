@@ -26,6 +26,8 @@ if [ -f CHECKPOINT.md ]; then
   lines="${lines}"$'\n'"checkpoint: CHECKPOINT.md (saved ${cp_created:-?}, branch ${cp_branch:-?}) — /process-story:restore для продолжения."
 fi
 
+lines="${lines}"$'\n'"process-gate: нетривиальная задача = story-loop → checkpoint+stage-log до mutations → run_subagent для разведки/архитектуры, если доступен → independent review перед done → workflow-log. Субагенты явно требуются этим правилом проекта для fanout/review; Plan/Ask выполняет read-only gates и помечает недоступные mutation/subagent gates как pending, не пропуская их молча."
+
 code_count="$(find Assets src -name '*.cs' -not -path '*/obj/*' 2>/dev/null | head -50 | wc -l | tr -d ' ')"
 doc_count="$(find . -maxdepth 2 \( -name '*.md' -path '*design*' -o -name 'GDD*' -o -name 'ARCHITECTURE*' -o -name '*plan*' \) 2>/dev/null | wc -l | tr -d ' ')"
 if [ "${code_count:-0}" -gt 10 ] && [ "${doc_count:-0}" -eq 0 ]; then
