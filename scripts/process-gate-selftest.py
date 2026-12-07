@@ -114,6 +114,16 @@ VALID_STAGE_LOG = """# Stage Log
 - Pending: ревью после реализации
 """
 
+STAGE_LOG_MULTILINE_PENDING = """# Stage Log
+
+## Текущее состояние
+
+- Последний закрытый этап: нет, задача в работе
+- Гейты: ревью — pending, мутации — pending
+- Pending:
+  - ревью после реализации
+"""
+
 VALID_WORKFLOW_LOG = """# Workflow Log
 
 ## 2026-12-07 — этап-x: реализация обработчика
@@ -182,6 +192,12 @@ def main():
         "tool_input": {"command": "echo x > src/y.txt"}})
     check("pre:exec-no-artifacts", blocked, ctx)
 
+    # 3b. Вложенный CHECKPOINT.md — project file, не artifact exemption.
+    blocked, ctx, _ = pr.call(
+        "pre", {**s, **wfile(pr.dir / "docs" / "CHECKPOINT.md")})
+    check_block("pre:nested-checkpoint-blocked", blocked, ctx,
+                "CHECKPOINT.md")
+
     # 4. Process exemption: writing artifacts is allowed before gates close.
     blocked, ctx, _ = pr.call("pre", {**s, **wfile(pr.dir / "CHECKPOINT.md")})
     check("exempt:checkpoint-write", not blocked, ctx)
@@ -226,6 +242,12 @@ def main():
     blocked, ctx, _ = pr.call("pre", {**s, **wfile(pr.dir / "src" / "x.py")})
     check("pre:valid-artifacts-pass", not blocked, ctx)
 
+    # 8b. Pending списком (многострочное поле) тоже валиден.
+    pr.write(".devin/stage-log.md", STAGE_LOG_MULTILINE_PENDING)
+    pr.call("post", {**s, **wfile(pr.dir / ".devin" / "stage-log.md")})
+    blocked, ctx, _ = pr.call("pre", {**s, **wfile(pr.dir / "src" / "x.py")})
+    check("pre:multiline-pending", not blocked, ctx)
+
     # 9. exec writing only process files passes; exec project mutation
     # gates the same way; hook-owned targets block.
     blocked, ctx, _ = pr.call("pre", {**s,
@@ -260,7 +282,9 @@ def main():
     check("state-done", st.get("status") == "done", json.dumps(st)[:200])
 
     # 11. Evidence gates: subagent/review requirements block stop until a
-    # real run_subagent call records evidence.
+    # real run_subagent call records evidence. PostToolUse с ошибкой
+    # отзывает evidence; успешный вызов + валидные артефакты закрывают все
+    # gates; status не откатывается с independent-review-complete.
     pr2 = Proj()
     s2 = {"session_id": "s2"}
     pr2.call("prompt", {**s2,
@@ -269,21 +293,47 @@ def main():
     check_block("stop:subagent-evidence", blocked, ctx,
                 "run_subagent evidence")
     check("stop:reviewer-evidence", "reviewer evidence" in ctx, ctx)
-    pr2.call("pre", {**s2, "tool_name": "run_subagent",
-             "tool_input": {"profile": "process-verify:reviewer",
-                            "task": "review"}})
+
+    sub = {"tool_name": "run_subagent",
+           "tool_input": {"profile": "process-verify:reviewer",
+                          "task": "review"}}
+    pr2.call("pre", {**s2, **sub})
+    pr2.call("post", {**s2, **sub,
+             "tool_response": {"is_error": True, "error": "denied"}})
     blocked, ctx, _ = pr2.call("stop", s2)
-    check("stop:evidence-recorded",
-          "run_subagent evidence" not in ctx
-          and "reviewer evidence" not in ctx, ctx)
+    check("stop:evidence-revoked", "reviewer evidence" in ctx, ctx)
+
+    pr2.call("pre", {**s2, **sub})
+    pr2.call("post", {**s2, **sub, "tool_response": {"ok": True}})
     st = json.loads((pr2.dir / ".devin" / "process-state.json").read_text())
     check("evidence-bits", st["evidence"]["subagent_used"]
           and st["evidence"]["reviewer_used"], json.dumps(st)[:200])
+    check("state:review-complete",
+          st.get("status") == "independent-review-complete",
+          json.dumps(st)[:200])
+
+    pr2.write("CHECKPOINT.md", VALID_CHECKPOINT.format(
+        created=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")))
+    pr2.write(".devin/stage-log.md", VALID_STAGE_LOG)
+    pr2.write(".devin/workflow-log.md", VALID_WORKFLOW_LOG)
+    pr2.call("post", {**s2, **wfile(pr2.dir / ".devin" / "stage-log.md")})
+    st = json.loads((pr2.dir / ".devin" / "process-state.json").read_text())
+    check("state:no-regress",
+          st.get("status") == "independent-review-complete",
+          json.dumps(st)[:200])
+    blocked, ctx, _ = pr2.call("stop", s2)
+    check("stop:full-flow-pass", not blocked, ctx)
+    st = json.loads((pr2.dir / ".devin" / "process-state.json").read_text())
+    check("state:pr2-done", st.get("status") == "done",
+          json.dumps(st)[:200])
 
     # 12. stop_hook_active never blocks (one-shot gate -> pending report).
-    blocked, ctx, _ = pr2.call("stop", {**s2, "stop_hook_active": True})
+    pr4 = Proj()
+    s4 = {"session_id": "s4"}
+    pr4.call("prompt", {**s4, "prompt": "реализуй фикс, без субагентов, без ревью"})
+    blocked, ctx, _ = pr4.call("stop", {**s4, "stop_hook_active": True})
     check("stop:hook-active", not blocked, ctx)
-    st = json.loads((pr2.dir / ".devin" / "process-state.json").read_text())
+    st = json.loads((pr4.dir / ".devin" / "process-state.json").read_text())
     check("state-pending-done",
           st.get("status") == "done-with-explicit-pending",
           json.dumps(st)[:200])
@@ -314,6 +364,14 @@ def main():
                         "classify"}), json.dumps(sorted(kinds)))
     check("events:gate-name",
           all(e.get("gate") == "process-gate" for e in ev), "")
+    blocks = [e for e in ev if e.get("event") == "block"]
+    check("events:uniform-block",
+          bool(blocks) and all(
+              e.get("decision") == "block" and e.get("reason")
+              and e.get("matched_invariant") for e in blocks),
+          json.dumps(blocks)[:300])
+    check("events:uniform-keys",
+          all("decision" in e and "tool_name" in e for e in ev), "")
 
     # 15. validate-artifacts CLI: exit code follows validity.
     r = subprocess.run(["python3", str(GATE), "validate-artifacts"],

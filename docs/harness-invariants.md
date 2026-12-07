@@ -35,20 +35,25 @@ exit code всегда 0 — ошибки парсятся из stdout по пр
 
 | Условие | Предикат | Уровень | Точка исполнения | Каналы обхода | Residual risk |
 |---|---|---|---|---|---|
-| Валидный `CHECKPOINT.md` до первой mutation в нетривиальной задаче | frontmatter `created` + обязательные секции (`CHECKPOINT_SECTIONS` :109) непустые и нешаблонные; `emergency: true` не засчитывается | 2 | `validate_checkpoint` (:364) ← `artifact_problems` (:505) в `handle_pre` (:640) и `handle_stop` (:790); маркировка в `handle_post` (:721) | агент может написать формально валидный, но бессодержательный текст — семантика не проверяется; юникод-варианты имён секций | legacy без frontmatter — warning в events, не блок (мягкая миграция); stale-but-valid (`created` < старт задачи) — warning, не блок |
-| `.devin/stage-log.md` до первой mutation: сводка + явный pending | секция «Текущее состояние» или запись «### Этап»; поле `Pending` обязано быть явным и нешаблонным; поле «Гейты»/«Проверки»/«Ревью» | 2 | `validate_stage_log` (:391) — те же точки | файл другой структуры (раздел в AGENTS по skill-допуску) читается как невалидный — осознанное сужение до `.devin/stage-log.md` | pending существует как поле, но содержательная честность («нет» там, где долг есть) — judgment, не предикат |
-| `.devin/workflow-log.md` перед Stop: запись = дата + действия + проверка/pending | последняя запись «## ГГГГ-ММ-ДД — …»: дата парсится, ≥1 непустого буллета, `WF_VERIFY_RE` или явное слово `pending` | 2 | `validate_workflow_log` (:434) в `artifact_problems` (stop, :790) | `WF_VERIFY_RE` — эвристика: «проверил глазами» засчитывается как проверка; запись прошлой задачи валидна структурно | проверяется только последняя запись; старые кривые записи не блокируют |
-| Невалидный артефакт не закрывает gate | `invalid_artifacts` в state + перевалидация из FS в каждом pre/stop (post — маркер, не единственный источник) | 2 | `handle_post` (:721) маркирует; `artifact_problems` (:505) — истина | запись артефакта через `write_to_process` в уже открытой сессии (`cat > f`) — post не видит цель; MCP write-tools вне matcher | маркер в state — observability; блок держится на перевалидации, поэтому пропуск post-хука не открывает gate |
-| Control-plane файлы пишут только hooks | write/exec-цели на `process-state.json`, `process-gate-state.json`, `process-events.jsonl`, `emergency-checkpoint.md` → block | 2 | `is_hook_owned` + `HOOK_OWNED_SUFFIXES` (:102), `hook_owned_reason` (:627), проверка в `handle_pre` (:640) | residual-каналы исполнения (`python -c`, `patch`, интерактивный ввод) — осознанно не закрываются hook-уровнем | в consuming project нет уровня 3 (deny) и 5 (CI) для state-файлов — агент с exec может переписать state; фиксируется как platform/policy gap |
-| Наблюдаемость: каждый hook-вызов → `.devin/process-events.jsonl` | `log_event` (:166) на invoke/classify/evidence/block/artifact-*/gate-error/stop-skip | 2 | `main` + все handlers | файл пишется процессом hook — недоступен для подделки через tool calls, доступен через residual exec | events-лог не подписан; агент с exec может дописать/обрезать файл — аудит-честность держится на уровне репо-политики проекта |
+| Валидный `CHECKPOINT.md` до первой mutation в нетривиальной задаче | frontmatter при наличии валидируется по `checkpoint-frontmatter.schema.json` (`_schema_errors` :248) + обязательные секции (`CHECKPOINT_SECTIONS` :118) непустые и нешаблонные; `emergency: true` не засчитывается | 2 | `validate_checkpoint` (:532) ← `artifact_problems` (:724) в `handle_pre` (:889) и `handle_stop` (:1084); маркировка в `handle_post` (:985) | агент может написать формально валидный, но бессодержательный текст — семантика не проверяется; юникод-варианты имён секций | legacy без frontmatter — warning в events, не блок (мягкая миграция); stale-but-valid (`created` < старт задачи) — warning, не блок |
+| `.devin/stage-log.md` до первой mutation: сводка + явный pending | секция «Текущее состояние» или запись «### Этап»; поле `Pending` обязано быть явным и нешаблонным, multiline-продолжение засчитывается (`_field_value` :495); поле «Гейты»/«Проверки»/«Ревью»; записи этапов по `stage-log-entry.schema.json` (дата pattern) | 2 | `validate_stage_log` (:565) — те же точки | файл другой структуры (раздел в AGENTS по skill-допуску) читается как невалидный — осознанное сужение до `.devin/stage-log.md` | pending существует как поле, но содержательная честность («нет» там, где долг есть) — judgment, не предикат |
+| `.devin/workflow-log.md` перед Stop: запись = дата + действия + проверка/pending | последняя запись «## ГГГГ-ММ-ДД — …» нормализуется и валидируется по `workflow-log-entry.schema.json`: дата, ≥1 непустого буллета `actions`, `verification` (WF_VERIFY_RE) или explicit `Pending:`/`gate=pending` | 2 | `validate_workflow_log` (:626) в `artifact_problems` (stop, :1084) | `WF_VERIFY_RE` — эвристика: «проверил глазами» засчитывается как проверка; запись прошлой задачи валидна структурно | проверяется только последняя запись; старые кривые записи не блокируют |
+| Process-артефакт — точный repo-relative путь | exemption только для `/CHECKPOINT.md`, `/.devin/stage-log.md`, `/.devin/workflow-log.md`, `/.devin/workflow-log-archive.md`, `/.devin/handoff-prompt.md`; вложенный `docs/CHECKPOINT.md` — обычная project mutation | 2 | `_rel` (:348, `resolve().relative_to(ROOT)`) + `is_process_file`/`_artifact_kind_for_path` | ссылки/junctions вне ROOT не резолвятся в проектные пути — пишутся как project-файлы и блокируются до артефактов | случай имени `CHECKPOINT.md` в другом месте дерева сознательно трактуется как project file |
+| Невалидный артефакт не закрывает gate | `invalid_artifacts` в state + перевалидация из FS в каждом pre/stop (post — маркер, не единственный источник) | 2 | `handle_post` (:985) маркирует; `artifact_problems` (:724) — истина | запись артефакта через `write_to_process` в уже открытой сессии (`cat > f`) — post не видит цель; MCP write-tools вне matcher | маркер в state — observability; блок держится на перевалидации, поэтому пропуск post-хука не открывает gate |
+| Control-plane файлы пишут только hooks | write/exec-цели на `process-state.json`, `process-gate-state.json`, `process-events.jsonl`, `emergency-checkpoint.md` → block | 2 | `is_hook_owned` + `HOOK_OWNED_SUFFIXES` (:111), `hook_owned_reason` (:848), проверка в `handle_pre` (:889) | residual-каналы исполнения (`python -c`, `patch`, интерактивный ввод) — осознанно не закрываются hook-уровнем | в consuming project нет уровня 3 (deny) и 5 (CI) для state-файлов — агент с exec может переписать state; фиксируется как platform/policy gap |
+| Fail-closed исполнение critical hooks | launcher в `hooks.json`: скрипт не найден или упал → `decision: block` JSON для pre/stop, context-warning для prompt/post/precompact; `|| true` у critical команд нет | 2 | команды `PreToolUse`/`Stop`/`UserPromptSubmit`/`PostToolUse`/`PreCompact` в `plugins/process-story/hooks.json` | таймаут платформы (убитый hook не вернёт block) — как и раньше, закрывается только дублем уровня 5 в consuming project | `2>/dev/null` прячет stderr скрипта — диагностика падения только по fallback-разумению и `gate-error` в events (если успел записать) |
+| Evidence `run_subagent` = результат, не только попытка | `PreToolUse` ставит `subagent_attempted`+`used`; `PostToolUse` на `run_subagent` при ошибке в `tool_response` отзывает used/reviewer_used (`_subagent_response_failed` :964) | 2 | `_record_subagent_attempt` (:865) в `handle_pre`; ветка `run_subagent` в `handle_post` (:985), matcher `PostToolUse` включает `run_subagent` | платформа без PostToolUse для `run_subagent` — evidence остаётся попыткой (P0-поведение, осознанный residual); подделка `tool_response` агентом невозможна — payload пишет платформа | verdict субагента не проверяется содержательно — успешный пустой запуск засчитывается |
+| Наблюдаемость: каждый hook-вызов → `.devin/process-events.jsonl` | uniform-запись `log_event` (:192): event, decision (invoke/allow/block/mark/evidence/error), reason, matched_invariant, tool_name, session/prompt ids, fail_open_error | 2 | `main` + все handlers | файл пишется процессом hook — недоступен для подделки через tool calls, доступен через residual exec | events-лог не подписан; агент с exec может дописать/обрезать файл — аудит-честность держится на уровне репо-политики проекта |
+| `process-state.json` соответствует схеме | при каждом `save_state` state валидируется по `process-state.schema.json`; расхождение → событие `state-schema-error` | 2 | `save_state` (:308) | мигрированный legacy-state до первого prompt-перехода даёт warning-событие — intentional | проверка после факта записи не отклоняет state — observability, не constraint |
 
 Статусы переходов — `process-state.json`, схема
-`plugins/process-story/schemas/process-state.schema.json`: `classified`
-(prompt) → `checkpointed` (post при валидных checkpoint+stage-log) →
-`exploration-complete`/`independent-review-complete` (pre на
-`run_subagent` по профилю) → `done`/`done-with-explicit-pending` (stop).
-Промежуточные `implementation/verification-complete` hook не наблюдает —
-не подделываются.
+`plugins/process-story/schemas/process-state.schema.json`, монотонные
+(`STATE_ORDER` :152, `transition` :329 — переход назад игнорируется):
+`classified` (prompt) → `checkpointed` (post при валидных
+checkpoint+stage-log) → `exploration-complete`/`independent-review-complete`
+(pre на `run_subagent` по профилю) → `done`/`done-with-explicit-pending`
+(stop). Промежуточные `implementation/verification-complete` hook не
+наблюдает — не подделываются.
 
 ## Эмпирические проверки
 
@@ -136,16 +141,20 @@ org-level (план P9) или hook-уровень.
     `block (meta-coverage)`, агент починил `make-meta`, повторный stop
     прошёл без петли, финальный ответ содержит pending-отчёт.
 - **P1, script-level** — пройдено 2026-12-07,
-  `scripts/process-gate-selftest.py`: 44 канарейки — wiring 5 событий в
+  `scripts/process-gate-selftest.py`: 52 канарейки — wiring 5 событий в
   `hooks.json`, classify + state machine, mutation-блок с именованием
-  поля, пустой и шаблонный checkpoint не закрывают gate, post-маркировка
-  `invalid_artifacts`, stage-log без `Pending` блокируется, валидные
+  поля, пустой и шаблонный checkpoint не закрывают gate, вложенный
+  `docs/CHECKPOINT.md` блокируется как project file (нет
+  basename-exemption), post-маркировка `invalid_artifacts`, stage-log
+  без `Pending` блокируется, multiline-`Pending` валиден, валидные
   артефакты пропускают, exec-освобождение процессных файлов, hook-owned
   блок на state/events, workflow-запись без проверки → блок, evidence
-  gates (`run_subagent` + `reviewer`), `stop_hook_active` →
+  gates: ошибка `run_subagent` в `tool_response` отзывает evidence,
+  успешный вызов + валидные артефакты → `done`, status не откатывается
+  с `independent-review-complete`, `stop_hook_active` →
   `done-with-explicit-pending`, legacy-checkpoint без frontmatter →
-  warning (не блок), события в `process-events.jsonl`, CLI
-  `validate-artifacts` rc 0/1.
+  warning (не блок), uniform-поля `decision/reason/matched_invariant`
+  в `process-events.jsonl`, CLI `validate-artifacts` rc 0/1.
 - **P1, platform-level** — `pending`: требуется headless `devin -p` в
   потребляющем проекте с установленным плагином (hooks.json плагина в
   этом репо не wired — это канарейки производителя, не потребителя).

@@ -200,12 +200,17 @@ control-plane artifacts в любом режиме (так работает `pro
 
 ## P1 — machine-readable artifacts и validators
 
-Статус: реализовано 2026-12-07. Схемы — `plugins/process-story/schemas/`;
-валидаторы и `validate-artifacts` — `process-gate.py`; PostToolUse
-маркирует невалидный артефакт (запись не откатывается, gate не
-закрывается); `artifact_problems` заменяет mtime-проверку в `handle_pre`/
-`handle_stop`; `.devin/process-events.jsonl` пишется на каждый вызов;
-state machine — `.devin/process-state.json` (переходы пишут hooks);
+Статус: реализовано 2026-12-07. Схемы — `plugins/process-story/schemas/`
+(применяются локальным subset-валидатором `_schema_errors` к
+нормализованным артефактам и state); валидаторы и `validate-artifacts` —
+`process-gate.py`; PostToolUse маркирует невалидный артефакт (запись не
+откатывается, gate не закрывается); `artifact_problems` заменяет
+mtime-проверку в `handle_pre`/`handle_stop`; exemption только по точным
+repo-relative путям; `.devin/process-events.jsonl` пишется на каждый
+вызов с uniform-полями; state machine — `.devin/process-state.json`
+(монотонные переходы пишут hooks); evidence `run_subagent` отзывается
+при ошибке в PostToolUse; команды critical hooks в `hooks.json`
+fail-closed (падение/отсутствие скрипта → `decision: block`);
 канарейки — `scripts/process-gate-selftest.py`. Мягкая миграция:
 checkpoint без frontmatter — warning в events, не блок.
 

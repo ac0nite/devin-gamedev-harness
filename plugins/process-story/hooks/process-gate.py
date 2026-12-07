@@ -14,13 +14,19 @@ Artifact checks are content-based (P1): an empty CHECKPOINT.md no longer
 closes the gate — the block reason names the missing field. Freshness by
 mtime is replaced by validity; a stale-but-valid artifact passes with a
 warning in the event log, not a silent skip. Schemas live under
-../schemas/ and describe the machine-readable contract.
+../schemas/ and are applied by _schema_errors() to the normalized
+artifact/state dicts (a minimal local JSON-schema subset: required,
+type, pattern, enum, minItems, minLength, minimum).
 
-Every invocation is appended to .devin/process-events.jsonl — event,
-tool_name, session/prompt ids, decision, reason, matched invariant,
-fail-open error. State and events files are hook-owned: agent writes to
-them are blocked (state transitions are written by hooks, not by model
-discipline).
+Process-file matching is path-exact: only <root>/CHECKPOINT.md and the
+named .devin/* files are exempt; a nested docs/CHECKPOINT.md is a normal
+project file and stays blocked until the real artifacts are valid.
+
+Every invocation is appended to .devin/process-events.jsonl with a
+uniform record: event, decision, reason, matched_invariant, tool_name,
+session/prompt ids, fail_open_error. State and events files are
+hook-owned: agent writes to them are blocked (state transitions are
+written by hooks, not by model discipline, and never regress).
 """
 
 import json
@@ -37,6 +43,7 @@ DEVIN_DIR = ROOT / ".devin"
 STATE_PATH = DEVIN_DIR / "process-state.json"
 LEGACY_STATE_PATH = DEVIN_DIR / "process-gate-state.json"
 EVENTS_PATH = DEVIN_DIR / "process-events.jsonl"
+SCHEMA_DIR = Path(__file__).resolve().parent.parent / "schemas"
 
 BYPASS_RE = re.compile(
     r"(без\s+harness|no\s+harness|не\s+запускай\s+процесс|пропусти\s+процесс|"
@@ -90,8 +97,10 @@ PATCH_TARGET_RE = re.compile(
     r"|^(?:---|\+\+\+)\s+[ab]/(\S+)",
     re.MULTILINE,
 )
-PROCESS_BASENAMES = {"CHECKPOINT.md"}
+# Process artifacts: exact repo-relative paths only. A nested
+# docs/CHECKPOINT.md is a project file, not an artifact exemption.
 PROCESS_SUFFIXES = (
+    "/CHECKPOINT.md",
     "/.devin/stage-log.md",
     "/.devin/workflow-log.md",
     "/.devin/workflow-log-archive.md",
@@ -128,12 +137,29 @@ WF_VERIFY_RE = re.compile(
     r"passed|failed|зелён|логи?:|скриншот|результат прогона)",
     re.IGNORECASE,
 )
-PENDING_WORD_RE = re.compile(r"pending", re.IGNORECASE)
+WF_PENDING_FIELD_RE = re.compile(
+    r"(?im)^\s*[-*]?\s*(?:pending|gate\s*=\s*pending)\b",
+)
+BULLET_RE = re.compile(r"^\s*[-*•]\s+\S")
 
 _PLACEHOLDER_TOKEN_RE = re.compile(
     r"(?:<[^>]*>|\{\{[^}]*\}\}|\.{3}|—|x{2,}|"
     r"(?i:todo|tbd|fixme|placeholder|заглушка|заполнить(?:\s+позже)?))\.?",
     re.IGNORECASE,
+)
+
+# Monotonic status progression; transitions never regress.
+STATE_ORDER = (
+    "inactive",
+    "classified",
+    "readiness-recorded",
+    "checkpointed",
+    "exploration-complete",
+    "implementation-complete",
+    "verification-complete",
+    "independent-review-complete",
+    "done",
+    "done-with-explicit-pending",
 )
 
 
@@ -164,14 +190,106 @@ def utc_now():
 
 
 def log_event(kind, **fields):
-    rec = {"ts": utc_now(), "gate": "process-gate", "event": kind}
-    rec.update(fields)
+    """Uniform event record: every call site produces the same base keys so
+    process-events.jsonl stays machine-readable."""
+    rec = {
+        "ts": utc_now(),
+        "gate": "process-gate",
+        "event": kind,
+        "hook": fields.pop("hook", None),
+        "session_id": fields.pop("session_id", None),
+        "prompt_id": fields.pop("prompt_id", None),
+        "tool_name": fields.pop("tool_name", fields.pop("tool", None)),
+        "decision": fields.pop("decision", None),
+        "reason": fields.pop("reason", None),
+        "matched_invariant": fields.pop(
+            "matched_invariant", fields.pop("invariant", None)),
+        "fail_open_error": fields.pop(
+            "fail_open_error", fields.pop("error", None)),
+    }
+    rec.update({k: v for k, v in fields.items() if v is not None})
     try:
         DEVIN_DIR.mkdir(parents=True, exist_ok=True)
         with EVENTS_PATH.open("a", encoding="utf-8") as f:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
     except Exception:
         pass
+
+
+# --- schema subset validation ----------------------------------------------
+# A minimal local JSON-schema checker for the subsets used by
+# ../schemas/*.schema.json. Errors name the concrete field.
+
+def _load_schema(name):
+    try:
+        return json.loads((SCHEMA_DIR / name).read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _is_type(v, t):
+    if t == "object":
+        return isinstance(v, dict)
+    if t == "array":
+        return isinstance(v, list)
+    if t == "string":
+        return isinstance(v, str)
+    if t == "boolean":
+        return isinstance(v, bool)
+    if t == "integer":
+        return isinstance(v, int) and not isinstance(v, bool)
+    if t == "number":
+        return isinstance(v, (int, float)) and not isinstance(v, bool)
+    if t == "null":
+        return v is None
+    return True
+
+
+def _schema_errors(obj, schema, prefix=""):
+    """List of 'field: problem' strings for the supported schema subset."""
+    errs = []
+    if not isinstance(schema, dict) or not schema:
+        return errs
+    t = schema.get("type")
+    types = t if isinstance(t, list) else ([t] if t else [])
+    if types and not any(_is_type(obj, tt) for tt in types):
+        return [f"{prefix.rstrip('.') or 'value'}: "
+                f"неверный тип (ожидался {t})"]
+    if isinstance(obj, dict):
+        for k in schema.get("required", []):
+            if k not in obj or obj[k] is None:
+                errs.append(f"{prefix}{k}: отсутствует")
+        props = schema.get("properties") or {}
+        for k, v in obj.items():
+            sub = props.get(k)
+            if sub:
+                errs += _schema_errors(v, sub, f"{prefix}{k}.")
+    elif isinstance(obj, list):
+        if "minItems" in schema and len(obj) < schema["minItems"]:
+            errs.append(
+                f"{prefix.rstrip('.') or 'value'}: "
+                f"меньше {schema['minItems']} элементов")
+        item_schema = schema.get("items")
+        if item_schema:
+            for i, it in enumerate(obj):
+                errs += _schema_errors(it, item_schema, f"{prefix}[{i}].")
+    elif isinstance(obj, str):
+        if "minLength" in schema and len(obj) < schema["minLength"]:
+            errs.append(f"{prefix.rstrip('.') or 'value'}: пустое или "
+                        f"короче {schema['minLength']} символов")
+        if "maxLength" in schema and len(obj) > schema["maxLength"]:
+            errs.append(f"{prefix.rstrip('.') or 'value'}: длиннее "
+                        f"{schema['maxLength']} символов")
+        if "pattern" in schema and not re.search(schema["pattern"], obj):
+            errs.append(f"{prefix.rstrip('.') or 'value'}: не соответствует "
+                        f"pattern {schema['pattern']}")
+        if "enum" in schema and obj not in schema["enum"]:
+            errs.append(f"{prefix.rstrip('.') or 'value'}: значение вне enum")
+    elif isinstance(obj, (int, float)) and not isinstance(obj, bool):
+        if "minimum" in schema and obj < schema["minimum"]:
+            errs.append(f"{prefix.rstrip('.') or 'value'}: "
+                        f"< {schema['minimum']}")
+    return errs
 
 
 def load_state():
@@ -189,18 +307,35 @@ def load_state():
 
 def save_state(state):
     try:
+        errs = _schema_errors(
+            state, _load_schema("process-state.schema.json"), "state.")
+        if errs:
+            log_event("state-schema-error", errors=errs[:8],
+                      decision="error",
+                      fail_open_error="state diverged from schema")
+    except Exception:
+        pass
+    try:
         DEVIN_DIR.mkdir(parents=True, exist_ok=True)
         tmp = STATE_PATH.with_suffix(".tmp")
         tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n",
                        encoding="utf-8")
         tmp.replace(STATE_PATH)
-    except Exception:
-        pass
+    except Exception as e:
+        log_event("state-save-error", decision="error",
+                  fail_open_error=repr(e))
 
 
 def transition(state, to, trigger):
-    if state.get("status") == to:
+    """Monotonic: later transitions never overwrite a further-along status."""
+    cur = state.get("status") or "inactive"
+    if cur == to:
         return
+    try:
+        if STATE_ORDER.index(to) < STATE_ORDER.index(cur):
+            return
+    except ValueError:
+        pass
     state["status"] = to
     state.setdefault("transitions", []).append(
         {"to": to, "ts": utc_now(), "trigger": trigger})
@@ -210,27 +345,31 @@ def normalized_path(path):
     return str(path or "").replace("\\", "/")
 
 
+def _rel(path):
+    """Repo-relative '/x/y' for paths under ROOT; None outside/unresolvable."""
+    raw = normalized_path(path)
+    if not raw:
+        return None
+    p = Path(raw)
+    if not p.is_absolute():
+        p = ROOT / raw
+    try:
+        return "/" + p.resolve().relative_to(ROOT).as_posix()
+    except (OSError, ValueError):
+        return None
+
+
 def _relish(path):
-    """Path relative to ROOT with a leading '/', best effort."""
-    p = normalized_path(path)
-    root_prefix = normalized_path(str(ROOT))
-    if p.startswith(root_prefix):
-        return p[len(root_prefix):] or "/"
-    return p if p.startswith("/") else "/" + p
+    """Path for messages: repo-relative when possible."""
+    return _rel(path) or "/" + normalized_path(path).lstrip("/")
 
 
 def is_process_file(path):
-    p = normalized_path(path)
-    name = p.rsplit("/", 1)[-1]
-    if name in PROCESS_BASENAMES:
-        return True
-    rel = _relish(path)
-    return any(rel.endswith(suffix) or rel == suffix for suffix in PROCESS_SUFFIXES)
+    return _rel(path) in PROCESS_SUFFIXES
 
 
 def is_hook_owned(path):
-    rel = _relish(path)
-    return any(rel.endswith(suffix) or rel == suffix for suffix in HOOK_OWNED_SUFFIXES)
+    return _rel(path) in HOOK_OWNED_SUFFIXES
 
 
 def _iter_strings(obj):
@@ -319,7 +458,10 @@ def _strip_frontmatter(text):
         if m:
             key = m.group(1)
             val = m.group(2).strip()
-            fm[key] = val if val else []
+            if val.lower() in ("true", "false"):
+                fm[key] = val.lower() == "true"
+            else:
+                fm[key] = val if val else []
         elif key and re.match(r"^\s+-\s+", ln):
             if not isinstance(fm[key], list):
                 fm[key] = [fm[key]]
@@ -351,9 +493,35 @@ def _section_body(sections, name):
 
 
 def _field_value(text, name):
-    """Value of a '- Name: value' line anywhere in the file, or None."""
-    m = re.search(r"(?im)^\s*[-*]?\s*" + re.escape(name) + r"\s*[:：]\s*(.+?)\s*$", text)
-    return m.group(1) if m else None
+    """Value of a '- Name: value' field. A field with an empty inline value
+    collects indented/bullet continuation lines ('- Pending:\\n  - x').
+    Returns None if the field is absent; '' if present but empty."""
+    lines = text.splitlines()
+    pat = re.compile(
+        r"^(\s*)[-*]?\s*" + re.escape(name) + r"\s*[:：]\s*(.*?)\s*$",
+        re.IGNORECASE)
+    for i, ln in enumerate(lines):
+        m = pat.match(ln)
+        if not m:
+            continue
+        indent = len(m.group(1))
+        parts = [m.group(2)] if m.group(2) else []
+        for ln2 in lines[i + 1:]:
+            if not ln2.strip():
+                if parts:
+                    break
+                continue
+            if re.match(r"^#{1,6}\s", ln2):
+                break
+            ind = len(ln2) - len(ln2.lstrip())
+            if ind > indent:
+                parts.append(ln2.strip())
+                continue
+            break
+        if parts:
+            return "; ".join(parts)
+        return ""
+    return None
 
 
 def _non_placeholder_lines(body):
@@ -374,10 +542,16 @@ def validate_checkpoint(path):
         errors.append(
             "это аварийный snapshot, записанный hook перед компакцией — "
             "нужен полноценный checkpoint через /process-story:checkpoint")
-    if not fm or not fm.get("created"):
+    if not fm:
         warnings.append(
-            "нет frontmatter с created — legacy-формат; "
+            "нет frontmatter — legacy-формат; "
             "миграция: пересохрани через /process-story:checkpoint")
+    else:
+        # frontmatter присутствует → валидируется по schema (created и т.д.)
+        for e in _schema_errors(
+                fm, _load_schema("checkpoint-frontmatter.schema.json"),
+                "frontmatter."):
+            errors.append(e)
     sections = _md_sections(body)
     for name in CHECKPOINT_SECTIONS:
         b = _section_body(sections, name)
@@ -398,18 +572,36 @@ def validate_stage_log(path):
         return ["файл пуст"], warnings
     sections = _md_sections(text)
     has_current = _section_body(sections, "Текущее состояние") is not None
-    entries = [h for h, _ in sections if h.lower().startswith("этап")]
-    if not has_current and not entries:
+    entry_heads = [h for h, _ in sections if h.lower().startswith("этап")]
+    if not has_current and not entry_heads:
         errors.append("нет секции «Текущее состояние» и ни одной записи «### Этап»")
     pending = _field_value(text, "pending")
     if pending is None:
         errors.append("нет поля Pending — pending обязан быть явным "
                       "(минимум «Pending: нет»)")
-    elif is_placeholder(pending):
-        errors.append("поле Pending — шаблонная заглушка, а не содержимое")
+    elif not pending.strip() or is_placeholder(pending):
+        errors.append("поле Pending пустое или шаблонная заглушка, "
+                      "а не содержимое")
     if not (_field_value(text, "гейты") or _field_value(text, "проверки")
             or _field_value(text, "ревью")):
         errors.append("нет статуса проверок — поле «Гейты», «Проверки» или «Ревью»")
+    # Schema-driven check of the normalized entry records (date pattern).
+    norm = {"entries": []}
+    for h, b in sections:
+        if h.lower().startswith("этап"):
+            ent = {"name": h}
+            dm = re.search(r"(\d{4}-\d{2}-\d{2})", h)
+            if dm:
+                ent["date"] = dm.group(1)
+            ent["pending"] = _field_value(b, "pending") or ""
+            norm["entries"].append(ent)
+    if pending is not None:
+        norm["pending"] = pending
+    for e in _schema_errors(
+            norm, _load_schema("stage-log-entry.schema.json")):
+        if e.startswith("pending"):
+            continue  # уже названо выше содержательным сообщением
+        errors.append(e)
     return errors, warnings
 
 
@@ -445,12 +637,36 @@ def validate_workflow_log(path):
         return errors, warnings
     head, date, body = entries[-1]
     label = head[:60]
-    if not date:
-        errors.append(f"запись «{label}» без даты ГГГГ-ММ-ДД в заголовке")
-    if not _non_placeholder_lines(body):
-        errors.append(f"запись «{label}» без фактических действий")
-    elif not (WF_VERIFY_RE.search(body) or PENDING_WORD_RE.search(body)):
-        errors.append(f"запись «{label}» без итога проверки и без явного pending")
+    scope = re.sub(r"^\d{4}-\d{2}-\d{2}\s*[-—:]?\s*", "", head).strip()
+    actions = [ln.strip() for ln in body.splitlines()
+               if BULLET_RE.match(ln) and not is_placeholder(ln)]
+    pending_val = _field_value(body, "pending")
+    has_pending = bool(pending_val and pending_val.strip()
+                       and not is_placeholder(pending_val)) \
+        or bool(WF_PENDING_FIELD_RE.search(body))
+    has_verification = bool(WF_VERIFY_RE.search(body))
+    norm = {"scope": scope}
+    if date:
+        norm["date"] = date
+    if actions:
+        norm["actions"] = actions
+    if has_verification:
+        norm["verification"] = body.strip()[:500]
+    if has_pending:
+        norm["pending"] = pending_val or "pending"
+    for e in _schema_errors(
+            norm, _load_schema("workflow-log-entry.schema.json")):
+        if e.startswith("date"):
+            errors.append(
+                f"запись «{label}» без даты ГГГГ-ММ-ДД в заголовке")
+        elif e.startswith("actions"):
+            errors.append(f"запись «{label}» без фактических действий "
+                          "(нужен непустой буллет «- …»)")
+        else:
+            errors.append(f"запись «{label}»: {e}")
+    if actions and not (has_verification or has_pending):
+        errors.append(f"запись «{label}» без итога проверки "
+                      "и без явного pending")
     return errors, warnings
 
 
@@ -464,16 +680,19 @@ def validate_artifact(path, kind):
     return [], []
 
 
+_KIND_BY_REL = {
+    "/CHECKPOINT.md": "checkpoint",
+    "/.devin/stage-log.md": "stage-log",
+    "/.devin/workflow-log.md": "workflow-log",
+}
+
+
 def _artifact_kind_for_path(path):
-    p = normalized_path(path)
-    name = p.rsplit("/", 1)[-1]
-    if name == "CHECKPOINT.md":
-        return "checkpoint", ROOT / "CHECKPOINT.md"
-    if name == "stage-log.md" and p.endswith(".devin/stage-log.md"):
-        return "stage-log", DEVIN_DIR / "stage-log.md"
-    if name == "workflow-log.md" and p.endswith(".devin/workflow-log.md"):
-        return "workflow-log", DEVIN_DIR / "workflow-log.md"
-    return None, None
+    rel = _rel(path)
+    kind = _KIND_BY_REL.get(rel or "")
+    if not kind:
+        return None, None
+    return kind, ROOT / rel.lstrip("/")
 
 
 def _stale_for_task(state, path, kind):
@@ -560,7 +779,8 @@ def handle_prompt(payload):
         and payload.get("session_id") == existing.get("session_id")
     )
     explicit_bypass = bool(BYPASS_RE.search(prompt))
-    log_event("classify", hook="prompt", active=kind["active"],
+    log_event("classify", hook="prompt", decision="classify",
+              active=kind["active"],
               subagent=kind["subagent"], review=kind["review"],
               session_id=payload.get("session_id"),
               prompt_id=payload.get("prompt_id"))
@@ -598,6 +818,7 @@ def handle_prompt(payload):
             "workflow_log": kind["active"],
         },
         "evidence": {
+            "subagent_attempted": False,
             "subagent_used": False,
             "reviewer_used": False,
         },
@@ -637,6 +858,34 @@ def _log_warnings(hook, warnings):
         log_event("artifact-warning", hook=hook, warning=w)
 
 
+def _subagent_profile(tool_input):
+    return str(tool_input.get("profile") or "").lower()
+
+
+def _record_subagent_attempt(state, tool, tool_input):
+    """PreToolUse: считаем вызов за evidence (compat с платформами, где
+    PostToolUse для run_subagent не приходит). Если post придёт и покажет
+    ошибку, evidence отзывается в handle_post."""
+    evidence = state.setdefault("evidence", {})
+    profile = _subagent_profile(tool_input)
+    evidence["subagent_attempted"] = True
+    evidence["subagent_used"] = True
+    if "reviewer" in profile:
+        evidence["reviewer_used"] = True
+        transition(state, "independent-review-complete",
+                   "run_subagent:reviewer")
+    else:
+        transition(state, "exploration-complete", "run_subagent")
+    try:
+        save_state(state)
+    except Exception:
+        pass
+    log_event("evidence", hook="pre", tool=tool, decision="evidence",
+              profile=profile or None,
+              subagent_used=evidence.get("subagent_used"),
+              reviewer_used=evidence.get("reviewer_used"))
+
+
 def handle_pre(payload):
     state = load_state()
     if not state.get("active"):
@@ -646,25 +895,9 @@ def handle_pre(payload):
 
     tool = payload.get("tool_name") or ""
     tool_input = payload.get("tool_input") or {}
-    evidence = state.setdefault("evidence", {})
 
     if SUBAGENT_TOOL_RE.search(tool):
-        evidence["subagent_used"] = True
-        profile = str(tool_input.get("profile") or "").lower()
-        if "reviewer" in profile:
-            evidence["reviewer_used"] = True
-            transition(state, "independent-review-complete",
-                       "run_subagent:reviewer")
-        else:
-            transition(state, "exploration-complete", "run_subagent")
-        try:
-            save_state(state)
-        except Exception:
-            pass
-        log_event("evidence", hook="pre", tool=tool,
-                  profile=profile or None,
-                  subagent_used=evidence.get("subagent_used"),
-                  reviewer_used=evidence.get("reviewer_used"))
+        _record_subagent_attempt(state, tool, tool_input)
         return
 
     if tool in EXEC_TOOLS:
@@ -680,19 +913,24 @@ def handle_pre(payload):
         owned = next((t for t in targets if is_hook_owned(t)), None)
         if owned:
             reason = hook_owned_reason(owned)
-            log_event("block", hook="pre", tool=tool,
-                      invariant="hook-owned", reason=reason)
+            log_event("block", hook="pre", tool=tool, decision="block",
+                      matched_invariant="hook-owned", reason=reason)
             block(reason)
             return
         if targets and all(is_process_file(t) for t in targets):
+            log_event("allow", hook="pre", tool=tool, decision="allow",
+                      matched_invariant="process-exemption")
             return
         problems, warnings = artifact_problems(state)
         _log_warnings("pre", warnings)
         if problems:
             reason = mutation_block_reason(problems)
-            log_event("block", hook="pre", tool=tool,
-                      invariant="artifacts", reason=reason)
+            log_event("block", hook="pre", tool=tool, decision="block",
+                      matched_invariant="artifacts", reason=reason)
             block(reason)
+        else:
+            log_event("allow", hook="pre", tool=tool, decision="allow",
+                      matched_invariant="artifacts")
         return
 
     if tool not in WRITE_TOOLS:
@@ -702,26 +940,56 @@ def handle_pre(payload):
     owned = next((t for t in targets if is_hook_owned(t)), None)
     if owned:
         reason = hook_owned_reason(owned)
-        log_event("block", hook="pre", tool=tool,
-                  invariant="hook-owned", reason=reason)
+        log_event("block", hook="pre", tool=tool, decision="block",
+                  matched_invariant="hook-owned", reason=reason)
         block(reason)
         return
     if targets and all(is_process_file(t) for t in targets):
+        log_event("allow", hook="pre", tool=tool, decision="allow",
+                  matched_invariant="process-exemption")
         return
 
     problems, warnings = artifact_problems(state)
     _log_warnings("pre", warnings)
     if problems:
         reason = mutation_block_reason(problems)
-        log_event("block", hook="pre", tool=tool,
-                  invariant="artifacts", reason=reason)
+        log_event("block", hook="pre", tool=tool, decision="block",
+                  matched_invariant="artifacts", reason=reason)
         block(reason)
+    else:
+        log_event("allow", hook="pre", tool=tool, decision="allow",
+                  matched_invariant="artifacts")
+
+
+def _subagent_response_failed(payload):
+    """Best-effort detection of a failed run_subagent call from a
+    PostToolUse payload. Unknown/missing response → not failed (compat)."""
+    for key in ("tool_response", "tool_result", "result", "response"):
+        resp = payload.get(key)
+        if resp is None:
+            continue
+        if isinstance(resp, dict):
+            if resp.get("is_error") or resp.get("error") or resp.get("failed"):
+                return True
+            if str(resp.get("status") or "").lower() in (
+                    "error", "failed", "denied"):
+                return True
+        elif isinstance(resp, str) and re.search(
+                r"(?i)\b(error|failed|denied)\b", resp[:400]):
+            return True
+    if payload.get("error") or payload.get("is_error"):
+        return True
+    return False
 
 
 def handle_post(payload):
     """Validate process artifacts after they are written. The write itself is
     not rolled back, but an invalid artifact is marked in state and does not
-    close the gate — the next mutation and Stop stay blocked."""
+    close the gate — the next mutation and Stop stay blocked.
+
+    For run_subagent, a PostToolUse failure response revokes the evidence
+    recorded at PreToolUse (attempt alone no longer closes the gate when
+    the platform reports the call failed)."""
     state = load_state()
     if not state.get("active"):
         return
@@ -730,6 +998,32 @@ def handle_post(payload):
 
     tool = payload.get("tool_name") or ""
     tool_input = payload.get("tool_input") or {}
+
+    if SUBAGENT_TOOL_RE.search(tool):
+        evidence = state.setdefault("evidence", {})
+        profile = _subagent_profile(tool_input)
+        if _subagent_response_failed(payload):
+            evidence["subagent_used"] = False
+            if "reviewer" in profile:
+                evidence["reviewer_used"] = False
+            evidence["subagent_failed"] = True
+            try:
+                save_state(state)
+            except Exception:
+                pass
+            log_event("subagent-failed", hook="post", tool=tool,
+                      decision="evidence-revoked", profile=profile or None,
+                      reason="run_subagent завершился ошибкой — "
+                             "evidence не засчитан")
+            context("PostToolUse",
+                    "process-gate: run_subagent завершился ошибкой — "
+                    "subagent/review gates не засчитаны; нужен успешный "
+                    "вызов или явный pending.")
+            return
+        log_event("subagent-completed", hook="post", tool=tool,
+                  decision="evidence", profile=profile or None)
+        return
+
     if tool in EXEC_TOOLS:
         command = (tool_input.get("command") or tool_input.get("text_input")
                    or tool_input.get("bytes_input") or "")
@@ -756,12 +1050,12 @@ def handle_post(payload):
             invalid[label] = errors
             problems.append(f"{label}: " + "; ".join(errors))
             log_event("artifact-invalid", hook="post", tool=tool,
-                      artifact=label, errors=errors)
+                      decision="mark", artifact=label, errors=errors)
         else:
             if invalid.pop(label, None) is not None:
                 log_event("artifact-fixed", hook="post", artifact=label)
             log_event("artifact-valid", hook="post", tool=tool,
-                      artifact=label)
+                      decision="allow", artifact=label)
         for w in warnings:
             notes.append(f"{label}: {w}")
             log_event("artifact-warning", hook="post",
@@ -801,8 +1095,8 @@ def handle_stop(payload):
             save_state(state)
         except Exception:
             pass
-        log_event("stop-skip", hook="stop",
-                  note="stop_hook_active: повторный stop не блокируется")
+        log_event("stop-skip", hook="stop", decision="allow",
+                  reason="stop_hook_active: повторный stop не блокируется")
         return
 
     req = state.get("requirements") or {}
@@ -826,6 +1120,8 @@ def handle_stop(payload):
             save_state(state)
         except Exception:
             pass
+        log_event("allow", hook="stop", decision="allow",
+                  matched_invariant="gates")
         return
 
     reason = (
@@ -835,7 +1131,8 @@ def handle_stop(payload):
         "не выдумывай выполнение: явно перечисли gate=pending, причину режима и что должно быть выполнено после перехода в Code/Accept Edits/Smart/Bypass. "
         "Это одноразовый stop-gate; повторное завершение не блокируется, но pending обязан быть в финальном ответе."
     )
-    log_event("block", hook="stop", invariant="gates", reason=reason)
+    log_event("block", hook="stop", decision="block",
+              matched_invariant="gates", reason=reason)
     block(reason)
 
 
@@ -938,7 +1235,8 @@ def handle_precompact(payload):
             except Exception:
                 written = ""
         if written:
-            log_event("emergency-checkpoint", hook="precompact", file=written)
+            log_event("emergency-checkpoint", hook="precompact",
+                      decision="allow", file=written)
     msg = "Перед компакцией обязателен полноценный /process-story:checkpoint: hook сохраняет только аварийный минимум, не состояние рассуждений."
     if written:
         msg += f" Аварийный snapshot записан: {written}. Он НЕ закрывает checkpoint-gate: после компакции сначала восстанови состояние из него, workflow-log и stage-log, затем запиши полноценный CHECKPOINT.md."
@@ -966,7 +1264,8 @@ def cmd_validate_artifacts():
             ok = False
     print(json.dumps({"ok": ok, "artifacts": report},
                      ensure_ascii=False, indent=2))
-    log_event("validate-artifacts", ok=ok)
+    log_event("validate-artifacts", decision="allow" if ok else "block",
+              ok=ok)
     return 0 if ok else 1
 
 
@@ -976,8 +1275,8 @@ def main():
     event = sys.argv[1] if len(sys.argv) > 1 else ""
     try:
         payload = read_payload()
-        log_event("invoke", hook=event,
-                  tool=payload.get("tool_name"),
+        log_event("invoke", hook=event, decision="invoke",
+                  tool_name=payload.get("tool_name"),
                   session_id=payload.get("session_id"),
                   prompt_id=payload.get("prompt_id"))
         if event == "prompt":
@@ -991,7 +1290,8 @@ def main():
         elif event == "precompact":
             handle_precompact(payload)
     except Exception as e:
-        log_event("gate-error", hook=event, error=repr(e))
+        log_event("gate-error", hook=event, decision="error",
+                  fail_open_error=repr(e))
         if event in ("pre", "stop"):
             block(f"process-gate: ошибка гейта ({e!r}) — fail-closed. "
                   "Проверь вручную: process-gate.py validate-artifacts")

@@ -44,7 +44,9 @@
       "type": "object",
       "required": ["subagent_used", "reviewer_used"],
       "properties": {
+        "subagent_attempted": {"type": "boolean"},
         "subagent_used": {"type": "boolean"},
+        "subagent_failed": {"type": "boolean"},
         "reviewer_used": {"type": "boolean"}
       },
       "additionalProperties": false
