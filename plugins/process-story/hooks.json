@@ -23,7 +23,7 @@
   ],
   "PreToolUse": [
     {
-      "matcher": "run_subagent|subagent|edit|write|notebook_edit|exec",
+      "matcher": "^(run_subagent|edit|write|apply_patch|notebook_edit|exec|write_to_process)$",
       "hooks": [
         {
           "type": "command",
@@ -46,7 +46,7 @@
   ],
   "PreCompact": [
     {
-      "matcher": "manual|auto",
+      "matcher": "",
       "hooks": [
         {
           "type": "command",

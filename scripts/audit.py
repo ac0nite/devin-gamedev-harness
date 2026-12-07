@@ -16,7 +16,7 @@ PLUGINS = os.path.join(ROOT, 'plugins')
 
 VALID_HOOK_EVENTS = {
     'PreToolUse', 'PostToolUse', 'PermissionRequest', 'UserPromptSubmit',
-    'Stop', 'PreCompact', 'PostCompact', 'PostCompaction',
+    'Stop', 'PreCompact', 'PostCompaction',
     'SessionStart', 'SessionEnd',
 }
 RULE_RE = re.compile(r'^(Exec|Read|Write|Fetch|Mcp)\(.+\)$')

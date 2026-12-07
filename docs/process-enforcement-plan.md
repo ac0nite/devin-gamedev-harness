@@ -65,6 +65,11 @@ permissions, файлы состояния, вызовы инструменто�
 истины для критериев приёмки; добавление verifiable-правила без записи в
 реестре — ошибка процесса.
 
+Обязательные элементы поведения, которые ни один hook не может проверить,
+не считаются гейтами и регистрируются как judgment/advisory. Пример:
+присутствие списка pending в финальном ответе — `Stop` получает только
+`stop_hook_active`, текст ответа hook недоступен.
+
 Scope инвариантов двойной:
 
 - **product invariants** — процессные gates внутри потребляющих проектов
@@ -79,11 +84,15 @@ Scope инвариантов двойной:
 - **actionable block**: reason содержит конкретное действие починки
   (команда, путь, пример). Блокировка без пути наружу запрещена — агент
   обязан иметь возможность сам довести состояние до зелёного.
-- **fail-closed для критичных инвариантов**: дефолт платформы — non-2 exit
-  логируется и пропускает (fail-open). Гейт критичного инварианта обязан
-  ловить собственные ошибки и маппить их в `decision: block` с reason
-  «gate error, run X». Список критичных — в реестре. Некритичные гейты
-  могут fail-open, чтобы падение гейта не останавливало работу целиком.
+- **fail-closed для критичных инвариантов**: дефолт платформы — non-2 exit,
+  таймаут и нечитаемый вывод логируются и пропускают (fail-open). Гейт
+  критичного инварианта обязан ловить собственные ошибки и маппить их в
+  `decision: block` с reason «gate error, run X». Два случая, которые
+  скрипт fail-closed сделать не может: таймаут платформы (убитый hook не
+  вернёт block) — закрывается только дублем на уровне 5; и `|| true` в
+  команде hook (превращает падение скрипта в exit 0) — запрещён в командах
+  критичных гейтов. Список критичных — в реестре. Некритичные гейты могут
+  fail-open, чтобы падение гейта не останавливало работу целиком.
 - **идемпотентность**: повторный запуск на том же состоянии даёт тот же
   результат; гейт — чистая функция состояния ФС и входа hook.
 - **timeout задан явно** на каждом hook. Ширина matcher — минимально
@@ -103,18 +112,26 @@ Scope инвариантов двойной:
    workflow-log.
 2. `UserPromptSubmit` классифицирует нетривиальные задачи и инжектирует
    обязательный порядок на каждый активный ход.
-3. `PreToolUse` блокирует `edit/write` и очевидные shell mutations до свежих
-   `CHECKPOINT.md` и `.devin/stage-log.md`.
+3. `PreToolUse` блокирует `edit`/`write`/`apply_patch` и очевидные shell
+   mutations (`exec`, `write_to_process`) до свежих `CHECKPOINT.md` и
+   `.devin/stage-log.md`.
 4. `Stop` один раз блокирует молчаливое завершение с missing gates, затем
    требует явный pending-отчёт вместо бесконечного цикла.
 5. `PreCompact` пишет минимальный аварийный checkpoint, если агент не успел
-   сохранить полноценный.
+   сохранить полноценный. **Неверифицировано**: событие отсутствует в
+   документированном списке хуков, а исходный matcher `manual|auto` на
+   non-tool событии по спецификации совпасть не мог (нет `tool_name`).
+   Matcher исправлен на `""`; факт срабатывания проверяется эмпирически
+   в P5 — до этого P0#5 нельзя считать рабочим.
 6. Managed-блок `AGENTS.md` потребляющего проекта теперь содержит runtime
    contract и обновляется при `Devin → Update`, а не только при первой
    установке.
 
-Ограничение P0: enforcement проверяет наличие и свежесть артефактов, но не их
-семантическое качество; shell mutation detection эвристический.
+Ограничения P0: enforcement проверяет наличие и свежесть артефактов, но не их
+семантическое качество; shell mutation detection эвристический (расширение —
+P6); MCP write-tools не перекрыты; `.devin/process-events.jsonl` пока не
+пишется (требование наблюдаемости выполнено начиная с P1); state-файл гейта
+доступен агенту на запись до введения deny в P9.
 
 ## Целевая модель состояния
 
@@ -157,8 +174,8 @@ inactive
 | Reviewer subagent | выполнять, если он read-only | в Plan/Ask недоступен вместе с `run_subagent` | platform-dependent |
 | Составление patch/plan без применения | выполнять | поддержано концептуально | harness |
 | Project mutations | запрещены | корректно запрещены | платформа |
-| Запись process-control artifacts | желательно разрешить точечно или выполнять через hook-side writer | сейчас зависит от платформенной фильтрации write tools | platform-dependent + harness |
-| Финальный ответ | обязан включать gates/pending | enforce'ится частично Stop hook | harness |
+| Запись process-control artifacts | разрешить точечно write-allowlist; запись со стороны hooks уже работает в любом режиме (hooks — обычные процессы) | агентская запись зависит от платформенной фильтрации write tools | platform-dependent + harness |
+| Финальный ответ | обязан включать gates/pending | advisory: одноразовый Stop-reminder; текст ответа hook не проверяет | harness |
 
 Platform-dependent минимум, без которого требование не может быть выполнено
 полностью:
@@ -168,10 +185,14 @@ Platform-dependent минимум, без которого требование 
    запрещать write-capable `subagent_general`.
 2. Разрешить write operations только для allowlist process-control paths:
    `CHECKPOINT.md`, `.devin/stage-log.md`, `.devin/workflow-log.md`,
-   `.devin/handoff-prompt.md`, `.devin/process-state.json`.
-3. Либо предоставить hook-side API/конвенцию, через которую hooks могут
-   атомарно записывать control-plane artifacts даже в read-only режиме без
-   открытия общей записи в проект.
+   `.devin/handoff-prompt.md`. State/events-файлы (`process-state.json`,
+   `process-gate-state.json`, `process-events.jsonl`, `skill-activation.json`)
+   в allowlist не входят: их пишут только hooks, агентской записи в них быть
+   не должно — иначе гейт отключается одной правкой state (P9).
+
+Отдельный hook-side API не нужен: hooks — обычные процессы и уже пишут
+control-plane artifacts в любом режиме (так работает `process-gate.py`).
+Платформенная зависимость остаётся только для agent-side записи.
 
 До реализации этих платформенных изменений Harness обязан не имитировать
 выполнение: недоступные gates фиксируются `pending(plan-ask-tool-filtered)`.
@@ -189,9 +210,13 @@ Platform-dependent минимум, без которого требование 
    - запрет пустых шаблонных строк;
    - pending нельзя скрывать;
    - workflow entry содержит дату, действие, проверку/либо explicit pending.
-3. `PostToolUse` на запись процессных файлов валидирует содержимое и блокирует
-   пустую формальную запись.
+3. `PostToolUse` на запись процессных файлов валидирует содержимое и помечает
+   невалидный artifact: сама запись постфактум не откатывается, но файл не
+   закрывает gate — следующие mutations и `Stop` блокируются до исправления.
 4. `Stop` проверяет не только mtime, но и валидность artifact.
+5. `.devin/process-events.jsonl`: каждый вызов hook пишет событие — event,
+   tool_name, session/prompt ids, decision, reason, matched invariant и
+   fail-open error. Иначе требование наблюдаемости остаётся декларативным.
 
 Критерий приёмки: файл-пустышка не закрывает gate; в отчёте hook названо,
 какое поле отсутствует.
@@ -341,15 +366,20 @@ GDD/TDD запускает всегда; явный override воспроизв�
      reviewer;
    - implementation review → `reviewer`;
    - фактология/реверс → reviewer reverse mode.
-2. Hook должен распознавать не только сам `run_subagent`, но и профиль из
-   tool input; evidence bits разделяются на explore/reviewer/plan-reviewer.
+2. Hook распознаёт `run_subagent` точным матчем (`^run_subagent$`; подстрока
+   `subagent` ошибочно засчитывала `read_subagent`) и читает профиль из поля
+   `profile` tool input; evidence bits разделяются на
+   explore/reviewer/plan-reviewer. Подстрока «review» в тексте задачи
+   reviewer-gate не засчитывает — только профиль.
 3. Для background subagents `PostToolUse`/completion должно быть привязано к
    prompt/state, чтобы нельзя было засчитать старый запуск.
 4. Добавить cost policy: один обязательный reviewer для нетривиального этапа,
    fanout ограничен разумным числом параллельных задач; пользователь может
    явно расширить.
-5. Если subagent отключён настройкой `subagents_enabled=false` или org policy,
-   gate не silently skip: `pending(subagents-disabled)`.
+5. Если subagent отключён настройкой или org policy, gate не silently skip:
+   `pending(subagents-disabled)`. Имя настройки (`subagents_enabled`) не
+   подтверждено документацией — фактический ключ проверить при реализации;
+   отключение детектируется по реальной причине отказа `run_subagent`.
 
 Критерий приёмки: self-review и unrelated subagent не закрывают review gate;
 отчёт содержит профиль и verdict.
@@ -360,6 +390,11 @@ GDD/TDD запускает всегда; явный override воспроизв�
    рассуждений.
 2. `PreCompact` сохраняет аварийный минимум всегда, когда активен нетривиальный
    процесс; при наличии свежего checkpoint hook обновляет только event log.
+   Предварительно — эмпирическая верификация: событие недокументировано.
+   Лог-хук с matcher `""` + реальная компакция. Если событие на целевой
+   версии платформы не fire'ит, аварийный snapshot в момент компакции
+   недостижим: fallback — обязательный checkpoint + восстановление в
+   `PostCompaction`; platform gap фиксируется в реестре.
 3. `PostCompaction` обязан восстановить состояние из checkpoint/stage-log до
    продолжения любой работы.
 4. `session-handoff` генерирует промт только после валидного checkpoint.
@@ -372,13 +407,25 @@ HEAD, dirty files, исходный prompt, следующий шаг и pending
 
 ## P6 — enforcement безопасности и shell coverage
 
-1. Расширить shell parser для очевидных mutations: redirection, `sed -i`,
-   `perl -pi`, `tee`, `mv/cp/mkdir/touch/rm`, mutating git.
-2. Не пытаться доказать произвольный shell: неизвестные write-capable команды
+1. Перекрыть все write-capable каналы, а не только `edit`/`write`/`exec`:
+   `apply_patch` (пути извлекаются из patch-текста; patch только на
+   process-файлы разрешён до артефактов) и `write_to_process` входят в
+   matcher. `write_to_process` — частичное покрытие: hook видит текст каждого
+   ввода, но не состояние уже открытой интерактивной сессии (`cat > f`,
+   heredoc) — остаточный риск фиксируется в реестре вместе с MCP write-tools.
+2. Расширить shell parser для очевидных mutations: redirection, `sed -i`,
+   `perl -pi`, `tee`, `mv/cp/mkdir/touch/rm`, mutating git. Process-exemption
+   — только когда все write-targetы команды — process artifacts; команда,
+   смешивающая process и project файлы (`echo > CHECKPOINT.md; echo > src.txt`),
+   трактуется как project mutation.
+3. Git-вызовы парсятся, а не матчатся подстрокой: `git -C`, `git --no-pager`,
+   `git -c k=v commit` обходят матч на `git commit`; commit-gate определяет
+   подкоманду после global-флагов.
+4. Не пытаться доказать произвольный shell: неизвестные write-capable команды
    в strict mode помечаются ask/block по project policy.
-3. Оставить read-only команды свободными: `git status/diff/log/show`, тесты
+5. Оставить read-only команды свободными: `git status/diff/log/show`, тесты
    без записи в проект, search/read.
-4. Не использовать hook enforcement как security boundary для вредоносного
+6. Не использовать hook enforcement как security boundary для вредоносного
    агента; это процессный gate, а не sandbox. Security boundary — permissions
    и OS sandbox.
 
@@ -432,26 +479,46 @@ enforcement-механизмов — обязательная часть сис�
 
 | Инвариант | Предикат | Гейт | Уровень |
 |---|---|---|---|
-| `.meta` для каждого нового файла, уникальный GUID | `audit.py validate` | `PreToolUse` на write/edit: `.meta` генерируется скриптом или запись блокируется; ручная правка `.meta` — deny | 2 + 5 |
-| `audit.py validate` перед коммитом | exit 0 | `PreToolUse(exec "git commit")` запускает audit и блокирует при ошибках | 2 + 5 |
-| Запрет бампа версии в рабочих ветках | diff `package.json.version` vs base branch | `PreToolUse` на edit/write `package.json` + CI-проверка | 2 + 5 |
-| Трейлеры/подписи инструментов в сообщениях коммитов | regex на commit message | `PreToolUse` на `git commit` | 2 |
+| `.meta` для каждого нового файла, уникальный GUID | `audit.py validate` | Запись нового файла разрешена; `.meta` генерируется скриптом; до её появления следующие непроцессные mutations блокируются — порядок как у checkpoint-gate (блокировать создание файла из-за отсутствия `.meta` нельзя: `.meta` для несуществующего файла не создать, блокировка была бы недостижимой) | 2 + 5 |
+| Запрет ручной правки/удаления `.meta` | удаление — orphan/missing в `audit.py validate`; правка — diff-предикат: `.meta` изменён при неизменном target-файле или нестабильный GUID (`audit.py` правку не детектирует) | `deny Write(**/*.meta)` на канале edit/write; exec-канал (`sed -i`) покрывает только дубль на уровне 5 | 3 + 5 |
+| `audit.py validate` перед коммитом | exit 0 | `PreToolUse` на exec: git-вызов с подкомандой `commit` (парсинг по P6.3, не подстрока) запускает audit и блокирует при ошибках; `Stop` при незакоммиченных изменениях прогоняет audit — файл без `.meta`, оставшийся незакоммиченным, иначе не ловится до CI | 2 + 5 |
+| Запрет бампа версии в рабочих ветках | diff поля `version` в `package.json` vs merge-base | `PreToolUse` на edit/write `package.json` — проверяет, что правка затрагивает поле `version` (не блокировать любые правки файла); дубль в commit-gate и CI: `sed -i` через exec минует tool-гейт | 2 + 5 |
+| Трейлеры/подписи инструментов в сообщениях коммитов | regex на commit message | `PreToolUse` на `git commit` + CI-проверка message | 2 + 5 |
 
 ### Защита гейтов
 
-Файлы enforcement (`plugins/*/hooks.json`, `plugins/*/hooks/*`,
-`.devin/hooks.v1.json`, `scripts/audit.py`, CI-манифесты) — protected
-surface:
+Protected surface — не только исполнители гейтов, но и файлы, через которые
+гейт отключается: `plugins/*/hooks.json`, `plugins/*/hooks/*`,
+`.devin/hooks.v1.json`, `scripts/audit.py`, CI-манифесты, конфиги прав
+`.devin/config.json` и `.devin/config.local.json` (там живут deny-правила)
+и state/events-файлы гейта (`.devin/process-state.json`,
+`.devin/process-gate-state.json`, `.devin/process-events.jsonl`,
+`.devin/skill-activation.json`).
 
-- `deny Write(...)` на hooks-конфиги и gate-скрипты в `.devin/config.json`
-  репозитория и в managed-части устанавливаемого пакета; легитимные
-  изменения — только через PR с review;
+- `deny Write(...)` на весь protected surface в `.devin/config.json`
+  репозитория и в managed-части устанавливаемого пакета. Hooks пишут
+  state/events собственным процессом — Write-deny им не мешает; агент не
+  может ни стереть deny-правила, ни отключить процесс записью
+  `{"active": false}` в state. Легитимные изменения — только через PR
+  с review;
+- эмпирически проверить precedence до опоры на deny: документально
+  гарантирована непереопределяемость только org-level правил. Если allow
+  из `.devin/config.local.json` (уровень выше проектного) перебивает
+  project deny — а gitignored-файл невидим для CI — deny становится
+  недостаточным и обязателен org-level. Результат проверки фиксируется
+  в реестре;
 - CODEOWNERS/required reviewers на protected surface в репозитории;
 - self-test в CI: pipeline запускает канареечные нарушения (коммит без
   `.meta`, прямая правка `.meta`, бамп версии в ветке) и падает, если
   гейт не сработал; отсутствие или отключение гейта = провал сборки;
-- там, где доступна org-level конфигурация, deny выносится на уровень,
-  непереопределяемый проектным конфигом.
+- уровень 4 (OS sandbox) для инвариантов репозитория не достижим:
+  edit/write-инструменты работают вне песочницы даже в Autonomous.
+  Для exec-канала sandbox ограничивает запись, но не покрывает весь путь —
+  опора на уровни 3 и 5;
+- при включении существующих гейтов в список критичных их команды
+  переводятся на fail-closed: `|| true` в текущих командах
+  `plugins/process-story/hooks.json` (все P0-гейты) убирается — иначе
+  падение скрипта превращается в молчаливый exit 0.
 
 ### Уровень 5 (граница репозитория)
 
@@ -484,4 +551,6 @@ workflow-log. Это закроет главный оставшийся обхо
 
 Параллельный workstream — P9: self-enforcement репозитория не зависит от P1
 и закрывает инварианты, которые сегодня держатся только на тексте
-`AGENTS.md`. Первый артефакт P9 — `docs/harness-invariants.md`.
+`AGENTS.md`. Первые артефакты P9 — `docs/harness-invariants.md` и две
+эмпирические проверки: precedence `config.local.json` vs project deny и
+срабатывание `PreCompact` (P5).

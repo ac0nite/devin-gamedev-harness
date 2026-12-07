@@ -54,12 +54,25 @@ REVIEW_RE = re.compile(
 NO_SUBAGENT_RE = re.compile(r"(без\s+субагент|не\s+используй\s+субагент|no\s+subagent)", re.IGNORECASE)
 NO_REVIEW_RE = re.compile(r"(без\s+ревью|не\s+нужно\s+ревью|no\s+review)", re.IGNORECASE)
 
-SUBAGENT_TOOL_RE = re.compile(r"(^run_subagent$|subagent)", re.IGNORECASE)
-WRITE_TOOLS = {"edit", "write", "notebook_edit"}
+SUBAGENT_TOOL_RE = re.compile(r"^run_subagent$")
+WRITE_TOOLS = {"edit", "write", "notebook_edit", "apply_patch"}
 EXEC_WRITE_RE = re.compile(
     r"(?:^|[;&|])\s*(?:rm|mv|cp|mkdir|touch|tee|chmod|sed\s+-i|perl\s+-[^\s]*i|"
     r"git\s+(?:add|commit|apply|checkout|restore|mv|rm))\b|(?:^|[^>])>>?(?!\s*(?:&|/dev/null))",
     re.IGNORECASE,
+)
+REDIRECT_TARGET_RE = re.compile(r"(?:^|[^>])>>?\s*([^\s;&|><]+)")
+MUTATING_CMD_RE = re.compile(
+    r"(?:^|[;&|])\s*(?:rm|mv|cp|mkdir|touch|tee|chmod|sed\s+-i\S*|"
+    r"perl\s+-[^\s]*i\S*|git\s+(?:add|commit|apply|checkout|restore|mv|rm))\b([^;&|]*)",
+    re.IGNORECASE,
+)
+PATCH_TARGET_RE = re.compile(
+    r"^\*\*\*\s*(?:Add|Update|Delete)\s+File:\s*(\S.*?)\s*$"
+    r"|^\*\*\*\s+Move\s+to:\s*(\S.*?)\s*$"
+    r"|^diff --git\s+a/(\S+)\s+b/(\S+)"
+    r"|^(?:---|\+\+\+)\s+[ab]/(\S+)",
+    re.MULTILINE,
 )
 PROCESS_BASENAMES = {"CHECKPOINT.md"}
 PROCESS_SUFFIXES = (
@@ -124,16 +137,38 @@ def is_process_file(path):
     return any(rel.endswith(suffix) or rel == suffix for suffix in PROCESS_SUFFIXES)
 
 
-def is_process_exec(command):
-    c = normalized_path(command).lower()
-    process_names = (
-        "checkpoint.md",
-        ".devin/stage-log.md",
-        ".devin/workflow-log.md",
-        ".devin/workflow-log-archive.md",
-        ".devin/handoff-prompt.md",
-    )
-    return any(name in c for name in process_names)
+def _iter_strings(obj):
+    if isinstance(obj, str):
+        yield obj
+    elif isinstance(obj, dict):
+        for v in obj.values():
+            yield from _iter_strings(v)
+    elif isinstance(obj, list):
+        for v in obj:
+            yield from _iter_strings(v)
+
+
+def apply_patch_targets(tool_input):
+    """File paths touched by an apply_patch call (OpenAI and unified-diff formats)."""
+    targets = []
+    for text in _iter_strings(tool_input):
+        for m in PATCH_TARGET_RE.finditer(text):
+            targets.extend(g for g in m.groups() if g)
+    return targets
+
+
+def exec_write_targets(command):
+    """Paths a shell snippet likely writes to: redirect targets and mutating-command args."""
+    targets = []
+    for m in REDIRECT_TARGET_RE.finditer(command):
+        t = m.group(1)
+        if not t.startswith("&") and not t.startswith("/dev/"):
+            targets.append(t)
+    for m in MUTATING_CMD_RE.finditer(command):
+        for tok in m.group(1).split():
+            if not tok.startswith("-") and tok not in ("&&", "||"):
+                targets.append(tok)
+    return targets
 
 
 def classify(prompt):
@@ -264,8 +299,8 @@ def handle_pre(payload):
 
     if SUBAGENT_TOOL_RE.search(tool):
         evidence["subagent_used"] = True
-        blob = json.dumps(tool_input, ensure_ascii=False).lower()
-        if "reviewer" in blob or "plan-reviewer" in blob or "review" in blob:
+        profile = str(tool_input.get("profile") or "").lower()
+        if "reviewer" in profile:
             evidence["reviewer_used"] = True
         try:
             save_state(state)
@@ -273,9 +308,17 @@ def handle_pre(payload):
             pass
         return
 
-    if tool == "exec":
-        command = tool_input.get("command") or ""
-        if not command or not EXEC_WRITE_RE.search(command) or is_process_exec(command):
+    if tool in ("exec", "write_to_process"):
+        command = (
+            tool_input.get("command")
+            or tool_input.get("text_input")
+            or tool_input.get("bytes_input")
+            or ""
+        )
+        if not command or not EXEC_WRITE_RE.search(command):
+            return
+        targets = exec_write_targets(command)
+        if targets and all(is_process_file(t) for t in targets):
             return
         missing = artifact_missing(state)
         if missing:
@@ -285,14 +328,19 @@ def handle_pre(payload):
     if tool not in WRITE_TOOLS:
         return
 
-    path = (
-        tool_input.get("file_path")
-        or tool_input.get("path")
-        or tool_input.get("notebook_path")
-        or ""
-    )
-    if is_process_file(path):
-        return
+    if tool == "apply_patch":
+        targets = apply_patch_targets(tool_input)
+        if targets and all(is_process_file(t) for t in targets):
+            return
+    else:
+        path = (
+            tool_input.get("file_path")
+            or tool_input.get("path")
+            or tool_input.get("notebook_path")
+            or ""
+        )
+        if is_process_file(path):
+            return
 
     missing = artifact_missing(state)
     if missing:
