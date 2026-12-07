@@ -10,6 +10,15 @@
     "session_id": {"type": ["string", "null"]},
     "prompt_id": {"type": ["string", "null"]},
     "active": {"type": "boolean"},
+    "mode": {
+      "type": "string",
+      "enum": ["normal", "manual", "strict"],
+      "description": "process:manual — напоминания без blocking; process:strict — все gates обязательны, pending-декларации не принимаются."
+    },
+    "ambiguous": {
+      "type": "boolean",
+      "description": "Prompt не покрыт детерминированными правилами — fail-closed в active (событие classify-ambiguous)."
+    },
     "status": {
       "type": "string",
       "enum": [
@@ -71,6 +80,21 @@
         "type": "array",
         "items": {"type": "string"}
       }
+    },
+    "overrides": {
+      "type": "object",
+      "description": "Пользовательские overrides prompt'а: имя → совпавший фрагмент («без ревью», «process:strict»). Применяются только к process gates.",
+      "additionalProperties": {"type": "string"}
+    },
+    "disabled_gates": {
+      "type": "array",
+      "description": "Gates, выключенные overrides («какой gate и почему» — см. overrides).",
+      "items": {"type": "string"}
+    },
+    "manual_pending": {
+      "type": "array",
+      "description": "Невыполненные gates, зафиксированные при завершении в manual-режиме (напоминание вместо блока).",
+      "items": {"type": "string"}
     },
     "completed": {"type": "boolean"},
     "completed_with_pending_or_explicit_report": {"type": "boolean"},

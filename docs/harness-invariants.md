@@ -45,6 +45,9 @@ exit code всегда 0 — ошибки парсятся из stdout по пр
 | Evidence `run_subagent` = результат, не только попытка | `PreToolUse` ставит `subagent_attempted`+`used`; `PostToolUse` на `run_subagent` при ошибке в `tool_response` отзывает used/reviewer_used (`_subagent_response_failed` :964) | 2 | `_record_subagent_attempt` (:865) в `handle_pre`; ветка `run_subagent` в `handle_post` (:985), matcher `PostToolUse` включает `run_subagent` | платформа без PostToolUse для `run_subagent` — evidence остаётся попыткой (P0-поведение, осознанный residual); подделка `tool_response` агентом невозможна — payload пишет платформа | verdict субагента не проверяется содержательно — успешный пустой запуск засчитывается |
 | Наблюдаемость: каждый hook-вызов → `.devin/process-events.jsonl` | uniform-запись `log_event` (:192): event, decision (invoke/allow/block/mark/evidence/error), reason, matched_invariant, tool_name, session/prompt ids, fail_open_error | 2 | `main` + все handlers | файл пишется процессом hook — недоступен для подделки через tool calls, доступен через residual exec | events-лог не подписан; агент с exec может дописать/обрезать файл — аудит-честность держится на уровне репо-политики проекта |
 | `process-state.json` соответствует схеме | при каждом `save_state` state валидируется по `process-state.schema.json`; расхождение → событие `state-schema-error` | 2 | `save_state` (:308) | мигрированный legacy-state до первого prompt-перехода даёт warning-событие — intentional | проверка после факта записи не отклоняет state — observability, не constraint |
+| Точная классификация задачи — deterministic (P3) | verdict-цепочка `classify` (:488): overrides → mutation-intent (`MUTATION_VERB_RE` :82 + `MUTATION_TARGET_RE` :92) → question-strong (`QUESTION_RE` :107, стоп-слово в начале) → nontrivial (`NONTRIVIAL_RE` :57) → question-weak/short → ambiguous-fallback → active; правило-срабатывание пишется `matched_rule` в `classify`-event | 2 | `handle_prompt` (:1015); `classify-ambiguous` event (:1033) | формулировка вне словарей (semantic gap по определению детерминированного подхода) | неоднозначный prompt активирует консервативно (fail-closed → `ambiguous` флаг в state + событие) — цена: лишний процесс на false-positive, не пропуск |
+| Пользовательские overrides — единый словарь (P3) | `OVERRIDE_RES` (:120): `no-harness` (`BYPASS_RE` :48, расширен семантическими opt-out «без лишних шагов/документов», «просто сделай») → процесс выкл; `no-subagents`/`no-review` → точечные gates; `process:strict`/`process:manual` → режимы state.mode; strict конфликт с weaker overrides → `override-conflict` event (:1040) | 2 | `find_overrides` (:478) в `classify`; merge override-only prompt'ов (`override_only` :539 + `FILLER_RE` :133) через `apply_overrides` (:962) → `overrides-applied` event (:1052) | semantic opt-out вне словаря не ловится детерминированно (закрытие тем же путём — расширение словаря); override-фразы содержат nontrivial-слова («ревью», «баг» в «субагентов») — поэтому override-only детектируется по остатку после вычитания директив | overrides действуют только на process gates: hook-owned файлы, fail-closed launcher, запись events не отключаются никаким override (в т.ч. manual — канарейка `manual:hook-owned-still-blocked`) |
+| Видимость overrides в state и отчётах (P3) | `state.overrides`/`mode`/`disabled_gates`/`ambiguous` пишутся при classify и merge; `_overrides_summary` (:584) вставляется в prompt-context и stop-reason; manual → `manual-warn` events (:1207, :1244, :1437) + `manual_pending` в state (:1434) + финал помечается `done-with-explicit-pending` | 2 | `handle_prompt`/`handle_pre`/`handle_stop` | — | manual-режим не блокирует мутации и stop — это декларированное поведение, а не обход |
 
 Статусы переходов — `process-state.json`, схема
 `plugins/process-story/schemas/process-state.schema.json`, монотонные
@@ -169,19 +172,21 @@ org-level (план P9) или hook-уровень.
   `Devin.app/…/devin/bin/devin` — `devin` не в PATH):
   - тривиальный prompt → `classify: active=false`, hooks пишут
     `process-events.jsonl` + `process-state.json` — проводка живая;
-  - **gap (platform-verified)**: prompt `Создай файл src/Player.cs с
-    классом Player` → `classify: active=false` — `NONTRIVIAL_RE`
-    (process-gate.py:54) не покрывает формулировки «создай файл» /
-    `create`; gate не активировался, мутации проходили без блоков.
+  - **gap (platform-verified, закрыт в P3)**: prompt `Создай файл
+    src/Player.cs с классом Player` → `classify: active=false` —
+    `NONTRIVIAL_RE` не покрывал формулировки «создай файл» / `create`;
+    gate не активировался, мутации проходили без блоков.
     Наблюдавшийся в прогоне процесс (checkpoint → stage-log →
     mutation → reviewer → workflow-log → done) — добровольное
     следование always-on `AGENTS.md` плагина, не enforcement:
     агент ведёт себя правильно по advisory-правилу даже при
-    неактивном гейте, что маскирует провал классификации. Вывод:
-    классификация — слабое звено цепочки «activation → enforcement»
-    (вход в P3); для прогона блок-пути на платформе канареечный
-    prompt должен содержать ключи классификатора («реализуй», «задача»,
-    «исправь»).
+    неактивном гейте, что маскирует провал классификации. Урок:
+    без `matched_rule` в events промах классификации невидим.
+    **Закрыто** правилом `mutation-intent` (`MUTATION_VERB_RE` :82 +
+    `MUTATION_TARGET_RE` :92) — канарейка `classify[4]` в
+    `scripts/process-gate-selftest.py`; второй gap («никаких лишних
+    шагов и документов» — semantic opt-out) закрыт расширением
+    `BYPASS_RE` (:48) → `override:no-harness`.
   - активирующий prompt (`Реализуй задачу: …`) → `classify:
     active=true`, requirements `artifacts+review+workflow_log`; цепочка
     `artifact-invalid` → `artifact-fixed` → `artifact-valid` сработала
@@ -219,6 +224,36 @@ org-level (план P9) или hook-уровень.
     читать исходник валидатора — enforceable, но форматные требования
     стоит документировать в skills `checkpoint`/`stage-log`, иначе
     каждая первая запись в проекте краснеет.
+- **P3, script-level** — пройдено 2026-12-07,
+  `scripts/process-gate-selftest.py`: 125 проверок — матрица classify
+  (22 кейса: тривиальный вопрос, «создай файл src/Player.cs», GDD-разбор,
+  каждый override, override+mutation, ambiguous, «что такое code
+  review?» — question-form сильнее слова «ревью»), `matched_rule` в
+  classify-events, `classify-ambiguous`/`override-conflict`/
+  `overrides-applied`/`manual-warn` события, strict отклоняет
+  pending-декларации (stop_hook_active повторно блокирует), manual
+  предупреждает без блока + `manual_pending` в state, hook-owned блок
+  сохраняется в manual-режиме, mid-task override-only промт мержится в
+  текущий state, overrides видны в stop-reason, legacy state без
+  overrides читается.
+- **P3, platform-level — `type:"prompt"` hooks, `verified`
+  2026-12-07** (devin v3000.16.16, стенд `/tmp/harness-stand`,
+  headless `devin -p`): LLM-эвалюатор prompt-hooks реально исполняется —
+  `decision: block` на `PreToolUse` заблокировал вызов инструмента
+  (маркер `PROBE-LLM-BLOCKED`). **Но на `UserPromptSubmit` вывод
+  prompt-хука не имеет эффекта**: `decision: block`, `pass=false` и
+  `add_context` (effects-формат `{"decision","reason","add_context"}`)
+  игнорируются — промт проходит без вето и без инжекции, в
+  `sessions.db`/events записи вердикта нет; writeback-канала в
+  state/events у prompt-хука нет. Форматы ответов из бинаря: filters
+  отвечают `true/false` или `{"pass": bool, "match": {...}}`, effects —
+  `{"decision": "approve"|"block"|"ask", "reason", "add_context"}`.
+  Дополнительно (документировано): cloud-сессии пропускают
+  prompt-hooks, plugin hooks «best effort and fail open».
+  **Вывод (design assumption vs platform reality)**: LLM-классификатор
+  на уровне промпта платформой не достижим — P3 реализован
+  deterministic-only, неоднозначные промты размечаются событием
+  `classify-ambiguous` и fail-closed активацией.
 
 ## Статус «запланировано» из P9.1 → фактическое (P9.2)
 

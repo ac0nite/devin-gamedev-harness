@@ -352,22 +352,44 @@ usage evidence.
 
 ## P3 — точная классификация задач и пользовательские override
 
+Статус 2026-12-07: реализовано в
+`plugins/process-story/hooks/process-gate.py` (predicates —
+`docs/harness-invariants.md`, P3-секция). Отклонение от пункта 2:
+LLM-классификатор на промпте **не достижим платформенно** — verified:
+prompt-hooks (`type:"prompt"`) исполняются и работают на `PreToolUse`,
+но на `UserPromptSubmit` их вывод не имеет эффекта (block/pass=false/
+add_context игнорируются, writeback в state/events отсутствует).
+Реализовано deterministic-only: неоднозначные промты fail-closed
+активируются с событием `classify-ambiguous` (выбор «лишний процесс
+лучше пропущенного» зафиксирован в реестре).
+
 Сейчас классификация regex-эвристическая. Цель:
 
 1. Детерминированные правила для явных команд/режимов.
-2. LLM prompt hook как classifier только для неоднозначных случаев, с
-   записью решения и причины в `.devin/process-events.jsonl`.
+   **Сделано**: verdict-цепочка mutation-intent → question-strong →
+   nontrivial → question-weak/short → ambiguous-fallback; правило
+   срабатывания — `matched_rule` в events.
+2. ~~LLM prompt hook как classifier только для неоднозначных случаев~~
+   → platform gap (verified, см. выше): deterministic-only +
+   событие `classify-ambiguous` с причиной.
 3. Явные пользовательские override:
    - `без harness` — процесс выключен для prompt;
    - `без субагентов` — subagent gate не требуется;
    - `без ревью` — review gate не требуется;
    - `process:strict` — все gates обязательны;
    - `process:manual` — только напоминания, без blocking.
+   **Сделано**: единый словарь `OVERRIDE_RES` (+ семантические
+   opt-out «без лишних шагов/документов», «просто сделай»,
+   «quick answer»); override-only промты мержатся в текущий state.
 4. Override записывается в state и показывается в финальном отчёте.
+   **Сделано**: `state.overrides`/`mode`/`disabled_gates`; summary в
+   prompt-context, stop-reason и events (`overrides-applied`,
+   `override-conflict`, `manual-warn`, `manual_pending`).
 5. Overrides действуют только на process gates. Repo-инварианты
    (уровень 5: `.meta`-покрытие, запрет бампа версии, audit) и security
    boundaries не отключаются никаким override — это свойство репозитория,
-   а не process policy.
+   а не process policy. **Сделано**: hook-owned файлы и запись events
+   блокируются даже в manual-режиме (канарейка в selftest).
 
 Критерий приёмки: короткий вопрос не запускает процесс; архитектурный разбор
 GDD/TDD запускает всегда; явный override воспроизводимо отключает только

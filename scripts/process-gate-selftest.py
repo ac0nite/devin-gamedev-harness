@@ -388,6 +388,188 @@ def main():
     check("cli:invalid-rc1", r.returncode == 1 and rep.get("ok") is False,
           r.stdout[:200])
 
+    # 16. P3 classify matrix: deterministic rules, overrides, ambiguity.
+    # Each case: fresh Proj, prompt -> state + classify event checks.
+    CLASSIFY_CASES = [
+        # (prompt, active, matched_rule, mode, req_off)
+        ("который час?", False, "question-form", "normal", None),
+        ("что такое dependency injection?", False, "question-form",
+         "normal", None),
+        ("что такое code review?", False, "question-form", "normal",
+         None),
+        ("привет", False, "short-prompt", "normal", None),
+        ("покажи файл src/Player.cs", False, "question-form", "normal",
+         None),
+        ("Создай файл src/Player.cs с классом Player", True,
+         "mutation-intent", "normal", None),
+        ("add a new file src/Player.cs with class Player", True,
+         "mutation-intent", "normal", None),
+        ("напиши функцию расчёта урона", True, "mutation-intent",
+         "normal", None),
+        ("удали временный файл", True, "mutation-intent", "normal", None),
+        ("разбери GDD и скажи, что с core loop", True, "nontrivial-re",
+         "normal", None),
+        ("реализуй задачу: логин", True, "nontrivial-re", "normal", None),
+        ("реализуй X без harness", False, "override:no-harness",
+         "normal", None),
+        ("создай файл src/x.cs, никаких лишних шагов и документов",
+         False, "override:no-harness", "normal", None),
+        ("просто сделай src/x.cs", False, "override:no-harness",
+         "normal", None),
+        ("quick answer: что такое Mirror", False, "override:no-harness",
+         "normal", None),
+        ("реализуй X без субагентов", True, "nontrivial-re", "normal",
+         "subagent"),
+        ("реализуй X без ревью", True, "nontrivial-re", "normal",
+         "review"),
+        ("создай файл src/a.cs без ревью", True, "mutation-intent",
+         "normal", "review"),
+        ("реализуй фичу process:strict", True, "override:strict",
+         "strict", None),
+        ("реализуй фичу process:manual", True, "override:manual",
+         "manual", None),
+        ("давай обсудим устройство проекта подробнее и подумаем, как оно "
+         "устроено", True, "ambiguous-fallback", "normal", None),
+        ("добавь кнопку в меню", True, "ambiguous-fallback", "normal",
+         None),
+    ]
+    for i, (prompt, want_active, want_rule, want_mode,
+            req_off) in enumerate(CLASSIFY_CASES):
+        pc = Proj()
+        pc.call("prompt", {"session_id": f"cx{i}", "prompt": prompt})
+        st = json.loads(
+            (pc.dir / ".devin" / "process-state.json").read_text())
+        tag = prompt[:38]
+        check(f"classify[{i}]:active:{tag}", st.get("active") is want_active,
+              json.dumps(st)[:200])
+        ev = [e for e in pc.events() if e.get("event") == "classify"]
+        got_rule = ev[-1].get("matched_rule") if ev else None
+        check(f"classify[{i}]:rule:{tag}", got_rule == want_rule,
+              json.dumps(ev)[:200])
+        if want_active:
+            req = st.get("requirements") or {}
+            if req_off:
+                check(f"classify[{i}]:req-off:{tag}",
+                      req.get(req_off) is False and
+                      req_off in (st.get("disabled_gates") or []),
+                      json.dumps(st)[:200])
+                check(f"classify[{i}]:override-in-state:{tag}",
+                      bool(st.get("overrides")), json.dumps(st)[:200])
+            if want_mode != "normal":
+                check(f"classify[{i}]:mode:{tag}",
+                      st.get("mode") == want_mode, json.dumps(st)[:200])
+            if want_rule == "ambiguous-fallback":
+                check(f"classify[{i}]:ambiguous-flag:{tag}",
+                      st.get("ambiguous") is True, json.dumps(st)[:200])
+                kinds = {e.get("event") for e in pc.events()}
+                check(f"classify[{i}]:ambiguous-event:{tag}",
+                      "classify-ambiguous" in kinds,
+                      json.dumps(sorted(kinds)))
+
+    # 17. process:strict — pending-декларации не принимаются:
+    # stop_hook_active при незакрытых gates блокирует повторно.
+    ps = Proj()
+    ss = {"session_id": "strict1"}
+    ps.call("prompt", {**ss, "prompt": "реализуй фичу process:strict"})
+    blocked, ctx, _ = ps.call("stop", {**ss, "stop_hook_active": True})
+    check_block("strict:stop-hook-active-blocked", blocked, ctx, "strict")
+    blocked, ctx, _ = ps.call("stop", {**ss, "stop_hook_active": True})
+    check("strict:still-blocked", blocked, ctx)
+    st = json.loads((ps.dir / ".devin" / "process-state.json").read_text())
+    check("strict:no-pending-done",
+          st.get("status") not in ("done", "done-with-explicit-pending"),
+          json.dumps(st)[:200])
+    ps.write("CHECKPOINT.md", VALID_CHECKPOINT.format(
+        created=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")))
+    ps.write(".devin/stage-log.md", VALID_STAGE_LOG)
+    ps.write(".devin/workflow-log.md", VALID_WORKFLOW_LOG)
+    sub = {"tool_name": "run_subagent",
+           "tool_input": {"profile": "process-verify:reviewer",
+                          "task": "review"}}
+    ps.call("pre", {**ss, **sub})
+    ps.call("post", {**ss, **sub, "tool_response": {"ok": True}})
+    blocked, ctx, _ = ps.call("stop", {**ss, "stop_hook_active": True})
+    check("strict:green-passes", not blocked, ctx)
+
+    # 18. process:manual — напоминания без blocking: mutation предупреждает,
+    # но не блокирует; stop помечает manual_pending.
+    pm = Proj()
+    sm = {"session_id": "manual1"}
+    pm.call("prompt", {**sm, "prompt": "реализуй фичу process:manual"})
+    blocked, ctx, _ = pm.call("pre", {**sm, **wfile(pm.dir / "src" / "x.py")})
+    check("manual:mutation-not-blocked", not blocked, ctx)
+    ev_kinds = {e.get("event") for e in pm.events()}
+    check("manual:warn-event", "manual-warn" in ev_kinds,
+          json.dumps(sorted(ev_kinds)))
+    # manual + hook-owned: control-plane защита не отключается
+    # override'ами — запись в process-events.jsonl блокируется
+    # (проверяем до stop: после stop state неактивен).
+    blocked, ctx, _ = pm.call("pre", {**sm,
+        "tool_name": "exec",
+        "tool_input": {"command": "echo x > .devin/process-events.jsonl"}})
+    check("manual:hook-owned-still-blocked", blocked, ctx)
+    blocked, ctx, _ = pm.call("stop", sm)
+    check("manual:stop-not-blocked", not blocked, ctx)
+    st = json.loads((pm.dir / ".devin" / "process-state.json").read_text())
+    check("manual:pending-recorded",
+          bool(st.get("manual_pending")) and
+          st.get("status") == "done-with-explicit-pending",
+          json.dumps(st)[:200])
+    check("manual:context-mentions", "manual" in ctx.lower() or
+          st.get("mode") == "manual", ctx[:300])
+
+    # 19. Override mid-task: «без субагентов» в продолжение активной задачи
+    # (inactive-формулировка → merge в текущий state) снимает subagent gate.
+    po = Proj()
+    so = {"session_id": "ov1"}
+    po.call("prompt", {**so, "prompt": "архитектурный разбор core"})
+    st = json.loads((po.dir / ".devin" / "process-state.json").read_text())
+    check("midtask:subagent-on", st["requirements"]["subagent"] is True,
+          json.dumps(st)[:200])
+    po.call("prompt", {**so, "prompt": "без субагентов"})
+    st = json.loads((po.dir / ".devin" / "process-state.json").read_text())
+    check("midtask:subagent-off",
+          st["requirements"]["subagent"] is False and
+          "subagent" in (st.get("disabled_gates") or []),
+          json.dumps(st)[:200])
+    ev_kinds = {e.get("event") for e in po.events()}
+    check("midtask:overrides-event", "overrides-applied" in ev_kinds,
+          json.dumps(sorted(ev_kinds)))
+
+    # 19b. Конфликт overrides: strict > no-harness — конфликт залогирован,
+    # strict побеждает.
+    pf = Proj()
+    pf.call("prompt", {"session_id": "cf1",
+                       "prompt": "реализуй X без harness process:strict"})
+    st = json.loads((pf.dir / ".devin" / "process-state.json").read_text())
+    check("conflict:strict-wins",
+          st.get("active") is True and st.get("mode") == "strict",
+          json.dumps(st)[:200])
+    ev_kinds = {e.get("event") for e in pf.events()}
+    check("conflict:event", "override-conflict" in ev_kinds,
+          json.dumps(sorted(ev_kinds)))
+
+    # 20. Overrides видны в stop-reason («какой gate и почему выключен»).
+    pv = Proj()
+    sv = {"session_id": "ov2"}
+    pv.call("prompt", {**sv, "prompt": "реализуй задачу без ревью"})
+    blocked, ctx, _ = pv.call("stop", sv)
+    check("stop:overrides-in-reason", "Overrides" in ctx and
+          "review gate" in ctx, ctx[:300])
+
+    # 21. Legacy state без поля overrides/mode — чтение не ломается.
+    pl = Proj()
+    legacy = {"version": 2, "active": True, "status": "classified",
+              "session_id": "lg1",
+              "requirements": {"artifacts": True, "subagent": False,
+                               "review": False, "workflow_log": True},
+              "evidence": {"subagent_used": False, "reviewer_used": False},
+              "transitions": [], "invalid_artifacts": {}}
+    (pl.dir / ".devin" / "process-state.json").write_text(
+        json.dumps(legacy), encoding="utf-8")
+    blocked, ctx, _ = pl.call("stop", {"session_id": "lg1"})
+    check("legacy:no-overrides-ok", blocked and "workflow-log" in ctx, ctx[:300])
+
     print(f"process-gate-selftest: {len(passed)} passed, "
           f"{len(failed)} failed, {len(skipped)} skipped")
     for sk in skipped:

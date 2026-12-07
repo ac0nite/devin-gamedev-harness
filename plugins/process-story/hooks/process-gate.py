@@ -47,7 +47,10 @@ SCHEMA_DIR = Path(__file__).resolve().parent.parent / "schemas"
 
 BYPASS_RE = re.compile(
     r"(без\s+harness|no\s+harness|не\s+запускай\s+процесс|пропусти\s+процесс|"
-    r"просто\s+ответь|коротко\s+ответь|quick\s+answer|answer\s+only)",
+    r"без\s+процесс|no\s+process|skip\s+(the\s+)?process|"
+    r"просто\s+(ответь|сделай|напиши|покажи)|коротко\s+ответь|"
+    r"(никаких|без)\s+лишн\w*(\s+(шаг\w*|документ\w*|процедур\w*|сло\w*))?|"
+    r"just\s+(answer|do\s+it|write)|quick\s+answer|answer\s+only)",
     re.IGNORECASE,
 )
 
@@ -55,26 +58,84 @@ NONTRIVIAL_RE = re.compile(
     r"(архитект|проектир|дизайн|design|gdd|tdd|core|реверс|reverse|механик|"
     r"этап|stage|стори|story|задач|task|реализ|implement|implementation|внедр|"
     r"исправ|fix|баг|bug|рефактор|refactor|тест|test|ревью|review|план|plan|"
-    r"мультиплеер|netcode|сетев|network|анализ|analy[sz]e|исслед|investigate)",
+    r"мультиплеер|netcode|сетев|network|анализ|analy[sz]e|исслед|investigate|"
+    r"разбор|разбер)",
     re.IGNORECASE,
 )
 
 SUBAGENT_RE = re.compile(
     r"(архитект|проектир|design|gdd|tdd|core|реверс|reverse|рефактор|refactor|"
     r"анализ|analy[sz]e|исслед|investigate|ревью|review|много\s+файл|несколько\s+файл|"
-    r"fanout|multi-file|trace|отлад|расслед)",
+    r"fanout|multi-file|trace|отлад|расслед|разбор|разбер)",
     re.IGNORECASE,
 )
 
 REVIEW_RE = re.compile(
     r"(архитект|проектир|design|gdd|tdd|core|реверс|reverse|реализ|implement|"
     r"исправ|fix|баг|bug|тест|test|рефактор|refactor|этап|stage|стори|story|"
-    r"done|готов|review|ревью)",
+    r"done|готов|review|ревью|разбор|разбер)",
     re.IGNORECASE,
 )
 
-NO_SUBAGENT_RE = re.compile(r"(без\s+субагент|не\s+используй\s+субагент|no\s+subagent)", re.IGNORECASE)
-NO_REVIEW_RE = re.compile(r"(без\s+ревью|не\s+нужно\s+ревью|no\s+review)", re.IGNORECASE)
+# Глаголы записи: сами по себе не доказывают mutation — нужна цель
+# (file-path или имя артефакта), чтобы «напиши письмо» не активировало гейт.
+MUTATION_VERB_RE = re.compile(
+    r"(созда\w*|добав\w*|напиш\w*|измен\w*|удал\w*|перенес\w*|обнов\w*|"
+    r"замен\w*|внедр\w*|внес\w*|сдела\w*|реализ\w*|исправ\w*|поправ\w*|"
+    r"сгенер\w*|перепиш\w*|допиш\w*|собер\w*|"
+    r"creat\w*|add\b|writ\w*|updat\w*|delet\w*|remov\w*|renam\w*|"
+    r"implement\w*|fix\w*|mak\w*|generat\w*|modif\w*|refactor\w*|"
+    r"patch\w*|build\w*|rewrit\w*|insert\w*)",
+    re.IGNORECASE,
+)
+
+MUTATION_TARGET_RE = re.compile(
+    r"(?:[\w.-]+[\\/])?[\w.-]+\.(?:cs|py|js|jsx|ts|tsx|json|jsonc|md|txt|"
+    r"ya?ml|toml|xml|asmdef|asset|unity|prefab|shader|uss|uxml|html|css|"
+    r"sh|sql|c|cpp|h|hpp|go|rs|java|rb|php|swift|kt|kts|fs|lua|gd|ini|cfg|"
+    r"env|meta)\b"
+    r"|[\\/][\w./-]+"
+    r"|(?:^|\s)(?:файл\w*|file\w*|класс\w*|class\w*|скрипт\w*|script\w*|"
+    r"модул\w*|modul\w*|функци\w*|function\w*|компонент\w*|component\w*|"
+    r"структур\w*|struct\w*|интерфейс\w*|interface\w*|enum\w*|тест\w*|"
+    r"конфиг\w*|config\w*|документ\w*|document\w*|папк\w*|folder\w*|"
+    r"директор\w*|director\w*|сцен\w*|scene\w*|prefab\w*|шейдер\w*|shader\w*)",
+    re.IGNORECASE,
+)
+
+# Вопросительная/исследовательская форма без mutation-verb — read-only prompt.
+QUESTION_RE = re.compile(
+    r"^\s*(который|какой|какая|какие|как\b|что\b|чем\b|кто\b|почему|зачем|"
+    r"когда|где|куда|откуда|сколько|насколько|есть\s+ли|ли\b|верно\s+ли|"
+    r"who\b|what\b|why\b|how\b|when\b|where\b|which\b|whose\b|whom\b|"
+    r"is\b|are\b|does\b|do\b|did\b|can\b|could\b|should\b|would\b|"
+    r"объясни|покажи|расскажи|перечисли|назови|посмотри|глянь|"
+    r"explain|show\b|tell\b|list\b|describe|look\s+at)",
+    re.IGNORECASE,
+)
+
+# Единый словарь пользовательских overrides (P3): имя -> regex.
+# no-harness выключает процесс для prompt целиком; no-subagents/no-review
+# снимают точечные gates; process:strict/process:manual — режимы.
+OVERRIDE_RES = {
+    "no-harness": BYPASS_RE,
+    "no-subagents": re.compile(
+        r"(без\s+субагент|не\s+(используй|нужн\w*)\s+субагент|"
+        r"no\s+subagent|without\s+subagent|skip\s+subagent)", re.IGNORECASE),
+    "no-review": re.compile(
+        r"(без\s+ревью|не\s+нужн\w*\s+ревью|no\s+review|"
+        r"without\s+review|skip\s+review)", re.IGNORECASE),
+    "strict": re.compile(r"process\s*:\s*strict\b", re.IGNORECASE),
+    "manual": re.compile(r"process\s*:\s*manual\b", re.IGNORECASE),
+}
+
+# Слова-паразиты вокруг директив: «давай без ревью» всё ещё override-only.
+FILLER_RE = re.compile(
+    r"(?:\bок\b|\bну\b|давай|тогда|пожалуйста|плиз|пж|ладно|"
+    r"\bok\b|please|pls|\bи\b|\bа\b|вот|ещё|еще)",
+    re.IGNORECASE,
+)
+
 
 SUBAGENT_TOOL_RE = re.compile(r"^run_subagent$")
 WRITE_TOOLS = {"edit", "write", "notebook_edit", "apply_patch"}
@@ -414,15 +475,127 @@ def tool_targets(tool, tool_input):
     return [p] if p else []
 
 
+def find_overrides(prompt):
+    """Имена и совпавшие фрагменты пользовательских overrides в prompt."""
+    found = {}
+    for name, rx in OVERRIDE_RES.items():
+        m = rx.search(prompt or "")
+        if m:
+            found[name] = m.group(0)
+    return found
+
+
 def classify(prompt):
-    if not prompt or BYPASS_RE.search(prompt):
-        return {"active": False, "subagent": False, "review": False}
-    active = bool(NONTRIVIAL_RE.search(prompt))
-    return {
-        "active": active,
-        "subagent": active and bool(SUBAGENT_RE.search(prompt)) and not NO_SUBAGENT_RE.search(prompt),
-        "review": active and bool(REVIEW_RE.search(prompt)) and not NO_REVIEW_RE.search(prompt),
+    """Детерминированная классификация (P3).
+
+    verdict-цепочка: overrides -> mutation-intent -> question-strong ->
+    nontrivial -> question-weak/short -> ambiguous (fail-closed
+    в active). matched_rule пишется в events, чтобы промах
+    классификации был виден.
+    """
+    overrides = find_overrides(prompt)
+    result = {
+        "active": False, "subagent": False, "review": False,
+        "ambiguous": False, "mode": "normal",
+        "overrides": overrides, "conflicts": [],
+        "matched_rule": "empty", "disabled_gates": [],
     }
+    if not prompt or not prompt.strip():
+        result["overrides"] = {}
+        return result
+
+    strict = "strict" in overrides
+    manual = "manual" in overrides
+    # strict сильнее всех остальных overrides: это явный opt-in процесса.
+    for weaker in ("no-harness", "manual", "no-subagents", "no-review"):
+        if strict and weaker in overrides:
+            result["conflicts"].append(f"strict > {weaker}")
+            overrides.pop(weaker, None)
+            manual = False
+    if strict:
+        result["mode"] = "strict"
+    elif manual:
+        result["mode"] = "manual"
+
+    mutation = bool(
+        MUTATION_VERB_RE.search(prompt) and MUTATION_TARGET_RE.search(prompt))
+    nontrivial = bool(NONTRIVIAL_RE.search(prompt))
+    verb = bool(MUTATION_VERB_RE.search(prompt))
+    # Сильная вопросительная форма (стоп-слово в начале) сильнее nontrivial:
+    # «что такое ревью?» — вопрос о понятии. Слабая («?» в конце императива)
+    # слабее: «разбери GDD?» остаётся активной задачей.
+    question_strong = bool(QUESTION_RE.search(prompt) and not verb)
+    question_weak = bool(
+        prompt.rstrip().endswith("?") and not verb and not question_strong)
+    short_trivial = len(prompt.strip()) < 40 and not verb
+    # override-only prompt: только директивы и слова-паразиты, без
+    # содержательной части — это управление текущей задачей, а не новая
+    # задача («без субагентов» содержит «баг» и ложно ловит nontrivial;
+    # merge в существующий state сохраняет остальные требования задачи).
+    stripped = prompt
+    for frag in overrides.values():
+        stripped = stripped.replace(frag, " ")
+    stripped = FILLER_RE.sub(" ", stripped)
+    result["override_only"] = bool(overrides) and not re.search(
+        r"\w{4,}", stripped)
+
+    if not strict and "no-harness" in overrides:
+        result["matched_rule"] = "override:no-harness"
+        result["disabled_gates"] = ["process"]
+        return result
+    if strict:
+        result.update(active=True, matched_rule="override:strict")
+    elif manual:
+        result.update(active=True, matched_rule="override:manual")
+    elif mutation:
+        result.update(active=True, matched_rule="mutation-intent")
+    elif question_strong:
+        result["matched_rule"] = "question-form"
+        return result
+    elif nontrivial:
+        result.update(active=True, matched_rule="nontrivial-re")
+    elif question_weak or short_trivial:
+        result["matched_rule"] = (
+            "question-form" if question_weak else "short-prompt")
+        return result
+    else:
+        # Неоднозначный prompt: LLM-классификатора на платформе нет
+        # (prompt-hooks не имеют эффекта на UserPromptSubmit, verified
+        # 2026-12-07) — fail-closed в active, разметка через ambiguous.
+        result.update(active=True, ambiguous=True,
+                      matched_rule="ambiguous-fallback")
+
+    if result["active"]:
+        result["subagent"] = strict or (
+            bool(SUBAGENT_RE.search(prompt))
+            and "no-subagents" not in overrides)
+        result["review"] = strict or (
+            bool(REVIEW_RE.search(prompt))
+            and "no-review" not in overrides)
+        if "no-subagents" in overrides and not strict:
+            result["disabled_gates"].append("subagent")
+        if "no-review" in overrides and not strict:
+            result["disabled_gates"].append("review")
+        if manual:
+            result["disabled_gates"].append("blocking")
+    return result
+
+
+def _overrides_summary(state):
+    """Человеко-читаемое «какой gate и почему выключен» для reasons/context."""
+    over = state.get("overrides") or {}
+    if not over:
+        return ""
+    names = {
+        "no-harness": "весь процесс",
+        "no-subagents": "subagent gate",
+        "no-review": "review gate",
+        "strict": "strict-режим",
+        "manual": "manual-режим",
+    }
+    parts = [f"{names.get(k, k)} («{v}»)" for k, v in over.items()]
+    return "Overrides: " + "; ".join(parts) + "."
+
 
 
 # --- artifact validators (P1) ---------------------------------------------
@@ -747,6 +920,7 @@ def artifact_problems(state, include_workflow=False):
 
 def prompt_context(state):
     req = state["requirements"]
+    mode = state.get("mode") or "normal"
     lines = [
         "PROCESS-GATE ACTIVE: задача классифицирована как нетривиальная. Порядок обязателен, не advisory:",
         "1) Сначала /process-story:story-loop: цель, границы, AC/источник истины, verdict READY/NEEDS WORK/BLOCKED.",
@@ -760,12 +934,78 @@ def prompt_context(state):
         lines.append(
             "4) Перед финальным done/approval обязателен независимый reviewer/plan-reviewer через /process-verify:review-gate; self-review не засчитывается."
         )
+    lines.append(
+        "5) Перед завершением обнови .devin/workflow-log.md записью «дата — действия — итог проверки или явный pending»."
+    )
+    if state.get("ambiguous"):
+        lines.append(
+            "Классификация: prompt неоднозначен — процесс активирован консервативно (fail-closed). Если задача окажется тривиальной и read-only, недостающие gates декларируй pending с причиной — молчаливый пропуск запрещён."
+        )
+    if mode == "strict":
+        lines.append(
+            "process:strict: все gates обязательны; pending-декларации и stop_hook_active gate не освобождают. Единственный выход — выполнить gates."
+        )
+    elif mode == "manual":
+        lines.append(
+            "process:manual: gates отслеживаются как напоминания без blocking. Невыполненные gates обязан назвать в финальном отчёте как pending(manual-режим)."
+        )
+    over = _overrides_summary(state)
+    if over:
+        lines.append(over)
     lines.extend([
-        "5) Перед завершением обнови .devin/workflow-log.md записью «дата — действия — итог проверки или явный pending».",
         "Plan/Ask: выполняй все read-only gates полностью, но не изменяй проект. Если запись артефакта или run_subagent технически недоступны, явно пометь gate=pending и назови ограничение режима; не выдавай процесс как выполненный.",
-        "Escape hatch только из явного запроса пользователя: «без harness», «не используй субагентов», «без ревью».",
+        "Пользовательские overrides: «без harness» / «без лишних шагов» / «просто сделай» — процесс выкл для prompt; «без субагентов» — subagent gate выкл; «без ревью» — review gate выкл; «process:strict» — все gates обязательны без pending; «process:manual» — напоминания без блокировок. Overrides действуют только на process gates.",
     ])
     return "\n".join(lines)
+
+
+def apply_overrides(state, overrides):
+    """Долить новые overrides в существующее активное состояние (P3):
+    «без ревью»/«без субагентов»/режимы, пришедшие следущим prompt'ом,
+    снимают/включают свои gates в текущей задаче. no-harness обрабатывается
+    отдельной веткой (новая inactive-запись)."""
+    if not overrides:
+        return False
+    merged = state.setdefault("overrides", {})
+    changed = False
+    for name, frag in overrides.items():
+        if name == "no-harness":
+            continue
+        if name not in merged:
+            merged[name] = frag
+            changed = True
+    req = state.setdefault("requirements", {})
+    strict = "strict" in overrides
+    if strict:
+        state["mode"] = "strict"
+        for k in ("artifacts", "subagent", "review", "workflow_log"):
+            req[k] = True
+        changed = True
+    elif "manual" in overrides and state.get("mode") != "strict":
+        if state.get("mode") != "manual":
+            state["mode"] = "manual"
+            changed = True
+    if state.get("mode") != "strict":
+        if "no-subagents" in overrides and req.get("subagent"):
+            req["subagent"] = False
+            changed = True
+        if "no-review" in overrides and req.get("review"):
+            req["review"] = False
+            changed = True
+    gates = set(state.get("disabled_gates") or [])
+    if state.get("mode") == "strict":
+        gates.discard("subagent")
+        gates.discard("review")
+        gates.discard("blocking")
+    else:
+        if "no-subagents" in overrides:
+            gates.add("subagent")
+        if "no-review" in overrides:
+            gates.add("review")
+        if state.get("mode") == "manual":
+            gates.add("blocking")
+    state["disabled_gates"] = sorted(gates)
+    return changed
 
 
 def handle_prompt(payload):
@@ -778,23 +1018,54 @@ def handle_prompt(payload):
         and existing.get("session_id")
         and payload.get("session_id") == existing.get("session_id")
     )
-    explicit_bypass = bool(BYPASS_RE.search(prompt))
+    explicit_bypass = "no-harness" in (kind.get("overrides") or {})
     log_event("classify", hook="prompt", decision="classify",
               active=kind["active"],
               subagent=kind["subagent"], review=kind["review"],
+              ambiguous=kind["ambiguous"] or None,
+              mode=kind["mode"] if kind["mode"] != "normal" else None,
+              matched_rule=kind["matched_rule"],
+              overrides=sorted(kind.get("overrides") or []) or None,
+              conflicts=kind.get("conflicts") or None,
               session_id=payload.get("session_id"),
               prompt_id=payload.get("prompt_id"))
+    if kind["ambiguous"]:
+        log_event("classify-ambiguous", hook="prompt", decision="classify",
+                  matched_rule=kind["matched_rule"],
+                  reason="prompt не покрыт ни активирующими, ни "
+                         "деактивирующими правилами — fail-closed в active",
+                  session_id=payload.get("session_id"),
+                  prompt_id=payload.get("prompt_id"))
+    for c in kind.get("conflicts") or []:
+        log_event("override-conflict", hook="prompt", decision="classify",
+                  reason=f"конфликт overrides, применён {c}",
+                  session_id=payload.get("session_id"),
+                  prompt_id=payload.get("prompt_id"))
 
-    if not kind["active"] and existing.get("active") and same_session and not explicit_bypass:
+    if (not kind["active"] or kind.get("override_only")) \
+            and existing.get("active") and same_session \
+            and not explicit_bypass:
         state = existing
         state["prompt_id"] = payload.get("prompt_id")
         state["last_prompt_excerpt"] = prompt[:240]
+        if apply_overrides(state, kind.get("overrides") or {}):
+            log_event("overrides-applied", hook="prompt",
+                      decision="classify",
+                      overrides=sorted(state.get("overrides") or {}),
+                      disabled_gates=state.get("disabled_gates") or None,
+                      session_id=payload.get("session_id"),
+                      prompt_id=payload.get("prompt_id"))
         try:
             save_state(state)
         except Exception:
             pass
+        over = _overrides_summary(state)
+        mode = state.get("mode") or "normal"
+        extra = (" " + over) if over else ""
+        if mode == "manual":
+            extra += " manual-режим: gates — напоминания без блокировок."
         context("UserPromptSubmit",
-                "PROCESS-GATE STILL ACTIVE: продолжается нетривиальная задача этой сессии. Не завершай её молча: недостающие checkpoint/stage-log/subagent/review/workflow-log gates либо закрываются, либо явно отчитываются как pending с причиной режима/инструмента.")
+                "PROCESS-GATE STILL ACTIVE: продолжается нетривиальная задача этой сессии. Не завершай её молча: недостающие checkpoint/stage-log/subagent/review/workflow-log gates либо закрываются, либо явно отчитываются как pending с причиной режима/инструмента." + extra)
         return
 
     state = {
@@ -802,6 +1073,8 @@ def handle_prompt(payload):
         "session_id": payload.get("session_id"),
         "prompt_id": payload.get("prompt_id"),
         "active": kind["active"],
+        "mode": kind["mode"],
+        "ambiguous": kind["ambiguous"],
         "status": "classified" if kind["active"] else "inactive",
         "transitions": [{
             "to": "classified" if kind["active"] else "inactive",
@@ -811,6 +1084,8 @@ def handle_prompt(payload):
         "started_epoch": now,
         "started_at": utc_now(),
         "prompt_excerpt": prompt[:240],
+        "overrides": kind.get("overrides") or {},
+        "disabled_gates": kind.get("disabled_gates") or [],
         "requirements": {
             "artifacts": kind["active"],
             "subagent": kind["subagent"],
@@ -925,9 +1200,18 @@ def handle_pre(payload):
         _log_warnings("pre", warnings)
         if problems:
             reason = mutation_block_reason(problems)
-            log_event("block", hook="pre", tool=tool, decision="block",
-                      matched_invariant="artifacts", reason=reason)
-            block(reason)
+            if (state.get("mode") or "normal") == "manual":
+                reason = ("process-gate (process:manual — напоминание, "
+                          "не блок): " + reason + " "
+                          + _overrides_summary(state))
+                log_event("manual-warn", hook="pre", tool=tool,
+                          decision="warn",
+                          matched_invariant="artifacts", reason=reason)
+                emit({"decision": "approve", "reason": reason})
+            else:
+                log_event("block", hook="pre", tool=tool, decision="block",
+                          matched_invariant="artifacts", reason=reason)
+                block(reason)
         else:
             log_event("allow", hook="pre", tool=tool, decision="allow",
                       matched_invariant="artifacts")
@@ -953,9 +1237,18 @@ def handle_pre(payload):
     _log_warnings("pre", warnings)
     if problems:
         reason = mutation_block_reason(problems)
-        log_event("block", hook="pre", tool=tool, decision="block",
-                  matched_invariant="artifacts", reason=reason)
-        block(reason)
+        if (state.get("mode") or "normal") == "manual":
+            reason = ("process-gate (process:manual — напоминание, "
+                      "не блок): " + reason + " "
+                      + _overrides_summary(state))
+            log_event("manual-warn", hook="pre", tool=tool,
+                      decision="warn",
+                      matched_invariant="artifacts", reason=reason)
+            emit({"decision": "approve", "reason": reason})
+        else:
+            log_event("block", hook="pre", tool=tool, decision="block",
+                      matched_invariant="artifacts", reason=reason)
+            block(reason)
     else:
         log_event("allow", hook="pre", tool=tool, decision="allow",
                   matched_invariant="artifacts")
@@ -1081,24 +1374,7 @@ def handle_post(payload):
                 "process-gate: артефакт принят, замечания: " + "; ".join(notes))
 
 
-def handle_stop(payload):
-    state = load_state()
-    if not state.get("active"):
-        return
-    if payload.get("session_id") and state.get("session_id") and payload.get("session_id") != state.get("session_id"):
-        return
-    if payload.get("stop_hook_active"):
-        state["active"] = False
-        state["completed_with_pending_or_explicit_report"] = True
-        transition(state, "done-with-explicit-pending", "stop_hook_active")
-        try:
-            save_state(state)
-        except Exception:
-            pass
-        log_event("stop-skip", hook="stop", decision="allow",
-                  reason="stop_hook_active: повторный stop не блокируется")
-        return
-
+def _missing_gates(state):
     req = state.get("requirements") or {}
     evidence = state.get("evidence") or {}
     missing = []
@@ -1111,17 +1387,71 @@ def handle_stop(payload):
         missing.append("run_subagent evidence")
     if req.get("review") and not evidence.get("reviewer_used"):
         missing.append("independent reviewer evidence")
+    return missing
+
+
+def _finish(state, status, trigger):
+    state["active"] = False
+    transition(state, status, trigger)
+    try:
+        save_state(state)
+    except Exception:
+        pass
+
+
+def handle_stop(payload):
+    state = load_state()
+    if not state.get("active"):
+        return
+    if payload.get("session_id") and state.get("session_id") and payload.get("session_id") != state.get("session_id"):
+        return
+    mode = state.get("mode") or "normal"
+    missing = _missing_gates(state)
+    over = _overrides_summary(state)
 
     if not missing:
-        state["active"] = False
         state["completed"] = True
-        transition(state, "done", "stop-gates-green")
-        try:
-            save_state(state)
-        except Exception:
-            pass
+        _finish(state, "done", "stop-gates-green")
         log_event("allow", hook="stop", decision="allow",
                   matched_invariant="gates")
+        return
+
+    if mode == "strict":
+        reason = (
+            "process-gate (process:strict): нельзя завершать нетривиальную задачу; отсутствуют gates: "
+            + "; ".join(missing)
+            + ". strict-режим не принимает pending-декларации: выполни недостающее сейчас — "
+            "если gate технически недостижим в текущем режиме, скажи пользователю, что нужен Code/Accept Edits/Smart/Bypass "
+            "или снятие process:strict. "
+            + over
+        )
+        log_event("block", hook="stop", decision="block",
+                  matched_invariant="gates", reason=reason)
+        block(reason)
+        return
+
+    if mode == "manual":
+        state["manual_pending"] = missing
+        state["completed_with_pending_or_explicit_report"] = True
+        _finish(state, "done-with-explicit-pending", "stop-manual")
+        log_event("manual-warn", hook="stop", decision="warn",
+                  matched_invariant="gates",
+                  missing=missing,
+                  reason="process:manual — gates не закрыты, "
+                         "напоминание без блокировки")
+        context("Stop",
+                "process-gate (process:manual): gates не выполнены — "
+                + "; ".join(missing)
+                + ". Блокировки нет (manual-режим), но финальный отчёт "
+                  "обязан пометить manual-режим и перечислить эти gates "
+                  "как pending с причиной. " + over)
+        return
+
+    if payload.get("stop_hook_active"):
+        state["completed_with_pending_or_explicit_report"] = True
+        _finish(state, "done-with-explicit-pending", "stop_hook_active")
+        log_event("stop-skip", hook="stop", decision="allow",
+                  reason="stop_hook_active: повторный stop не блокируется")
         return
 
     reason = (
@@ -1129,7 +1459,8 @@ def handle_stop(payload):
         + "; ".join(missing)
         + ". Выполни недостающее сейчас. Если текущий режим Plan/Ask или недоступность инструмента не позволяет закрыть gate, "
         "не выдумывай выполнение: явно перечисли gate=pending, причину режима и что должно быть выполнено после перехода в Code/Accept Edits/Smart/Bypass. "
-        "Это одноразовый stop-gate; повторное завершение не блокируется, но pending обязан быть в финальном ответе."
+        "Это одноразовый stop-gate; повторное завершение не блокируется, но pending обязан быть в финальном ответе. "
+        + over
     )
     log_event("block", hook="stop", decision="block",
               matched_invariant="gates", reason=reason)
