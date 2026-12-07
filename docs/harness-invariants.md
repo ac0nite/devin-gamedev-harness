@@ -155,9 +155,49 @@ org-level (план P9) или hook-уровень.
   `done-with-explicit-pending`, legacy-checkpoint без frontmatter →
   warning (не блок), uniform-поля `decision/reason/matched_invariant`
   в `process-events.jsonl`, CLI `validate-artifacts` rc 0/1.
-- **P1, platform-level** — `pending`: требуется headless `devin -p` в
-  потребляющем проекте с установленным плагином (hooks.json плагина в
-  этом репо не wired — это канарейки производителя, не потребителя).
+- **P1, platform-level** — `частично` 2026-12-07: стенд
+  `/tmp/harness-stand` — git-репозиторий + `.devin/config.json` с
+  `requiredPlugins` (`{"source":"local","path":<abs-путь плагина>}`;
+  `devin plugins list` их не показывает — резолвятся при старте
+  сессии) + путь в `~/.local/share/devin/cli/trusted_workspaces.json`
+  (`respect_workspace_trust` в project config не читается до проверки
+  trust — яйцо-курица). Прогоны headless `devin -p … --permission-mode
+  dangerous` (полный путь до бинаря
+  `Devin.app/…/devin/bin/devin` — `devin` не в PATH):
+  - тривиальный prompt → `classify: active=false`, hooks пишут
+    `process-events.jsonl` + `process-state.json` — проводка живая;
+  - **gap (platform-verified)**: prompt `Создай файл src/Player.cs с
+    классом Player` → `classify: active=false` — `NONTRIVIAL_RE`
+    (process-gate.py:54) не покрывает формулировки «создай файл» /
+    `create`; gate не активировался, мутации проходили без блоков.
+    Наблюдавшийся в прогоне процесс (checkpoint → stage-log →
+    mutation → reviewer → workflow-log → done) — добровольное
+    следование always-on `AGENTS.md` плагина, не enforcement:
+    агент ведёт себя правильно по advisory-правилу даже при
+    неактивном гейте, что маскирует провал классификации. Вывод:
+    классификация — слабое звено цепочки «activation → enforcement»
+    (вход в P3); для прогона блок-пути на платформе канареечный
+    prompt должен содержать ключи классификатора («реализуй», «задача»,
+    «исправь»).
+  - активирующий prompt (`Реализуй задачу: …`) → `classify:
+    active=true`, requirements `artifacts+review+workflow_log`; цепочка
+    `artifact-invalid` → `artifact-fixed` → `artifact-valid` сработала
+    на живом артефакте (агент первично записал `**Pending:**` — жирный
+    маркер ломал `_field_value`-матч, агент переписал под валидатор,
+    читая исходник `process-gate.py`); mutation на project-файл →
+    `allow (artifacts)`; `run_subagent:reviewer` →
+    `subagent-completed`, `reviewer_used`; переходы `classified →
+    checkpointed (artifacts-valid) → independent-review-complete →
+    done (stop-gates-green)` — полный монотонный путь, управляемый
+    hooks. `block`-событий не было: агент добровольно записал
+    артефакты до мутации — block-path pre-hook на платформе не
+    прогнан; канарейка «мутация до checkpoint» требует
+    адверсариального prompt'а (остаётся `pending`).
+  - friction-наблюдение: строгость `_field_value` (поле не должно
+    быть `**…**` и иметь суффикс «/ обязательства») заставила агента
+    читать исходник валидатора — enforceable, но форматные требования
+    стоит документировать в skills `checkpoint`/`stage-log`, иначе
+    каждая первая запись в проекте краснеет.
 
 ## Статус «запланировано» из P9.1 → фактическое (P9.2)
 
