@@ -33,6 +33,18 @@
       ]
     }
   ],
+  "PostToolUse": [
+    {
+      "matcher": "^(edit|write|apply_patch|notebook_edit|exec|write_to_process)$",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python3 \"$CLAUDE_PLUGIN_ROOT/hooks/process-gate.py\" post || python3 \"$PLUGIN_ROOT/hooks/process-gate.py\" post || python3 ./hooks/process-gate.py post || true",
+          "timeout": 10
+        }
+      ]
+    }
+  ],
   "Stop": [
     {
       "hooks": [

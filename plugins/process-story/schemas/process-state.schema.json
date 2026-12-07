@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "process-state.schema.json",
+  "title": "process-state — runtime state machine процессного гейта",
+  "description": "Содержимое .devin/process-state.json потребляющего проекта. Пишется только hooks (process-gate.py), агентская запись запрещена. Переходы status фиксируются в transitions[].",
+  "type": "object",
+  "required": ["version", "active", "status", "requirements", "evidence", "transitions"],
+  "properties": {
+    "version": {"type": "integer", "minimum": 1},
+    "session_id": {"type": ["string", "null"]},
+    "prompt_id": {"type": ["string", "null"]},
+    "active": {"type": "boolean"},
+    "status": {
+      "type": "string",
+      "enum": [
+        "inactive",
+        "classified",
+        "readiness-recorded",
+        "checkpointed",
+        "exploration-complete",
+        "implementation-complete",
+        "verification-complete",
+        "independent-review-complete",
+        "done",
+        "done-with-explicit-pending"
+      ]
+    },
+    "started_epoch": {"type": "number"},
+    "started_at": {"type": "string", "format": "date-time"},
+    "prompt_excerpt": {"type": "string", "maxLength": 240},
+    "last_prompt_excerpt": {"type": "string", "maxLength": 240},
+    "requirements": {
+      "type": "object",
+      "required": ["artifacts", "subagent", "review", "workflow_log"],
+      "properties": {
+        "artifacts": {"type": "boolean"},
+        "subagent": {"type": "boolean"},
+        "review": {"type": "boolean"},
+        "workflow_log": {"type": "boolean"}
+      },
+      "additionalProperties": false
+    },
+    "evidence": {
+      "type": "object",
+      "required": ["subagent_used", "reviewer_used"],
+      "properties": {
+        "subagent_used": {"type": "boolean"},
+        "reviewer_used": {"type": "boolean"}
+      },
+      "additionalProperties": false
+    },
+    "transitions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["to", "ts", "trigger"],
+        "properties": {
+          "to": {"type": "string"},
+          "ts": {"type": "string", "format": "date-time"},
+          "trigger": {"type": "string"}
+        },
+        "additionalProperties": false
+      }
+    },
+    "invalid_artifacts": {
+      "type": "object",
+      "description": "Артефакты, записанные, но не закрывающие gate: путь → список ошибок валидации с именами полей.",
+      "additionalProperties": {
+        "type": "array",
+        "items": {"type": "string"}
+      }
+    },
+    "completed": {"type": "boolean"},
+    "completed_with_pending_or_explicit_report": {"type": "boolean"},
+    "emergency_checkpoint": {"type": "boolean"},
+    "migrated_from": {"type": "string"}
+  },
+  "additionalProperties": true
+}

@@ -2,8 +2,9 @@
 
 Дата: 2026-12-06
 Статус: активный план; приведён в соответствие с
-`docs/required-harness-reworked.md` (REQ-01..08); базовый слой P0 уже
-реализован в `0.1.60`.
+`docs/required-harness-reworked.md` (REQ-01..08); базовый слой P0
+реализован в `0.1.60`, P1 (machine-readable artifacts + validators +
+events.jsonl) — 2026-12-07.
 
 ## Цель
 
@@ -198,6 +199,15 @@ control-plane artifacts в любом режиме (так работает `pro
 выполнение: недоступные gates фиксируются `pending(plan-ask-tool-filtered)`.
 
 ## P1 — machine-readable artifacts и validators
+
+Статус: реализовано 2026-12-07. Схемы — `plugins/process-story/schemas/`;
+валидаторы и `validate-artifacts` — `process-gate.py`; PostToolUse
+маркирует невалидный артефакт (запись не откатывается, gate не
+закрывается); `artifact_problems` заменяет mtime-проверку в `handle_pre`/
+`handle_stop`; `.devin/process-events.jsonl` пишется на каждый вызов;
+state machine — `.devin/process-state.json` (переходы пишут hooks);
+канарейки — `scripts/process-gate-selftest.py`. Мягкая миграция:
+checkpoint без frontmatter — warning в events, не блок.
 
 1. Определить JSON/YAML schema для:
    - process state;
@@ -547,12 +557,14 @@ tool-level гейт. Каждый критичный инвариант дубл
 
 ## Текущий следующий шаг
 
-Реализовать P1: machine-readable schema и validators для checkpoint/stage-log/
-workflow-log. Это закроет главный оставшийся обход P0 — формальное создание
-пустых артефактов ради прохождения gate.
+P1 закрыт (2026-12-07): содержательная валидация артефактов вместо mtime,
+`process-events.jsonl`, state machine в `process-state.json`. Следующие
+фазы по плану — P2 (skill activation enforcement) и P3 (точная
+классификация задач и пользовательские override). Открытый residual P1:
+platform-верификация в потребляющем проекте (`pending`), control-plane
+файлы защищены только hook-блоком — deny/CI на стороне consuming project
+не установлены.
 
-Параллельный workstream — P9: self-enforcement репозитория не зависит от P1
-и закрывает инварианты, которые сегодня держатся только на тексте
-`AGENTS.md`. Первые артефакты P9 — `docs/harness-invariants.md` и две
-эмпирические проверки: precedence `config.local.json` vs project deny и
-срабатывание `PreCompact` (P5).
+Параллельный workstream — P9: репо-инварианты и защита гейтов реализованы
+(P9.1/P9.2: реестр, repo-gate.py, hooks.v1.json, CODEOWNERS, CI-манифест,
+gate-selftest). Остаток — прогоны CI-jobs после push и CI-diff версии.
