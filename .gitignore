@@ -26,6 +26,10 @@
 .devin/config.local.json
 .devin/mcp_config.local.json
 
+# repo-gate local state/events
+.devin/repo-gate-state.json
+.devin/process-events.jsonl
+
 # Process-story local logs
 .devin/workflow-log.md
 .devin/workflow-log-archive.md

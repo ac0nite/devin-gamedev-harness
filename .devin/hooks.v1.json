@@ -1,0 +1,26 @@
+{
+  "PreToolUse": [
+    {
+      "matcher": "^(exec|edit|write|apply_patch|notebook_edit|write_to_process)$",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python3 \"${DEVIN_PROJECT_DIR:-.}/scripts/repo-gate.py\" pre",
+          "timeout": 90
+        }
+      ]
+    }
+  ],
+  "PostToolUse": [
+    {
+      "matcher": "^(exec|edit|write|apply_patch|notebook_edit)$",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python3 \"${DEVIN_PROJECT_DIR:-.}/scripts/repo-gate.py\" post",
+          "timeout": 30
+        }
+      ]
+    }
+  ]
+}
