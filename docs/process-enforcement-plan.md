@@ -585,16 +585,22 @@ tool-level гейт. Каждый критичный инвариант дубл
 ## Текущий следующий шаг
 
 P1 закрыт (2026-12-07): содержательная валидация артефактов вместо mtime,
-`process-events.jsonl`, state machine в `process-state.json`. Следующие
-фазы по плану — P2 (skill activation enforcement) и P3 (точная
-классификация задач и пользовательские override). P1
+`process-events.jsonl`, state machine в `process-state.json`. P1
 platform-верифицирован на стенде 2026-12-07 (requiredPlugins → hooks →
 events/state, stop-block, pending-отчёт — см. реестр); остатки —
 pre-block на распознанном канале (только script-level) и
 control-plane файлы защищены только hook-блоком — deny/CI на стороне
-consuming project не установлены. Эмпирический вход в P3: `NONTRIVIAL_RE`
-пропускает «создай файл», `BYPASS_RE` не ловит семантический opt-out
-(«никаких лишних шагов»).
+consuming project не установлены.
+
+P3 закрыт (2026-12-07): детерминированная verdict-цепочка с `matched_rule`
+в events закрыла оба стенд-промаха («создай файл» → `mutation-intent`,
+«никаких лишних шагов» → `override:no-harness`); единый словарь
+`OVERRIDE_RES`, режимы `process:strict`/`process:manual`, merge
+override-only промптов в текущую задачу, неоднозначные промты —
+fail-closed с `classify-ambiguous`. LLM-классификатор не реализован —
+prompt-hooks на `UserPromptSubmit` платформенно не имеют эффекта
+(verified, см. реестр). Следующие фазы — P2 (skill activation) и далее
+по плану (P4 evidence, P6 shell coverage, P7 regression).
 
 Параллельный workstream — P9: репо-инварианты и защита гейтов реализованы
 (P9.1/P9.2: реестр, repo-gate.py, hooks.v1.json, CODEOWNERS, CI-манифест,

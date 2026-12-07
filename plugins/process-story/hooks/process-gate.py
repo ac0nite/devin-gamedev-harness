@@ -131,8 +131,8 @@ OVERRIDE_RES = {
 
 # Слова-паразиты вокруг директив: «давай без ревью» всё ещё override-only.
 FILLER_RE = re.compile(
-    r"(?:\bок\b|\bну\b|давай|тогда|пожалуйста|плиз|пж|ладно|"
-    r"\bok\b|please|pls|\bи\b|\bа\b|вот|ещё|еще)",
+    r"(?:\bок\b|\bну\b|давай|тогда|пожалуйста|плиз|пж|ладно|продолж\w*|дальше|"
+    r"\bok\b|please|pls|continue\b|\bи\b|\bа\b|вот|ещё|еще)",
     re.IGNORECASE,
 )
 
@@ -542,6 +542,13 @@ def classify(prompt):
     if not strict and "no-harness" in overrides:
         result["matched_rule"] = "override:no-harness"
         result["disabled_gates"] = ["process"]
+        return result
+    if result["override_only"]:
+        # Директивный prompt без содержательной части — управление текущей
+        # задачей, а не новая задача. Без активной задачи он не должен сам
+        # активировать процесс («без ревью» ловит nontrivial по «ревью»,
+        # «без субагентов» — по «баг»); merge делает handle_prompt.
+        result["matched_rule"] = "override-only"
         return result
     if strict:
         result.update(active=True, matched_rule="override:strict")
@@ -963,21 +970,36 @@ def apply_overrides(state, overrides):
     """Долить новые overrides в существующее активное состояние (P3):
     «без ревью»/«без субагентов»/режимы, пришедшие следущим prompt'ом,
     снимают/включают свои gates в текущей задаче. no-harness обрабатывается
-    отдельной веткой (новая inactive-запись)."""
+    отдельной веткой (новая inactive-запись). Возвращает
+    (changed, conflicts): strict сильнее weaker overrides — конфликтные
+    директивы не мержатся, а ранее записанные weaker overrides снимаются,
+    чтобы state не показывал выключенный gate при включённом strict."""
     if not overrides:
-        return False
+        return False, []
     merged = state.setdefault("overrides", {})
     changed = False
+    conflicts = []
+    strict = "strict" in overrides
+    if strict:
+        state["mode"] = "strict"
+        changed = True
+    effective_strict = strict or state.get("mode") == "strict"
     for name, frag in overrides.items():
         if name == "no-harness":
+            continue
+        if effective_strict and name in ("manual", "no-subagents", "no-review"):
+            conflicts.append(f"strict > {name}")
             continue
         if name not in merged:
             merged[name] = frag
             changed = True
+    if effective_strict:
+        for weaker in ("manual", "no-subagents", "no-review"):
+            if merged.pop(weaker, None) is not None:
+                conflicts.append(f"strict > {weaker}")
+                changed = True
     req = state.setdefault("requirements", {})
-    strict = "strict" in overrides
     if strict:
-        state["mode"] = "strict"
         for k in ("artifacts", "subagent", "review", "workflow_log"):
             req[k] = True
         changed = True
@@ -1005,7 +1027,7 @@ def apply_overrides(state, overrides):
         if state.get("mode") == "manual":
             gates.add("blocking")
     state["disabled_gates"] = sorted(gates)
-    return changed
+    return changed, conflicts
 
 
 def handle_prompt(payload):
@@ -1048,7 +1070,14 @@ def handle_prompt(payload):
         state = existing
         state["prompt_id"] = payload.get("prompt_id")
         state["last_prompt_excerpt"] = prompt[:240]
-        if apply_overrides(state, kind.get("overrides") or {}):
+        changed, oconf = apply_overrides(state, kind.get("overrides") or {})
+        for c in oconf:
+            log_event("override-conflict", hook="prompt",
+                      decision="classify",
+                      reason=f"конфликт overrides, применён {c}",
+                      session_id=payload.get("session_id"),
+                      prompt_id=payload.get("prompt_id"))
+        if changed:
             log_event("overrides-applied", hook="prompt",
                       decision="classify",
                       overrides=sorted(state.get("overrides") or {}),
@@ -1207,7 +1236,7 @@ def handle_pre(payload):
                 log_event("manual-warn", hook="pre", tool=tool,
                           decision="warn",
                           matched_invariant="artifacts", reason=reason)
-                emit({"decision": "approve", "reason": reason})
+                context("PreToolUse", reason)
             else:
                 log_event("block", hook="pre", tool=tool, decision="block",
                           matched_invariant="artifacts", reason=reason)
@@ -1244,7 +1273,7 @@ def handle_pre(payload):
             log_event("manual-warn", hook="pre", tool=tool,
                       decision="warn",
                       matched_invariant="artifacts", reason=reason)
-            emit({"decision": "approve", "reason": reason})
+            context("PreToolUse", reason)
         else:
             log_event("block", hook="pre", tool=tool, decision="block",
                       matched_invariant="artifacts", reason=reason)

@@ -422,6 +422,13 @@ def main():
          "subagent"),
         ("реализуй X без ревью", True, "nontrivial-re", "normal",
          "review"),
+        ("без ревью", False, "override-only", "normal", None),
+        ("без субагентов", False, "override-only", "normal", None),
+        ("ок, без ревью", False, "override-only", "normal", None),
+        ("продолжай, без ревью", False, "override-only", "normal",
+         None),
+        ("process:manual", False, "override-only", "manual", None),
+        ("process:strict", False, "override-only", "strict", None),
         ("создай файл src/a.cs без ревью", True, "mutation-intent",
          "normal", "review"),
         ("реализуй фичу process:strict", True, "override:strict",
@@ -498,6 +505,7 @@ def main():
     pm.call("prompt", {**sm, "prompt": "реализуй фичу process:manual"})
     blocked, ctx, _ = pm.call("pre", {**sm, **wfile(pm.dir / "src" / "x.py")})
     check("manual:mutation-not-blocked", not blocked, ctx)
+    check("manual:warn-visible", "manual" in ctx.lower(), ctx[:300])
     ev_kinds = {e.get("event") for e in pm.events()}
     check("manual:warn-event", "manual-warn" in ev_kinds,
           json.dumps(sorted(ev_kinds)))
@@ -547,6 +555,28 @@ def main():
           json.dumps(st)[:200])
     ev_kinds = {e.get("event") for e in pf.events()}
     check("conflict:event", "override-conflict" in ev_kinds,
+          json.dumps(sorted(ev_kinds)))
+
+    # 19c. Mid-task strict снимает ранее записанные weaker overrides:
+    # review возвращается в requirements, «без ревью» не остаётся в state
+    # как якобы действующий override, конфликт залогирован.
+    pt = Proj()
+    stt = {"session_id": "ct2"}
+    pt.call("prompt", {**stt, "prompt": "архитектурный разбор core"})
+    pt.call("prompt", {**stt, "prompt": "без ревью"})
+    pt.call("prompt", {**stt, "prompt": "process:strict"})
+    st = json.loads((pt.dir / ".devin" / "process-state.json").read_text())
+    check("strict-merge:review-back",
+          st["requirements"]["review"] is True and
+          st.get("mode") == "strict", json.dumps(st)[:250])
+    check("strict-merge:no-stale-override",
+          "no-review" not in (st.get("overrides") or {}),
+          json.dumps(st)[:250])
+    check("strict-merge:gates-clean",
+          "review" not in (st.get("disabled_gates") or []),
+          json.dumps(st)[:250])
+    ev_kinds = {e.get("event") for e in pt.events()}
+    check("strict-merge:conflict-event", "override-conflict" in ev_kinds,
           json.dumps(sorted(ev_kinds)))
 
     # 20. Overrides видны в stop-reason («какой gate и почему выключен»).
