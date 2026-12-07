@@ -55,6 +55,12 @@ EXEC_WRITE_RE = re.compile(
     r"|(?:^|[^>])>>?(?!\s*(?:&|/dev/null))",
     re.IGNORECASE,
 )
+# Silent .meta modification channels (deletion via rm/mv stays allowed — it is
+# loudly visible to the pending-meta scan and audit).
+META_WRITE_CMD_RE = re.compile(
+    r"(?:^|[;&|])\s*(?:sed\s+-i\S*|perl\s+-[^\s]*i\S*|tee|cp|mv)\s+[^;&|]*\.meta\b",
+    re.IGNORECASE,
+)
 REDIRECT_TARGET_RE = re.compile(r"(?:^|[^>])>>?\s*([^\s;&|><]+)")
 MUTATING_CMD_RE = re.compile(
     r"(?:^|[;&|])\s*(?:rm|mv|cp|mkdir|touch|tee|chmod|sed\s+-i\S*|"
@@ -211,6 +217,12 @@ def scan_missing_meta():
         if rel and meta_required(rel) and not (ROOT / (rel + ".meta")).exists():
             missing.append(rel)
     return sorted(missing)
+
+
+def _meta_edit_reason(rel):
+    return (f"repo-gate: {rel} — .meta нельзя править вручную; их создаёт "
+            f"только генератор: {MAKEMETA_CMD} <путь-к-файлу>. "
+            "Для удаления лишнего файла удали сам файл, не его .meta.")
 
 
 def pending_block_reason(pending):
@@ -560,6 +572,20 @@ def handle_pre(payload):
             return
         if not EXEC_WRITE_RE.search(command):
             return  # read-only command: no scan cost
+        for m in REDIRECT_TARGET_RE.finditer(command):
+            rel = rel_of(m.group(1))
+            if rel and rel.endswith(".meta"):
+                reason = _meta_edit_reason(rel)
+                log_event("block", tool=tool, invariant="meta-readonly",
+                          reason=reason)
+                block(reason)
+                return
+        if META_WRITE_CMD_RE.search(command):
+            reason = _meta_edit_reason("*.meta")
+            log_event("block", tool=tool, invariant="meta-readonly",
+                      reason=reason)
+            block(reason)
+            return
         pending = scan_missing_meta()
         if pending and not resolves_pending(command, pending):
             reason = pending_block_reason(pending)
@@ -571,6 +597,13 @@ def handle_pre(payload):
         return
     targets = [t for t in (rel_of(p) for p in target_paths(tool, tool_input))
                if t is not None]
+    for t in targets:
+        if t.endswith(".meta"):
+            reason = _meta_edit_reason(t)
+            log_event("block", tool=tool, invariant="meta-readonly",
+                      reason=reason)
+            block(reason)
+            return
     pending = scan_missing_meta()
     if pending and any(meta_required(t) and not is_ignored(t) for t in targets):
         reason = pending_block_reason(pending)
