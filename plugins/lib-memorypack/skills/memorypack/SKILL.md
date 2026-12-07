@@ -8,11 +8,14 @@ activation:
   task_types: [implementation, refactor, serialization, networking, save-system]
   packages: [com.cysharp.memorypack, memorypack]
   namespaces: [MemoryPack]
-  path_patterns:
-    - "Assets/**/*.cs"
+  path_patterns: []
   symbols: [MemoryPackable, MemoryPackSerializer, MemoryPackUnion]
   conflicts: [lib-messagepack]
   negative_triggers: [json-only]
+  guidance:
+    - "Сериализация проекта — MemoryPack: [MemoryPackable] на partial-классах, MemoryPackSerializer.Serialize/Deserialize<T>; source-gen AOT — не рукописный BinaryWriter и не JsonUtility."
+    - "Union-иерархии — [MemoryPackUnion]; версионирование — новые поля только в конец, порядок полей = контракт."
+    - "Детали и ограничения: /lib-memorypack:memorypack."
 ---
 
 # MemoryPack

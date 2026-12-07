@@ -11,6 +11,19 @@ allowed-tools:
   - read
   - grep
   - glob
+activation:
+  class: routed
+  priority: 75
+  task_types: [implementation, refactor, networking]
+  packages: [mirror]
+  namespaces: [Mirror]
+  symbols: [NetworkTransform, NetworkRoomManager, NetworkDiscovery, NetworkAuthenticator, NetworkVisibility]
+  conflicts: []
+  negative_triggers: [singleplayer-only]
+  guidance:
+    - "Готовые компоненты Mirror вместо ручной синхронизации: NetworkTransform (позиция), NetworkAnimator, NetworkRoomManager + NetworkDiscovery (комнаты), Authenticators (логин)."
+    - "Компонент — на том же GameObject, что и NetworkIdentity; Sync Direction/Authority/Reliability — в инспекторе компонента."
+    - "Каталог компонентов и настройки: /lib-mirror:mirror-components."
 ---
 
 <!-- docs version: Mirror v96.11.4 (latest release) -->

@@ -58,6 +58,36 @@ checkpoint+stage-log) → `exploration-complete`/`independent-review-complete`
 (stop). Промежуточные `implementation/verification-complete` hook не
 наблюдает — не подделываются.
 
+## Product invariants (P2) — skill activation
+
+Исполнитель: `plugins/process-story/hooks/skill-router.py` (режимы
+`session-scan`/`route`/`check-paths`/`lint` по argv), wiring —
+`plugins/process-story/hooks.json` + `session-start.sh`, контракт —
+`plugins/process-story/schemas/skill-activation.schema.json`. Роутер —
+advisory-injection, не blocking gate: сбой → warning-контекст, не блок
+(блокирующие гейты живут в process-gate). Compressed-блок зафиксирован
+как `activation.guidance` в frontmatter SKILL.md — детерминированный
+источник, ≤15 строк.
+
+| Условие | Предикат | Уровень | Точка исполнения | Каналы обхода | Residual risk |
+|---|---|---|---|---|---|
+| `.devin/skill-activation.json` — snapshot routes проекта | session-scan пишет + валидирует по `skill-activation.schema.json` (`activation-schema-error` event); файл hook-owned (агентская запись — block) | 2 | `session-start.sh` → `skill-router.py session-scan` (:531); hook-owned `process-gate.py` :177 | residual exec-каналы (как у прочих control-plane файлов) | snapshot стареет между SessionStart — компенсируется live-activation в check-paths |
+| Совпавший route инжектирует compressed guidance | `handle_route` (:684): verdict `classify` переиспользуется; lib-skills требуют фактической зависимости или explicit-mention; top-3 по (explicit, priority), дедуп на сессию | 2 | `hooks.json` `UserPromptSubmit` вторым хуком | модель может проигнорировать injected блок — injection, не блок; evidence в events | шум: enforced process-skills делят cap с lib-skills (по priority) |
+| Path/symbol активация без слов в prompt | `handle_check_paths` (:783): `path_patterns` через `glob_re` (`**` — истинный recursive glob), `symbols` в tool_input content; live-upgrade available→active | 2 | `hooks.json` `PreToolUse`, matcher `edit\|write\|apply_patch\|notebook_edit\|exec\|write_to_process\|skill` | — | широкие path_patterns (`Assets/**/*.cs`) давали ложную активацию — сужено в pilot metadata; guard — lint |
+| Conflict resolution детерминирован | `resolve_conflicts` (:467): фактическая зависимость > теоретической; при обеих — evidence strength > priority > имя; loser → `rejected` + reason в json и events | 2 | внутри session-scan | explicit user mention реактивирует rejected (designed: explicit user > всё) | — |
+| manual/reference/dormant не активируются | class-фильтр в route/check-paths | 2 | то же | — | — |
+| Evidence: 5 различимых состояний | `decision` ∈ {`not-relevant`, `route-matched`, `guidance-injected`, `full-invoked`} + событие `telemetry-unavailable`; `invocation_observability` ∈ {observed, pending, unavailable} | 2 | `invocation_observability` (:517) — matcher `skill` в hooks.json; upgrade pending→observed по факту `skill`-вызова | — | — |
+| Схема activation-frontmatter не расползается | `activation_errors` + `cmd_lint` (:883): class enum, list-поля, priority int, conflicts → существующие plugins, guidance ≤15 строк; session-scan логирует `activation-invalid` | repo | `scripts/skill-router-selftest.py` кейс `lint:clean` | — | ~25 плагинов без activation — default `reference`, lint пропускает; задача «метаданные оставшихся skills» — pending |
+| Router — advisory, не blocking | ошибка/отсутствие скрипта → warning-context, exit 0; событие `router-error` с `fail_open_error` | 2 | launcher в `hooks.json` + `main` | — | осознанно: injection-гейт не должен останавливать работу |
+
+Пилотные routes: lib-mirror (hub + 8 subskills), lib-netcode,
+lib-memorypack, lib-messagepack, lib-vcontainer, lib-input-system, ui-ux,
+netcode-patterns — `routed`; process-story (story-loop, checkpoint,
+stage-log, design-lite) и process-verify (review-gate, verify,
+evidence-check, claim-check, trace) — `enforced`; design-docs, restore,
+session-handoff, commit, mutation-check, ai-slop-cleaner,
+guard-reachability — `manual`; остальные skills — default `reference`.
+
 ## Эмпирические проверки
 
 ### A. Precedence: deny (`.devin/config.json`) vs allow (`.devin/config.local.json`)
@@ -254,6 +284,53 @@ org-level (план P9) или hook-уровень.
   на уровне промпта платформой не достижим — P3 реализован
   deterministic-only, неоднозначные промты размечаются событием
   `classify-ambiguous` и fail-closed активацией.
+- **P2, script-level** — пройдено 2026-12-07,
+  `scripts/skill-router-selftest.py`: 39 проверок — wiring (route,
+  check-paths, `skill` в matcher, session-scan в session-start.sh),
+  lint пилотных метаданных, Mirror-проект → mirror active + netcode
+  rejected с причиной + conflict record, MemoryPack-проект →
+  memorypack injected + messagepack rejected с причиной, `.uxml` write
+  → UI Toolkit route, path `Assets/**/Net/` → netcode routes, manual
+  не срабатывает автоматически, конфликт при обеих зависимостях →
+  winner по priority, explicit mention реактивирует rejected,
+  negative_triggers, cap top-3, дедуп на сессию, теоретическая
+  альтернатива не роутится по одному task match, live-activation,
+  `no-harness` подавляет routing, schema-валидация. 5 состояний
+  различимы: `not-relevant`, `route-matched`, `guidance-injected`,
+  `full-invoked`, `telemetry-unavailable`.
+- **P2, platform-level — `verified` 2026-12-07** (стенд
+  `/tmp/harness-stand` + фейковая Unity-структура: vendored
+  `Assets/Mirror`+asmdef, `com.cysharp.memorypack` в manifest,
+  `Assets/UI/screen.uxml`, `Assets/Scripts/Net/*.cs`; requiredPlugins —
+  пилотный набор; headless `devin -p --permission-mode dangerous`):
+  - SessionStart выполнил `session-scan`: `.devin/skill-activation.json`
+    записан — mirror/memorypack active, netcode/messagepack rejected с
+    причинами, 2 conflict-записи;
+  - промт «Реализуй сетевую синхронизацию» → `guidance-injected`
+    mirror+memorypack+scaffold (top-3), netcode/messagepack
+    `route-matched` с причиной отклонения;
+  - промт «Save/Load через сериализацию» → memorypack injected, агент
+    сам вызвал skill `memorypack` → `full-invoked`; diff применил
+    `[MemoryPackable]`/`MemoryPackSerializer` и правило «поля в конец»;
+  - write `Assets/UI/settings.uxml` → check-paths инъектировал
+    `unity-ui-ux-checklist` + `evidence-check` по path-evidence;
+  - **`skill` invocation наблюдаем — verified, не assumption**:
+    PreToolUse с `skill` в matcher срабатывает (`skill-invoked`
+    события с реальными именами: story-loop, checkpoint, stage-log,
+    memorypack, review-gate, unity-ui-ux-checklist);
+    `invocation_observability` эскалировал pending→observed;
+  - два хука на UserPromptSubmit — оба additionalContext доходят до
+    модели (процесс + SKILL-ROUTE блоки);
+  - `quick answer:` → `override:no-harness` подавил routing
+    (`not-relevant`, reason записан);
+  - race-фикс: параллельные hook-процессы конфликтовали на общем
+    `skill-activation.tmp` → pid-unique tmp; аналогичный латентный
+    race у `process-gate.py save_state` — зафиксировано (не закрыто:
+    шанс коллизии низкий, событие `state-save-error` покажет).
+  - pending: метаданные оставшихся ~25 плагинов (default
+    `class=reference`); применённость injected guidance — observable
+    outcome (diff/invocation), содержательного предиката «модель
+    учла» нет.
 
 ## Статус «запланировано» из P9.1 → фактическое (P9.2)
 

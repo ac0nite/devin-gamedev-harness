@@ -7,6 +7,18 @@ description: >
   ложь, прячущая громкие падения. Триггеры: чистка защитного кода,
   фидбек вида "много проверок/грязновато", перед добавлением новых
   проверок — не на общий запрос ревью (это работа review-gate).
+activation:
+  class: manual
+  priority: 40
+  task_types: [review]
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
+  guidance:
+    - "Аудит достижимости guard'ов — явный вызов: /process-verify:guard-reachability."
 ---
 
 # Аудит достижимости guard'ов

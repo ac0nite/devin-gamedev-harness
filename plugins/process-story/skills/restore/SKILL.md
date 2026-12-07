@@ -7,6 +7,18 @@ description: >
   Триггеры: "restore", "продолжить с чекпоинта", "где мы остановились",
   "продолжи работу из прошлой сессии", "продолжить архитектурный разбор",
   "восстановить состояние задачи".
+activation:
+  class: manual
+  priority: 40
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
+  guidance:
+    - "Восстановление из CHECKPOINT.md — явный вызов: /process-story:restore."
 ---
 
 # Restore

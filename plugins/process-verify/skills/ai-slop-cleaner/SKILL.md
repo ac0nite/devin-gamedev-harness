@@ -6,6 +6,18 @@ description: >
   без смены поведения малыми проверяемыми проходами, сначала под замок
   тестов. Не для новых фич и форматирования. Триггеры: "почисти код",
   "slop cleaner", "убери дубли", "раздутый код".
+activation:
+  class: manual
+  priority: 40
+  task_types: [refactor]
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
+  guidance:
+    - "Чистка раздутого кода — явный вызов: /process-verify:ai-slop-cleaner."
 ---
 
 # AI Slop Cleaner

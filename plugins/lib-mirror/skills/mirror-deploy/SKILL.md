@@ -11,6 +11,19 @@ allowed-tools:
   - grep
   - glob
   - exec
+activation:
+  class: routed
+  priority: 60
+  task_types: [deploy, networking, architecture]
+  packages: [mirror]
+  namespaces: [Mirror]
+  symbols: []
+  conflicts: []
+  negative_triggers: [singleplayer-only]
+  guidance:
+    - "Dedicated-сервер Mirror — headless Linux-сборка (-batchmode -nographics), Server Build для стрипа клиентского кода."
+    - "Docker-образ, reverse proxy для WebGL, fleet-хостинг — по целевой платформе."
+    - "Чеклисты деплоя: /lib-mirror:mirror-deploy."
 ---
 
 <!-- docs version: Mirror v96.11.4 (latest release) -->

@@ -6,6 +6,18 @@ description: >
   Объясняет, почему это происходит, проверкой конкурирующих гипотез —
   не чинит. Триггеры: "trace", "почему происходит", "найди причину",
   "откуда баг".
+activation:
+  class: enforced
+  priority: 55
+  task_types: [debug]
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
+  guidance:
+    - "Неочевидная причина — конкурирующие гипотезы против доказательств, параллельно: /process-verify:trace. Фикс — отдельным шагом после отчёта."
 ---
 
 # Trace

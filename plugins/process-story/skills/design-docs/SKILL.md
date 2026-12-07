@@ -6,6 +6,18 @@ description: >
   UX-спецификация, тест-план, спринт-план, ретроспектива. Триггеры:
   запрос на полный дизайн-документ, TDD, тест-план, спринт-план,
   post-mortem.
+activation:
+  class: manual
+  priority: 40
+  task_types: [design, docs]
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
+  guidance:
+    - "Полные шаблоны GDD/TDD/test-plan — только по явному запросу: /process-story:design-docs."
 ---
 
 # Design Docs — полные шаблоны

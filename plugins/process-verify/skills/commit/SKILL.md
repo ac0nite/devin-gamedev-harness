@@ -6,6 +6,18 @@ description: >
   коммитов, сканирует добавленные строки на секреты, коммитит только
   после подтверждения. Push — никогда, обход хуков — никогда. Триггеры:
   "commit", "закоммить", "разбей на коммиты", "/commit".
+activation:
+  class: manual
+  priority: 40
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
+  guidance:
+    - "Коммиты — явный вызов /process-verify:commit: разбиение по смыслу, скан на секреты, push — никогда."
 ---
 
 # Commit

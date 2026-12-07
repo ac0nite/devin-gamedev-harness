@@ -10,6 +10,19 @@ allowed-tools:
   - read
   - grep
   - glob
+activation:
+  class: routed
+  priority: 80
+  task_types: [implementation, networking]
+  packages: [mirror]
+  namespaces: [Mirror]
+  symbols: [NetworkManager, NetworkIdentity, NetworkRoomManager]
+  conflicts: []
+  negative_triggers: [singleplayer-only]
+  guidance:
+    - "Скаффолд Mirror: NetworkManager + Transport в сцене, префаб игрока с NetworkIdentity, регистрация spawnable prefabs."
+    - "Кастомный spawn/DI — через OnServerAddPlayer и factory, не статики; см. mirror-conventions."
+    - "Пошагово: /lib-mirror:mirror-scaffold."
 ---
 
 <!-- docs version: Mirror v96.11.6 (latest release) -->

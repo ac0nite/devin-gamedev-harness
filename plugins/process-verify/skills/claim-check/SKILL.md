@@ -6,6 +6,18 @@ description: >
   FACT/INFERENCE/DECISION/UNKNOWN, confirmed не ставит автор. Триггеры:
   "реверс", "восстановление механик", "фактология", "проверь факты в
   спеке".
+activation:
+  class: enforced
+  priority: 60
+  task_types: [architecture, debug, design]
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
+  guidance:
+    - "Факты о внешних системах — evidence-матрица FACT/INFERENCE/DECISION/UNKNOWN; число без источника — UNKNOWN с зондом: /process-verify:claim-check."
 ---
 
 # Claim Check

@@ -11,6 +11,18 @@ allowed-tools:
   - grep
   - glob
   - edit
+activation:
+  class: routed
+  priority: 70
+  task_types: [refactor, migration, implementation]
+  packages: [mirror]
+  namespaces: [Mirror]
+  symbols: [UNet, NetworkServerSimple, NetworkProximityChecker]
+  conflicts: []
+  negative_triggers: [singleplayer-only]
+  guidance:
+    - "Устаревшие Mirror/UNet API запрещены — таблица замен: /lib-mirror:mirror-migrate (references/deprecated-api.md)."
+    - "Типовые замены: старые RPC/колбеки и SyncList-варианты на актуальные Mirror API."
 ---
 
 <!-- docs version: Mirror v96.11.4 (latest release) -->

@@ -8,6 +8,19 @@ description: >
   "новая задача", "этап", "стори", "архитектура", "проектирование",
   "GDD", "TDD", "Core", "анализ", "реализация", "баг", "рефакторинг",
   и перед отметкой работы как done.
+activation:
+  class: enforced
+  priority: 60
+  task_types: [implementation, refactor, architecture, debug, networking, design]
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
+  guidance:
+    - "story-loop обязателен для нетривиальной работы: цель/границы/источник истины, verdict READY/NEEDS WORK/BLOCKED, AC до реализации, запись в workflow-log при done."
+    - "Полный процесс: /process-story:story-loop."
 ---
 
 # Story Loop

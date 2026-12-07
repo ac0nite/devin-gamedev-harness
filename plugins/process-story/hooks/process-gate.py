@@ -174,6 +174,7 @@ HOOK_OWNED_SUFFIXES = (
     "/.devin/process-gate-state.json",
     "/.devin/process-events.jsonl",
     "/.devin/emergency-checkpoint.md",
+    "/.devin/skill-activation.json",
 )
 
 CHECKPOINT_SECTIONS = (

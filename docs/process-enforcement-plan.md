@@ -238,6 +238,20 @@ checkpoint без frontmatter — warning в events, не блок.
 
 ## P2 — skill activation enforcement
 
+Статус: реализовано 2026-12-07. Роутер —
+`plugins/process-story/hooks/skill-router.py` (режимы `session-scan`,
+`route`, `check-paths`, `lint`); схема —
+`schemas/skill-activation.schema.json`; wiring — `hooks.json`
+(UserPromptSubmit вторым хуком, PreToolUse incl. `skill`) +
+`session-start.sh`; канарейки — `scripts/skill-router-selftest.py`
+(39 проверок). Platform-верифицировано на `/tmp/harness-stand`
+(см. реестр). Отклонения: compressed-блок = frontmatter
+`activation.guidance` (выбран и зафиксирован); `skill` invocation
+наблюдаем — verified, не platform gap; роутер advisory (сбой → warning);
+check-paths только PreToolUse (PostToolUse не нужен для injection).
+Пилотный набор метаданных — 32 skills; остальные ~25 плагинов —
+`class=reference` default + pending-задача в реестре.
+
 Исходная задумка Harness: если skill включён и его условия совпали с задачей,
 его знание должно быть применено. Сейчас включение плагина лишь делает skill
 доступным: модель видит имя/description и вероятностно решает вызвать его.
@@ -591,6 +605,14 @@ events/state, stop-block, pending-отчёт — см. реестр); остат
 pre-block на распознанном канале (только script-level) и
 control-plane файлы защищены только hook-блоком — deny/CI на стороне
 consuming project не установлены.
+
+P2 закрыт (2026-12-07): declarative activation metadata +
+deterministic router (session-scan → `.devin/skill-activation.json`,
+prompt route → top-3 compressed guidance, check-paths по реальным
+путям/символам, детерминированный conflict resolution, 5 различимых
+evidence-состояний; `skill` invocation наблюдаем — `full-invoked`
+verified). Остатки P2: метаданные ~25 непилотных плагинов, предикат
+«модель учла guidance» — только observable outcome.
 
 P3 закрыт (2026-12-07): детерминированная verdict-цепочка с `matched_rule`
 в events закрыла оба стенд-промаха («создай файл» → `mutation-intent`,

@@ -6,6 +6,21 @@ description: >
   осмотреть, сохранить скриншот. Парсинг-проверка и зелёные тесты — не
   запуск. Триггеры: перед закрытием визуальных историй и "проверь что
   выглядит".
+activation:
+  class: enforced
+  priority: 65
+  task_types: [ui, implementation, testing]
+  packages: []
+  namespaces: []
+  path_patterns:
+    - "Assets/**/*.uxml"
+    - "Assets/**/*.unity"
+    - "Assets/**/*.prefab"
+  symbols: []
+  conflicts: []
+  negative_triggers: []
+  guidance:
+    - "Видимое игроком не закрывается без запуска и осмотра: Play Mode/сцена/скриншот — /process-verify:evidence-check. Парсинг YAML и зелёные тесты — не запуск."
 ---
 
 # Evidence Check

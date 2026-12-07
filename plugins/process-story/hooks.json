@@ -19,6 +19,15 @@
           "timeout": 10
         }
       ]
+    },
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "for p in \"$CLAUDE_PLUGIN_ROOT/hooks/skill-router.py\" \"$PLUGIN_ROOT/hooks/skill-router.py\" ./hooks/skill-router.py; do if [ -f \"$p\" ]; then out=$(python3 \"$p\" route 2>/dev/null) && printf '%s\\n' \"$out\" || printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"UserPromptSubmit\",\"additionalContext\":\"skill-router: hook error — routes не применены, advisory; проверь .devin/skill-activation.json вручную\"}}'; exit 0; fi; done; printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"UserPromptSubmit\",\"additionalContext\":\"skill-router: hook script not found — routes не применены, advisory\"}}'",
+          "timeout": 10
+        }
+      ]
     }
   ],
   "PreToolUse": [
@@ -28,6 +37,16 @@
         {
           "type": "command",
           "command": "for p in \"$CLAUDE_PLUGIN_ROOT/hooks/process-gate.py\" \"$PLUGIN_ROOT/hooks/process-gate.py\" ./hooks/process-gate.py; do if [ -f \"$p\" ]; then out=$(python3 \"$p\" pre 2>/dev/null) && printf '%s\\n' \"$out\" || printf '%s\\n' '{\"decision\":\"block\",\"reason\":\"process-gate: hook упал — fail-closed; проверь вручную: process-gate.py validate-artifacts\"}'; exit 0; fi; done; printf '%s\\n' '{\"decision\":\"block\",\"reason\":\"process-gate: hook script not found — fail-closed\"}'",
+          "timeout": 10
+        }
+      ]
+    },
+    {
+      "matcher": "^(edit|write|apply_patch|notebook_edit|exec|write_to_process|skill)$",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "for p in \"$CLAUDE_PLUGIN_ROOT/hooks/skill-router.py\" \"$PLUGIN_ROOT/hooks/skill-router.py\" ./hooks/skill-router.py; do if [ -f \"$p\" ]; then out=$(python3 \"$p\" check-paths 2>/dev/null) && printf '%s\\n' \"$out\" || printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"skill-router: hook error — routes не применены, advisory\"}}'; exit 0; fi; done; printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"skill-router: hook script not found — routes не применены, advisory\"}}'",
           "timeout": 10
         }
       ]

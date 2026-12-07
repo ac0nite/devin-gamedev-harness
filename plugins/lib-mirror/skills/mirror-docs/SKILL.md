@@ -11,6 +11,17 @@ allowed-tools:
   - grep
   - glob
   - mcp__deepwiki__ask_wiki_question
+activation:
+  class: reference
+  priority: 40
+  task_types: []
+  packages: [mirror]
+  namespaces: [Mirror]
+  symbols: []
+  conflicts: []
+  negative_triggers: []
+  guidance:
+    - "Факт о Mirror API/поведении — только из официальных docs/DeepWiki: /lib-mirror:mirror-docs."
 ---
 
 <!-- docs version: Mirror v96.11.4 (latest release) -->

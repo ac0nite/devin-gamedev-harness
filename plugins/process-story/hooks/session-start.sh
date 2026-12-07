@@ -34,6 +34,12 @@ if [ "${code_count:-0}" -gt 10 ] && [ "${doc_count:-0}" -eq 0 ]; then
   lines="${lines}"$'\n'"gap: код есть, design-доков не видно — при потребности /process-story:design-lite."
 fi
 
+router="$(cd "$(dirname "$0")" && pwd)/skill-router.py"
+if [ -f "$router" ]; then
+  scan_out="$(python3 "$router" session-scan 2>/dev/null || true)"
+  [ -n "$scan_out" ] && lines="${lines}"$'\n'"${scan_out}"
+fi
+
 ctx="$(printf '%s' "$lines" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | awk '{printf "%s\\n", $0}')"
 printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s"}}\n' "$ctx"
 exit 0

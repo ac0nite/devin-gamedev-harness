@@ -1,0 +1,72 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "skill-activation.json — deterministic router output (P2)",
+  "type": "object",
+  "required": [
+    "version",
+    "generated_at",
+    "skills",
+    "conflicts",
+    "invocation_observability"
+  ],
+  "properties": {
+    "version": {"type": "integer", "minimum": 1},
+    "generated_at": {"type": "string", "minLength": 10},
+    "project": {
+      "type": "object",
+      "properties": {
+        "packages": {"type": "array", "items": {"type": "string"}},
+        "asmdef": {"type": "array", "items": {"type": "string"}},
+        "vendored": {"type": "array", "items": {"type": "string"}},
+        "extensions": {"type": "array", "items": {"type": "string"}},
+        "namespaces": {"type": "array", "items": {"type": "string"}},
+        "symbols": {"type": "array", "items": {"type": "string"}},
+        "files_count": {"type": "integer", "minimum": 0}
+      }
+    },
+    "skills": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["plugin", "skill", "key", "class", "status"],
+        "properties": {
+          "plugin": {"type": "string", "minLength": 1},
+          "skill": {"type": "string", "minLength": 1},
+          "key": {"type": "string", "minLength": 3},
+          "class": {
+            "type": "string",
+            "enum": ["enforced", "routed", "manual", "reference", "dormant"]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["active", "armed", "available", "rejected",
+                     "manual", "reference", "dormant"]
+          },
+          "priority": {"type": "integer", "minimum": 0},
+          "matched": {"type": "array", "items": {"type": "string"}},
+          "evidence_strength": {"type": "integer", "minimum": 0},
+          "task_types": {"type": "array", "items": {"type": "string"}},
+          "reject_reason": {"type": ["string", "null"]}
+        }
+      }
+    },
+    "conflicts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["winner", "loser", "reason"],
+        "properties": {
+          "winner": {"type": "string", "minLength": 3},
+          "loser": {"type": "string", "minLength": 3},
+          "reason": {"type": "string", "minLength": 5}
+        }
+      }
+    },
+    "invocation_observability": {
+      "type": "string",
+      "enum": ["observed", "pending", "unavailable"]
+    },
+    "observed_invocations": {"type": "integer", "minimum": 0},
+    "injected": {"type": "object"}
+  }
+}
