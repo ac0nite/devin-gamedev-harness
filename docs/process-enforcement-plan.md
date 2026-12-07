@@ -565,10 +565,14 @@ tool-level гейт. Каждый критичный инвариант дубл
 P1 закрыт (2026-12-07): содержательная валидация артефактов вместо mtime,
 `process-events.jsonl`, state machine в `process-state.json`. Следующие
 фазы по плану — P2 (skill activation enforcement) и P3 (точная
-классификация задач и пользовательские override). Открытый residual P1:
-platform-верификация в потребляющем проекте (`pending`), control-plane
-файлы защищены только hook-блоком — deny/CI на стороне consuming project
-не установлены.
+классификация задач и пользовательские override). P1
+platform-верифицирован на стенде 2026-12-07 (requiredPlugins → hooks →
+events/state, stop-block, pending-отчёт — см. реестр); остатки —
+pre-block на распознанном канале (только script-level) и
+control-plane файлы защищены только hook-блоком — deny/CI на стороне
+consuming project не установлены. Эмпирический вход в P3: `NONTRIVIAL_RE`
+пропускает «создай файл», `BYPASS_RE` не ловит семантический opt-out
+(«никаких лишних шагов»).
 
 Параллельный workstream — P9: репо-инварианты и защита гейтов реализованы
 (P9.1/P9.2: реестр, repo-gate.py, hooks.v1.json, CODEOWNERS, CI-манифест,
