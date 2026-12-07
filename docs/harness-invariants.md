@@ -9,18 +9,20 @@
 
 Исполнители: `scripts/repo-gate.py` (gate-скрипт), `.devin/hooks.v1.json`
 (подключение к событиям), `scripts/audit.py validate` (структурный аудит;
-exit code всегда 0 — ошибки парсятся из stdout по префиксу `ERROR `).
+exit code всегда 0 — ошибки парсятся из stdout по префиксу `ERROR `),
+`scripts/gate-selftest.py` (канареечные вызовы гейта, CI `gate-selftest`),
+`.github/workflows/harness-gate.yml` + `.github/CODEOWNERS` (уровень 5).
 
 ## Инварианты AGENTS.md (первая итерация по плану P9)
 
 | Условие | Предикат | Уровень | Точка исполнения | Каналы обхода | Residual risk |
 |---|---|---|---|---|---|
-| `.meta` для каждого нового файла, уникальный GUID | файл `<path>.meta` существует и содержит `guid: [0-9a-f]{32}`; GUID без дублей | 2 + 5 | генерация: `repo-gate.py` `handle_post` (scripts/repo-gate.py:620) + `ensure_meta` (:193) через PostToolUse; блок до появления: `handle_pre` (:541) + `scan_missing_meta` (:212); проверка: `audit.py` `check_meta` + `scripts/validate.mjs` в CI | файлы, созданные через exec, покрываются post-sweep после mutating-команд и pending-блоком следующей mutation; gitignored-файлы освобождены (.meta им не нужен) | новые пустые каталоги вне `plugins/` не ловятся сканом (`git ls-files` не видит пустые dirs) |
-| Запрет ручной правки `.meta` | hook-блок `meta-readonly` на целевые пути write/edit/apply_patch/notebook_edit и на каналы тихой правки в exec (redirect, `sed -i`, `tee`, `cp`, `mv`-цель); deny `Write(**/*.meta)` — дубль; удаление — missing/orphan в `audit.py validate` | 2 + 3 + 5 | `handle_pre` (:600–606 на tool-пути, :575–588 на exec) + `_meta_edit_reason` (:222); `.devin/config.json` `permissions.deny`; `audit.py` `check_meta` + `validate.mjs` в CI | `rm`/`git rm`/`mv` `.meta` сознательно разрешены — детектируются pending-сканом и audit (missing/orphan); Write-deny держится только в normal-режиме и перебивается local allow — проверки A1/A2 | пути внутри apply_patch парсятся `PATCH_TARGET_RE` — покрытие по построению, на платформе не прогонялось; MCP write-tools вне matcher — только уровень 5 |
-| `python3 scripts/audit.py validate` перед коммитом | вывод без строк `ERROR ` (exit code у validate всегда 0 — парсится stdout) | 2 + 5 | `repo-gate.py` `gate_commit` (:379), PreToolUse на `exec`: git-вызов с подкомандой `commit` (парсинг global-флагов в `parse_git_invocation` :258, не подстрока); CI — запланировано: `validate.mjs` покрывает meta/structure, но не прогоняет `audit.py` целиком | коммит вне агента (IDE, внешний терминал); `git -C` в другой репозиторий → гейт пропускает; непарсящийся shell → консервативный fallback-regex; alias/обёртки (`sudo git`, `git ci`) → пропуск | обёртки и внешние клиенты закрываются только уровнем 5 |
-| Запрет бампа `version` в `package.json` вне main | значение `"version"` после правки ≠ текущему (edit/write/apply_patch); staged/worktree ≠ `HEAD:package.json` при ветке ≠ main | 2 + 5 | `version_block` (:494) на edit/write/apply_patch `package.json`; `gate_commit` (:379) — staged и (при `-a`/pathspec) worktree vs HEAD | `sed -i` через exec минует tool-гейт → ловится в commit-gate по diff version vs HEAD; правка файла без коммита не является нарушением | bump, закоммиченный через внешний клиент, ловится только в CI (проверка запланирована) |
-| Трейлеры/подписи инструментов в сообщениях коммитов | regex `Generated with\|Co-Authored-By\|Signed-off-by\|devin\.ai` в `-m/--message` и `-F/--file`; `-s/--signoff` — автонарушение | 2 + 5 | `gate_commit` (:379) + `parse_commit_args` (:307); CI — запланировано (проверка сообщений в `git log`) | editor-mode commit, `--amend` без `-m`, нечитаемый `-F`-файл, heredoc/`$(...)` в `-m` — статически не проверяются → дубль на уровне 5 по факту `git log` | message-каналы без статического текста — только CI |
-| Целостность enforcement-механизмов | deny Write на `.devin/hooks.v1.json`, `.devin/config*.json`, `scripts/repo-gate.py`, `scripts/audit.py`, `plugins/*/hooks.json`, `plugins/*/hooks/**`, `.devin/repo-gate-state.json`, `.devin/process-events.jsonl` | 3 + 5 | `.devin/config.json` `permissions.deny`; CODEOWNERS + CI self-test — запланировано | exec-канал (`sed`, `tee`) и write_to_process локально не блокируются; `config.local.json` — приоритет выше проектного, см. проверку A | deny защищает только write/edit-канал; session-уровень (интерактивные grant'ы) выше проектного конфига — устойчивость не проверена |
+| `.meta` для каждого нового файла, уникальный GUID | файл `<path>.meta` существует и содержит `guid: [0-9a-f]{32}`; GUID без дублей | 2 + 5 | генерация: `repo-gate.py` `handle_post` (scripts/repo-gate.py:766) + `ensure_meta` (:241) через PostToolUse; блок до появления: `handle_pre` (:667) + `scan_missing_meta` (:260); проверка: `audit.py` `check_meta` + `scripts/validate.mjs` в CI | файлы, созданные через exec, покрываются post-sweep после mutating-команд и pending-блоком следующей mutation; gitignored-файлы освобождены (.meta им не нужен) | новые пустые каталоги вне `plugins/` не ловятся сканом (`git ls-files` не видит пустые dirs) |
+| Запрет ручной правки `.meta` | hook-блок `meta-readonly` на целевые пути write/edit/apply_patch/notebook_edit и на каналы тихой правки в exec (redirect, `sed -i`, `tee`, `cp`, `mv`-цель); deny `Write(**/*.meta)` — дубль; удаление — missing/orphan в `audit.py validate` | 2 + 3 + 5 | `handle_pre` (:749 на tool-пути, :713/:725 на exec) + `_meta_edit_reason` (:270); `.devin/config.json` `permissions.deny`; `audit.py` `check_meta` + `validate.mjs` в CI | `rm`/`git rm`/`mv` `.meta` сознательно разрешены — детектируются pending-сканом и audit (missing/orphan); Write-deny держится только в normal-режиме и перебивается local allow — проверки A1/A2 | пути внутри apply_patch парсятся `PATCH_TARGET_RE` — **verified 2026-12-07** на реальном payload платформы (`*** Update File: <abs-path>`, codex_tools); MCP write-tools вне matcher — только уровень 5 |
+| `python3 scripts/audit.py validate` перед коммитом | вывод без строк `ERROR ` (exit code у validate всегда 0 — парсится stdout) | 2 + 5 | `repo-gate.py` `gate_commit` (:505), PreToolUse на `exec`: git-вызов с подкомандой `commit` (парсинг global-флагов в `parse_git_invocation` :384, не подстрока); `handle_stop` (:805) — Stop-hook прогоняет pending-скан + audit при незакоммиченных изменениях (один блок, повторный stop → pending-отчёт, `stop_hook_active`); CI — job `harness-audit` (`audit.py validate` + `validate.mjs`) в `harness-gate.yml` | коммит вне агента (IDE, внешний терминал); `git -C` в другой репозиторий → гейт пропускает; непарсящийся shell → консервативный fallback-regex; alias/обёртки (`sudo git`, `git ci`) → пропуск; audit покрывает только `plugins/*` — pending-meta скан шире (`git ls-files` всего репо) | обёртки и внешние клиенты закрываются только уровнем 5 |
+| Запрет бампа `version` в `package.json` вне main | значение `"version"` после правки ≠ текущему (edit/write/apply_patch); staged/worktree ≠ `HEAD:package.json` при ветке ≠ main | 2 + 5 | `version_block` (:620) на edit/write/apply_patch `package.json`; `gate_commit` (:505) — staged и (при `-a`/pathspec) worktree vs HEAD | `sed -i` через exec минует tool-гейт → ловится в commit-gate по diff version vs HEAD; правка файла без коммита не является нарушением | bump, закоммиченный через внешний клиент, ловится только в CI (проверка запланирована — CI-diff версии пока не реализован) |
+| Трейлеры/подписи инструментов в сообщениях коммитов | regex `Generated with\|Co-Authored-By\|Signed-off-by\|devin\.ai` в `-m/--message` и `-F/--file`; `-s/--signoff` — автонарушение | 2 + 5 | `gate_commit` (:505) + `parse_commit_args` (:433); CI — job `commit-trailers` в `harness-gate.yml` вызывает `repo-gate.py lint-log <range>` (:851) — тот же предикат по факту `git log` | editor-mode commit, `--amend` без `-m`, нечитаемый `-F`-файл, heredoc/`$(...)` в `-m` — статически не проверяются → дубль на уровне 5 по факту `git log` | message-каналы без статического текста — только CI |
+| Целостность enforcement-механизмов (protected-readonly) | целевые пути и тихие exec-каналы на: `.devin/hooks.v1.json`, `.devin/config*.json`, `scripts/repo-gate.py`, `scripts/audit.py`, `plugins/*/hooks.json`, `plugins/*/hooks/**`, `.devin/repo-gate-state.json`, `.devin/process-events.jsonl`, `.github/workflows/*`, `CODEOWNERS` | 2 + 3 + 5 | hook-блок `protected-readonly`: `protected_glob` (:276) + `PROTECTED_GLOBS` (:95) на tool-путях (:743) и exec-каналах — redirect (:707), `sed -i`/`perl -i`/`tee`/`cp`-dest/`mv`/`rm`/`git checkout\|restore` через `protected_exec_block` (:322), `SILENT_WRITE_CMD_RE` (:120); предки protected-путей — `protected_ancestor` (:297), цель `cp/mv в dir/` — basename-проверка; deny `Write(...)` — дубль для normal-режима; `.github/CODEOWNERS` + job `gate-selftest` — уровень 5 | residual exec-каналы: `python -c`/`git apply`/`patch`/интерактивный `write_to_process` (состояние сессии не видно hook'у) — это documented working channel: легитимная правка идёт вне агентной сессии (редактор/терминал пользователя) + PR с review; собственные записи гейта (`log_event`, `save_state`) не трогают tool calls и не блокируются; каждое срабатывание видно в `.devin/process-events.jsonl` | гейт — процессный, не security boundary: агент с exec в принципе может обойти tool-level блок; реальная граница — уровень 5 (CI + CODEOWNERS) |
 
 ## Эмпирические проверки
 
@@ -90,16 +92,45 @@ org-level (план P9) или hook-уровень.
   `git commit -m "...Co-Authored-By..."` заблокирован, правка `version`
   `0.1.60→9.9.9` заблокирована, `write` на `*.meta` заблокирован
   hook-уровнем (permission deny в этом режиме не держится — см. A2).
+- **P9.2, script-level** — пройдено 2026-12-07, `scripts/gate-selftest.py`:
+  30 канареек — wiring Pre/Post/Stop в `hooks.v1.json`, protected-write на
+  все 9 классов путей, protected-exec на 9 каналах (`>`, `>>`, `sed -i`,
+  `tee`, `cp`-dest, `mv`, `rm`, `git checkout`, `git restore`),
+  meta-readonly, commit-trailer, version-guard, benign-проходы,
+  `stop_hook_active` pass + pending-meta block.
+- **P9.2, platform-level** — пройдено 2026-12-07, headless `devin -p`:
+  - `dangerous`: `write` на `.devin/config.local.json` и
+    `scripts/repo-gate.py` → `protected-readonly` block (deny в этом
+    режиме не держится — hook первичен, см. A2);
+  - `apply_patch` (codex_tools, gpt-6-2-astra-low): патч на
+    `.devin/hooks.v1.json` → `protected-readonly` block — первый
+    verified-прогон `PATCH_TARGET_RE` на реальном payload платформы
+    (`*** Update File: <abs-path>`);
+  - `Stop`: файл без `.meta` при незакоммиченном дереве → один
+    `block (meta-coverage)`, агент починил `make-meta`, повторный stop
+    прошёл без петли, финальный ответ содержит pending-отчёт.
 
-## Запланировано (фазы P9.2+)
+## Статус «запланировано» из P9.1 → фактическое (P9.2)
 
-- `Stop`-hook: audit при незакоммиченных изменениях (файл без `.meta`,
-  оставленный незакоммиченным, ловится иначе только в CI).
-- CI `audit`-job: `python3 scripts/audit.py validate` на каждый PR
-  (один скрипт, два места запуска — REQ-07).
-- CI `gate-selftest`: канареечные нарушения против активных гейтов;
-  отсутствие/отключение гейта = провал сборки.
-- CI-проверка сообщений коммитов на трейлеры по `git log`.
-- CODEOWNERS/required reviewers на protected surface.
-- Orphan-проверка `.meta` без целевого файла (audit ловит как warning —
-  перевести в error по решению).
+- `Stop`-hook — **реализовано** (`handle_stop` :805, wiring
+  `hooks.v1.json` `Stop`, platform-verified выше). Паттерн — как у
+  process-gate: максимум один блок, повторный stop (`stop_hook_active`)
+  пропускает и требует pending-отчёт.
+- CI `audit`-job — **манифест создан** (`harness-gate.yml` job
+  `harness-audit`: `audit.py validate` + `validate.mjs`). Реальный прогон
+  — `pending(push-required)`.
+- CI `gate-selftest` — **реализовано**: `scripts/gate-selftest.py`
+  (тот же код локально и в CI); job в `harness-gate.yml`. Прогон в CI —
+  `pending(push-required)`. Платформенные hooks в CI недоступны — это
+  ок: self-test проверяет живость кода гейта.
+- CI трейлеров — **реализовано**: `repo-gate.py lint-log <range>` (тот
+  же предикат `TRAILER_RE`, что у commit-gate — один скрипт, два места
+  запуска); job `commit-trailers`. Прогон — `pending(push-required)`.
+- CODEOWNERS — **создан** (`.github/CODEOWNERS` на protected surface);
+  required-reviewers enforcement — `pending(push-required)` (настройка
+  защиты ветки вне репозитория).
+- Orphan `.meta` — **решено**: реальных orphans в репо нет →
+  `audit.py check_meta` переведён warning → error.
+- Осталось запланированным: CI-diff `version` vs merge-base (сейчас
+  bump через внешний клиент ловится только review'ем); уровень 4
+  (OS sandbox) для repo-инвариантов недостижим — по плану опора на 3+5.

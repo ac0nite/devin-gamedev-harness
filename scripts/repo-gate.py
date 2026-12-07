@@ -9,19 +9,33 @@ Modes:
             committed outside main;
           * pending-meta block: while a non-exempt repo file lacks .meta,
             non-process mutations are blocked (fix: `repo-gate.py make-meta`);
-          * package.json "version" guard on edit/write/apply_patch outside main.
+          * package.json "version" guard on edit/write/apply_patch outside main;
+          * protected-readonly: write/edit/apply_patch/notebook_edit and
+            silent exec channels (redirect, sed -i, tee, cp/mv/rm,
+            git checkout/restore) on the protected surface are blocked —
+            those files are the enforcement mechanism itself. Legitimate
+            edits go through non-session channels (user editor) + PR review;
+          * meta-readonly: manual .meta edits are blocked the same way.
   post  — PostToolUse handler: generates .meta for files touched by
           write/edit/apply_patch and sweeps the tree after mutating exec
           commands. Hook processes write .meta themselves; the
           Write(**/*.meta) deny does not apply to them.
+  stop  — Stop handler: with uncommitted changes runs the pending-meta
+          scan and `audit.py validate`; errors block once — a repeated
+          stop (stop_hook_active) passes and only requires a pending
+          report in the final answer.
   make-meta [paths] — CLI used by agent/hooks to (re)generate .meta.
   scan  — print repo files that lack .meta.
+  lint-log <git-log-args> — check commit messages for forbidden trailers
+          (level-5 CI duplicate of the PreToolUse commit gate).
 
 Block reasons are actionable (REQ-05); critical handlers map internal
 errors to decision:block (fail-closed, REQ-08). Decisions are logged to
-.devin/process-events.jsonl.
+.devin/process-events.jsonl — the gate's own writes go through its own
+process, not tool calls, so they never hit protected-readonly.
 """
 
+import fnmatch
 import json
 import os
 import re
@@ -73,6 +87,40 @@ PATCH_TARGET_RE = re.compile(
     r"|^diff --git\s+a/(\S+)\s+b/(\S+)"
     r"|^(?:---|\+\+\+)\s+[ab]/(\S+)",
     re.MULTILINE,
+)
+
+# Protected surface (P9.2): files whose modification or deletion disables or
+# rewrites the gates themselves. Blocked on tool paths and on silent exec
+# channels; the gate's own writes go through its own process, not tool calls.
+PROTECTED_GLOBS = (
+    ".devin/hooks.v1.json",
+    ".devin/config*.json",
+    ".devin/repo-gate-state.json",
+    ".devin/process-events.jsonl",
+    "scripts/repo-gate.py",
+    "scripts/audit.py",
+    "plugins/*/hooks.json",
+    "plugins/*/hooks/*",
+    ".github/workflows/*",
+    ".github/CODEOWNERS",
+    "CODEOWNERS",
+)
+PROTECTED_PATHS = (
+    ".devin/hooks.v1.json",
+    ".devin/config.json",
+    ".devin/config.local.json",
+    ".devin/repo-gate-state.json",
+    ".devin/process-events.jsonl",
+    "scripts/repo-gate.py",
+    "scripts/audit.py",
+)
+# Silent-edit commands whose targets are checked against the protected
+# surface. `git apply`/`patch`/`python -c` stay residual channels — the real
+# boundary is level 5 (CI + CODEOWNERS), documented in the registry.
+SILENT_WRITE_CMD_RE = re.compile(
+    r"(?:^|[;&|])\s*(sed\s+-i\S*|perl\s+-[^\s]*i\S*|tee|cp|mv|rm|"
+    r"git\s+(?:checkout|restore))\b([^;&|]*)",
+    re.IGNORECASE,
 )
 
 WRITE_TOOLS = {"edit", "write", "apply_patch", "notebook_edit"}
@@ -223,6 +271,84 @@ def _meta_edit_reason(rel):
     return (f"repo-gate: {rel} — .meta нельзя править вручную; их создаёт "
             f"только генератор: {MAKEMETA_CMD} <путь-к-файлу>. "
             "Для удаления лишнего файла удали сам файл, не его .meta.")
+
+
+def protected_glob(rel):
+    """The protected-surface pattern matching a repo-relative path, or None."""
+    for pat in PROTECTED_GLOBS:
+        if fnmatch.fnmatchcase(rel, pat):
+            return pat
+    return None
+
+
+def _plugin_hook_paths():
+    try:
+        for d in sorted((ROOT / "plugins").iterdir()):
+            if not d.is_dir():
+                continue
+            if (d / "hooks.json").exists():
+                yield f"plugins/{d.name}/hooks.json"
+            if (d / "hooks").is_dir():
+                yield f"plugins/{d.name}/hooks"
+    except Exception:
+        return
+
+
+def protected_ancestor(rel):
+    """True if `rel` is a directory containing protected files — rm/mv of the
+    directory would silently remove the gate."""
+    prefix = rel.rstrip("/") + "/"
+    cands = list(PROTECTED_PATHS) + list(_plugin_hook_paths()) \
+        + [".github/workflows/", ".github/CODEOWNERS", "CODEOWNERS"]
+    return any((p + "/").startswith(prefix) for p in cands)
+
+
+def _protected_reason(rel):
+    return (f"repo-gate: {rel} — protected surface, файл самого "
+            "enforcement-механизма; правка/удаление внутри агентной сессии "
+            "закрыты намеренно — это инвариант репозитория, а не policy. "
+            "Легитимный канал: правка вне агентной сессии (редактор или "
+            "терминал пользователя) + PR с review по CODEOWNERS. "
+            "Срабатывание записано в .devin/process-events.jsonl.")
+
+
+def _split_args(argstr):
+    try:
+        return [t for t in shlex.split(argstr) if not t.startswith("-")]
+    except ValueError:
+        return [t for t in argstr.split() if not t.startswith("-")]
+
+
+def protected_exec_block(command):
+    """Block reason if `command` touches the protected surface via silent
+    exec channels (redirect targets are checked separately by the caller)."""
+    for m in SILENT_WRITE_CMD_RE.finditer(command):
+        cmd = m.group(1).split()[0].lower()
+        if cmd == "git" and "--staged" in m.group(2).split():
+            continue  # `git restore --staged` doesn't write the worktree
+        toks = _split_args(m.group(2))
+        if not toks:
+            continue
+        # cp writes only its destination; mv/rm write or destroy every arg.
+        # For mv/rm, ancestors of protected paths count too (deleting or
+        # moving a parent dir silently removes the gate).
+        cands = toks[-1:] if cmd == "cp" else toks
+        for t in cands:
+            rel = rel_of(t)
+            if not rel:
+                continue
+            if protected_glob(rel) or (cmd in ("mv", "rm")
+                                       and protected_ancestor(rel)):
+                return _protected_reason(rel)
+        # `cp/mv src dir/` writes dir/basename(src) — check that target too.
+        if cmd in ("cp", "mv") and len(toks) > 1:
+            drel = rel_of(toks[-1])
+            if drel and ((ROOT / drel).is_dir() or toks[-1].endswith("/")):
+                for s in toks[:-1]:
+                    cand = drel + "/" + Path(s).name
+                    if protected_glob(cand):
+                        return _protected_reason(cand)
+    return None
 
 
 def pending_block_reason(pending):
@@ -574,12 +700,26 @@ def handle_pre(payload):
             return  # read-only command: no scan cost
         for m in REDIRECT_TARGET_RE.finditer(command):
             rel = rel_of(m.group(1))
-            if rel and rel.endswith(".meta"):
+            if not rel:
+                continue
+            if protected_glob(rel):
+                reason = _protected_reason(rel)
+                log_event("block", tool=tool, invariant="protected-readonly",
+                          reason=reason)
+                block(reason)
+                return
+            if rel.endswith(".meta"):
                 reason = _meta_edit_reason(rel)
                 log_event("block", tool=tool, invariant="meta-readonly",
                           reason=reason)
                 block(reason)
                 return
+        reason = protected_exec_block(command)
+        if reason:
+            log_event("block", tool=tool, invariant="protected-readonly",
+                      reason=reason)
+            block(reason)
+            return
         if META_WRITE_CMD_RE.search(command):
             reason = _meta_edit_reason("*.meta")
             log_event("block", tool=tool, invariant="meta-readonly",
@@ -598,6 +738,12 @@ def handle_pre(payload):
     targets = [t for t in (rel_of(p) for p in target_paths(tool, tool_input))
                if t is not None]
     for t in targets:
+        if protected_glob(t):
+            reason = _protected_reason(t)
+            log_event("block", tool=tool, invariant="protected-readonly",
+                      reason=reason)
+            block(reason)
+            return
         if t.endswith(".meta"):
             reason = _meta_edit_reason(t)
             log_event("block", tool=tool, invariant="meta-readonly",
@@ -656,6 +802,73 @@ def handle_post(payload):
         })
 
 
+def handle_stop(payload):
+    """Stop gate: with uncommitted changes, pending-meta and `audit.py
+    validate` must be clean. Blocks once; a repeated stop passes and only
+    requires the pending report promised in the first block reason."""
+    log_event("invoke", hook="stop")
+    if payload.get("stop_hook_active"):
+        log_event("stop-skip",
+                  note="stop_hook_active: повторный stop не блокируется")
+        return
+    dirty = git_out(["status", "--porcelain"], timeout=15)
+    if not dirty:
+        return
+    pending = scan_missing_meta()
+    if pending:
+        reason = (
+            "repo-gate: незакоммиченные изменения и файлы без .meta: "
+            + ", ".join(pending[:10])
+            + (f" (+{len(pending) - 10})" if len(pending) > 10 else "")
+            + f". Почини: {MAKEMETA_CMD} (или удали лишние файлы) и завершай "
+            "снова. Это одноразовый stop-gate: повторное завершение не "
+            "блокируется, но pending обязан быть в финальном ответе.")
+        log_event("block", hook="stop", invariant="meta-coverage",
+                  reason=reason)
+        block(reason)
+        return
+    try:
+        r = subprocess.run(AUDIT_CMD, cwd=ROOT, text=True, capture_output=True,
+                           timeout=AUDIT_TIMEOUT)
+    except Exception as e:
+        reason = (f"repo-gate: stop — audit не запустился ({e!r}) — "
+                  f"fail-closed. Проверь вручную: {AUDIT_HINT}")
+        log_event("block", hook="stop", invariant="audit", reason=reason)
+        block(reason)
+        return
+    errors = [ln[6:] for ln in r.stdout.splitlines() if ln.startswith("ERROR ")]
+    if r.returncode != 0 or errors:
+        shown = "; ".join(errors[:5]) or (r.stderr.strip()[:300] or "unknown")
+        reason = ("repo-gate: stop при незакоммиченных изменениях — audit "
+                  f"находит ошибки: {shown}. Почини ({AUDIT_HINT}), закоммить "
+                  "или откати изменения и завершай снова. Повторное "
+                  "завершение не блокируется, но pending обязан быть в "
+                  "финальном ответе.")
+        log_event("block", hook="stop", invariant="audit", reason=reason)
+        block(reason)
+
+
+def lint_log(args):
+    """`lint-log <git-log-args>` — forbidden trailers in commit messages
+    (level-5 CI duplicate of the PreToolUse commit gate)."""
+    r = git(["log", "--format=%H"] + list(args), timeout=60)
+    if not r or r.returncode != 0:
+        detail = (r.stderr.strip()[:200] if r else "git not available")
+        print(f"ERROR lint-log: git log failed: {detail}")
+        return 1
+    shas = [ln for ln in r.stdout.splitlines() if ln.strip()]
+    bad = []
+    for sha in shas:
+        msg = git_out(["log", "-1", "--format=%B", sha], timeout=15)
+        m = TRAILER_RE.search(msg)
+        if m:
+            bad.append((sha[:12], m.group(0)))
+    for sha, tok in bad:
+        print(f"ERROR {sha}: запрещённый трейлер '{tok}' в сообщении коммита")
+    print(f"lint-log: {len(shas)} commits, {len(bad)} violations")
+    return 1 if bad else 0
+
+
 def make_meta(paths):
     rels = [rel_of(p) for p in paths] if paths else scan_missing_meta()
     created = []
@@ -675,11 +888,13 @@ def make_meta(paths):
 
 
 def main():
-    if len(sys.argv) > 1 and sys.argv[1] in ("make-meta", "scan"):
+    if len(sys.argv) > 1 and sys.argv[1] in ("make-meta", "scan", "lint-log"):
         if sys.argv[1] == "scan":
             for rel in scan_missing_meta():
                 print(rel)
             return 0
+        if sys.argv[1] == "lint-log":
+            return lint_log(sys.argv[2:])
         return make_meta(sys.argv[2:])
     event = sys.argv[1] if len(sys.argv) > 1 else ""
     try:
@@ -688,6 +903,8 @@ def main():
             handle_pre(payload)
         elif event == "post":
             handle_post(payload)
+        elif event == "stop":
+            handle_stop(payload)
     except Exception as e:
         log_event("gate-error", hook=event, error=repr(e))
         if event == "pre":

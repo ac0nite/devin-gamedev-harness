@@ -10,7 +10,10 @@
       "Write(.devin/config.json)",
       "Write(.devin/config.local.json)",
       "Write(.devin/repo-gate-state.json)",
-      "Write(.devin/process-events.jsonl)"
+      "Write(.devin/process-events.jsonl)",
+      "Write(.github/workflows/**)",
+      "Write(.github/CODEOWNERS)",
+      "Write(CODEOWNERS)"
     ]
   }
 }

@@ -1,0 +1,14 @@
+# Protected surface (P9): изменения этих файлов отключают или переписывают
+# enforcement — требуется review владельца. Дубль уровня 5 к hook-блоку
+# protected-readonly (docs/harness-invariants.md).
+.devin/hooks.v1.json        @ac0nite
+.devin/config*.json         @ac0nite
+.devin/repo-gate-state.json @ac0nite
+.devin/process-events.jsonl @ac0nite
+scripts/repo-gate.py        @ac0nite
+scripts/audit.py            @ac0nite
+scripts/gate-selftest.py    @ac0nite
+plugins/*/hooks.json        @ac0nite
+plugins/*/hooks/            @ac0nite
+.github/workflows/          @ac0nite
+.github/CODEOWNERS          @ac0nite

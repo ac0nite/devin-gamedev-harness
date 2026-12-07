@@ -22,5 +22,17 @@
         }
       ]
     }
+  ],
+  "Stop": [
+    {
+      "matcher": "",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python3 \"${DEVIN_PROJECT_DIR:-.}/scripts/repo-gate.py\" stop",
+          "timeout": 90
+        }
+      ]
+    }
   ]
 }
