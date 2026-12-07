@@ -58,6 +58,10 @@ manifest-документе (например, `docs/harness-invariants.md`).
    `{"decision": "block"}`) или перезапись ввода (`updatedInput`).
 3. **Статический deny** — `permissions.deny` в `.devin/config.json`
    для категорических запретов (пути, команды, MCP-инструменты).
+   Эмпирически (реестр §A): держится только в `normal`-режиме,
+   игнорируется auto-approve режимами и перебивается
+   `config.local.json` — как самостоятельная защита ненадёжен.
+   Надёжные формы: блок в hook (уровень 2) и org-level deny.
 4. **Песочница** — OS-level ограничение ФС/сети: нарушение
    невозможно, а не запрещено.
 5. **Граница репозитория** — git hooks, CI, branch protection:
