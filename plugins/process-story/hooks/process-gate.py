@@ -37,6 +37,21 @@ transition. Repeated compactions without a new checkpoint degrade to a
 warning proposing session-handoff; handoff itself requires a valid
 checkpoint. process:manual and inactive states carry no restore duty.
 
+Subagent evidence (P4): run_subagent calls are recorded as bound entries
+in evidence.calls[] — exact-profile kind (subagent_explore→explore,
+reviewer/plan-reviewer→review), session/prompt/task_epoch binding (a call
+from another task or session does not count), background flag and
+PostToolUse status (ok/failed/launched/unobserved — a background call's
+tool_response is only the launch ack, completion is not observed). The
+explore gate closes only on
+an explore-profile call; the review gate only on reviewer/plan-reviewer —
+self-review and unrelated subagents do not count. Platform-reported call
+failures revoke the entry; disabled-signature errors (no API providers,
+permission denied, unknown tool) mark pending(subagents-disabled) with the
+real reason. Fanout beyond FANOUT_LIMIT warns (advisory); the user's
+explicit "развей на больше" lifts it for the task. Verdict text is captured
+best-effort for the report, not content-verified.
+
 Platform note: PreCompact fires (matcher "" covers manual+auto triggers)
 but has no hookSpecificOutput variant — any stdout JSON is reported as
 "hook failed". The precompact handler therefore emits nothing; snapshot +
@@ -139,6 +154,15 @@ OVERRIDE_RES = {
     "no-review": re.compile(
         r"(без\s+ревью|не\s+нужн\w*\s+ревью|no\s+review|"
         r"without\s+review|skip\s+review)", re.IGNORECASE),
+    # Явное расширение fanout-лимита пользователем (P4 cost policy).
+    "fanout-extend": re.compile(
+        r"(развей\s+на\s+больше|разверн\w*\s+(веер|fanout)|"
+        r"больше\s+(параллельн\w*\s+)?(суб)?агент\w*|"
+        r"(?:расширь|увеличь|сними)\s+(?:лимит\s+)?(?:параллельн\w*\s+)?"
+        r"(?:веер\w*|fanout|субагент\w*)|"
+        r"more\s+(?:parallel\s+)?(?:sub)?agents|wider\s+fanout|"
+        r"increase\s+(?:the\s+)?fanout|fanout\s*[:=]?\s*\d+)",
+        re.IGNORECASE),
     "strict": re.compile(r"process\s*:\s*strict\b", re.IGNORECASE),
     "manual": re.compile(r"process\s*:\s*manual\b", re.IGNORECASE),
 }
@@ -152,6 +176,46 @@ FILLER_RE = re.compile(
 
 
 SUBAGENT_TOOL_RE = re.compile(r"^run_subagent$")
+
+# P4: вид субагента — только точным матчем profile из tool_input.
+# Подстрока «review» в тексте задачи reviewer-gate не засчитывает;
+# self-review и unrelated-субагент gates не закрывают.
+_PROFILE_KIND = {
+    "subagent_explore": "explore",
+    "explore": "explore",
+    "reviewer": "reviewer",
+    "process-verify:reviewer": "reviewer",
+    "plan-reviewer": "plan_reviewer",
+    "plan_reviewer": "plan_reviewer",
+    "process-verify:plan-reviewer": "plan_reviewer",
+    "subagent_general": "general",
+    "general": "general",
+}
+# Какие виды закрывают какой gate. «legacy»/«legacy-reviewer» —
+# синтетические записи для state, записанного до P4 (старые bool-биты).
+EXPLORE_GATE_KINDS = ("explore", "legacy")
+REVIEW_GATE_KINDS = ("reviewer", "plan_reviewer", "legacy-reviewer")
+# Cost policy: лимит fanout explore-вызовов на задачу; advisory-warning,
+# не блок. Пользовательское «развей на больше» снимает (fanout_override).
+FANOUT_LIMIT = 4
+# Признаки недоступности субагентов в тексте ошибки tool_response:
+# реальная причина отказа (имя настройки subagents_enabled платформой не
+# подтверждено — детект по ошибке вызова: «no API providers», permission
+# denied, unknown tool и т.п.).
+SUBAGENT_DISABLED_RE = re.compile(
+    r"(no\s+api\s+providers|api\s+providers?\s+(are\s+)?not\s+available|"
+    r"unknown\s+tool|permission\s+denied|access\s+denied|"
+    r"not\s+(available|enabled|permitted|allowed)|forbidden|disabled)",
+    re.IGNORECASE)
+# Best-effort вердикт из ответа reviewer/plan-reviewer: «gate: passed» и
+# «verdict: CLEAN|GAPS|CANNOT-JUDGE». Observability only — содержательно
+# вердикт не проверяется (задокументированный residual).
+VERDICT_RE = re.compile(
+    r"(gate\s*:\s*(?:passed|failed|pending)|"
+    r"verdict\s*:\s*(?:CLEAN|GAPS|CANNOT-JUDGE|ship\.?|fix\b[^\n|]{0,40}|"
+    r"pending\.?))",
+    re.IGNORECASE)
+
 SKILL_TOOL_RE = re.compile(r"^skill$")
 RESTORE_SKILL_RE = re.compile(r"restore", re.IGNORECASE)
 HANDOFF_SKILL_RE = re.compile(r"handoff", re.IGNORECASE)
@@ -619,6 +683,7 @@ def _overrides_summary(state):
         "no-review": "review gate",
         "strict": "strict-режим",
         "manual": "manual-режим",
+        "fanout-extend": "fanout-лимит снят",
     }
     parts = [f"{names.get(k, k)} («{v}»)" for k, v in over.items()]
     return "Overrides: " + "; ".join(parts) + "."
@@ -955,11 +1020,11 @@ def prompt_context(state):
     ]
     if req.get("subagent"):
         lines.append(
-            "3) Для разведки/веерных чтений (>3–5 файлов), архитектуры, реверса и проверки фактов обязательно используй run_subagent; это явное требование правила проекта, а не опция."
+            "3) Для разведки/веерных чтений (>3–5 файлов) обязателен run_subagent с profile=subagent_explore; архитектура/design — explore + reviewer или plan-reviewer (routing matrix); это явное требование правила проекта, а не опция."
         )
     if req.get("review"):
         lines.append(
-            "4) Перед финальным done/approval обязателен независимый reviewer/plan-reviewer через /process-verify:review-gate; self-review не засчитывается."
+            "4) Перед финальным done/approval обязателен run_subagent с profile=reviewer (реализация, реверс) или plan-reviewer (design против плана) через /process-verify:review-gate; self-review и субагент другого профиля review-gate не закрывают."
         )
     lines.append(
         "5) Перед завершением обнови .devin/workflow-log.md записью «дата — действия — итог проверки или явный pending»."
@@ -1018,6 +1083,9 @@ def apply_overrides(state, overrides):
             if merged.pop(weaker, None) is not None:
                 conflicts.append(f"strict > {weaker}")
                 changed = True
+    if "fanout-extend" in overrides and not state.get("fanout_override"):
+        state["fanout_override"] = True
+        changed = True
     req = state.setdefault("requirements", {})
     if strict:
         for k in ("artifacts", "subagent", "review", "workflow_log"):
@@ -1153,6 +1221,8 @@ def handle_prompt(payload):
         },
         "invalid_artifacts": {},
     }
+    if "fanout-extend" in (kind.get("overrides") or {}):
+        state["fanout_override"] = True
     if existing.get("needs_restore") and restore_session \
             and not explicit_bypass and kind["active"]:
         state["needs_restore"] = True
@@ -1204,28 +1274,145 @@ def _subagent_profile(tool_input):
     return str(tool_input.get("profile") or "").lower()
 
 
-def _record_subagent_attempt(state, tool, tool_input):
-    """PreToolUse: считаем вызов за evidence (compat с платформами, где
-    PostToolUse для run_subagent не приходит). Если post придёт и покажет
-    ошибку, evidence отзывается в handle_post."""
+def _subagent_kind(profile):
+    """Вид субагента точным матчем профиля (P4): explore/reviewer/
+    plan_reviewer/general/other. Routing matrix: fanout → subagent_explore;
+    ревью реализации/реверс → reviewer; design-vs-plan → plan-reviewer.
+    Текст задачи на вид не влияет — только profile."""
+    return _PROFILE_KIND.get((profile or "").strip().lower(), "other")
+
+
+def _subagent_calls(state):
+    """Записи вызовов run_subagent текущей задачи. Legacy-state (до P4)
+    без calls[] читается через синтетические записи: subagent_used →
+    «legacy» (закрывает только explore-gate), reviewer_used →
+    «legacy-reviewer» (только review-gate) — старая семантика битов
+    сохраняется при чтении."""
+    evidence = state.get("evidence") or {}
+    calls = evidence.get("calls")
+    if calls is not None:
+        return calls
+    legacy = []
+    if evidence.get("subagent_used"):
+        legacy.append({"kind": "legacy", "status": "ok"})
+    if evidence.get("reviewer_used"):
+        legacy.append({"kind": "legacy-reviewer", "status": "ok"})
+    return legacy
+
+
+def _ensure_calls(state):
+    """calls[] текущей задачи для записи. При первой P4-записи legacy
+    bool-биты материализуются в синтетические записи — миграция старого
+    state без потери уже засчитанного evidence (обратная совместимость)."""
     evidence = state.setdefault("evidence", {})
+    calls = evidence.get("calls")
+    if calls is None:
+        calls = []
+        if evidence.get("subagent_used"):
+            calls.append({"kind": "legacy", "status": "ok"})
+        if evidence.get("reviewer_used"):
+            calls.append({"kind": "legacy-reviewer", "status": "ok"})
+        evidence["calls"] = calls
+    return calls
+
+
+def _call_bound(state, rec):
+    """Evidence привязан к задаче: вызов из другой задачи/сессии не
+    засчитывается (старое доказательство ≠ новое). Записи без полей
+    привязки — legacy, считаются относящимися к этому state."""
+    if "task_epoch" in rec \
+            and rec.get("task_epoch") != state.get("started_epoch"):
+        return False
+    sid = rec.get("session_id")
+    if sid and state.get("session_id") \
+            and sid != state.get("session_id"):
+        return False
+    return True
+
+
+def _gate_evidence(state, kinds):
+    """True, если хотя бы один привязанный нефейленный вызов нужного вида."""
+    for c in _subagent_calls(state):
+        if c.get("kind") in kinds and c.get("status") != "failed" \
+                and _call_bound(state, c):
+            return True
+    return False
+
+
+def _sync_evidence_bits(state):
+    """Плоские evidence-биты — производные calls[] (observability и
+    обратная совместимость чтения); истина — записи вызовов."""
+    evidence = state.setdefault("evidence", {})
+    evidence["explore_used"] = _gate_evidence(state, ("explore", "legacy"))
+    evidence["reviewer_used"] = _gate_evidence(
+        state, ("reviewer", "legacy-reviewer"))
+    evidence["plan_reviewer_used"] = _gate_evidence(state, ("plan_reviewer",))
+    evidence["subagent_used"] = any(
+        c.get("status") != "failed" and _call_bound(state, c)
+        for c in _subagent_calls(state))
+
+
+def _record_subagent_attempt(state, tool, tool_input, payload):
+    """PreToolUse: вызов фиксируется записью в evidence.calls[] с привязкой
+    к задаче (session_id/prompt_id/task_epoch) — оптимистично, для платформ
+    без PostToolUse на run_subagent. Ошибка в post переводит запись в
+    failed и биты пересчитываются; background-вызов помечается — его
+    completion платформой может не наблюдаться (residual в реестре)."""
+    evidence = state.setdefault("evidence", {})
+    calls = _ensure_calls(state)
     profile = _subagent_profile(tool_input)
+    kind = _subagent_kind(profile)
+    rec = {
+        "profile": profile or None,
+        "kind": kind,
+        "background": bool(tool_input.get("is_background")),
+        "session_id": payload.get("session_id") or state.get("session_id"),
+        "prompt_id": payload.get("prompt_id") or state.get("prompt_id"),
+        "task_epoch": state.get("started_epoch"),
+        "ts": utc_now(),
+        "status": "pending",
+    }
+    calls.append(rec)
+    del calls[:-50]
     evidence["subagent_attempted"] = True
-    evidence["subagent_used"] = True
-    if "reviewer" in profile:
-        evidence["reviewer_used"] = True
+    _sync_evidence_bits(state)
+    if kind in ("reviewer", "plan_reviewer"):
         transition(state, "independent-review-complete",
-                   "run_subagent:reviewer")
-    else:
-        transition(state, "exploration-complete", "run_subagent")
+                   f"run_subagent:{kind}")
+    elif kind == "explore":
+        transition(state, "exploration-complete", "run_subagent:explore")
+    warn = None
+    if kind == "explore":
+        # Параллельные = in-flight: completion не наблюдаем, поэтому
+        # pending/unobserved/launched считаются ещё выполняющимися.
+        n = sum(1 for c in calls
+                if c.get("kind") == "explore" and _call_bound(state, c)
+                and c.get("status") in ("pending", "unobserved", "launched"))
+        if n > FANOUT_LIMIT and not state.get("fanout_override"):
+            warn = (
+                f"process-gate: fanout-limit — {n} параллельных "
+                f"explore-субагентов (лимит {FANOUT_LIMIT}). Advisory, не "
+                "блок: если веер оправдан, продолжай; пользователь может "
+                "снять лимит («развей на больше» / «more parallel agents»).")
+            log_event("fanout-limit", hook="pre", tool=tool,
+                      decision="warn", reason=warn, explore_calls=n,
+                      session_id=payload.get("session_id"),
+                      prompt_id=payload.get("prompt_id"))
     try:
         save_state(state)
     except Exception:
         pass
     log_event("evidence", hook="pre", tool=tool, decision="evidence",
-              profile=profile or None,
+              profile=profile or None, subagent_kind=kind,
+              background=rec["background"] or None,
               subagent_used=evidence.get("subagent_used"),
-              reviewer_used=evidence.get("reviewer_used"))
+              explore_used=evidence.get("explore_used"),
+              reviewer_used=evidence.get("reviewer_used"),
+              plan_reviewer_used=evidence.get("plan_reviewer_used"),
+              session_id=payload.get("session_id"),
+              prompt_id=payload.get("prompt_id"))
+    if warn:
+        context("PreToolUse", warn)
 
 
 def _skill_name(tool_input):
@@ -1341,7 +1528,7 @@ def handle_pre(payload):
         return
 
     if SUBAGENT_TOOL_RE.search(tool):
-        _record_subagent_attempt(state, tool, tool_input)
+        _record_subagent_attempt(state, tool, tool_input, payload)
         return
 
     if tool in EXEC_TOOLS:
@@ -1427,25 +1614,56 @@ def handle_pre(payload):
                   matched_invariant="artifacts")
 
 
-def _subagent_response_failed(payload):
-    """Best-effort detection of a failed run_subagent call from a
-    PostToolUse payload. Unknown/missing response → not failed (compat)."""
+def _subagent_response_error(payload):
+    """(failed, reason, saw_response) для PostToolUse run_subagent.
+    saw_response=False — платформа не доставила tool_response (у background-
+    вызовов это ожидаемо): ошибкой не считаем, но честно маркируем
+    unobserved. Причина хранится для disabled-детекта и отчёта."""
+    saw = False
     for key in ("tool_response", "tool_result", "result", "response"):
         resp = payload.get(key)
         if resp is None:
             continue
+        saw = True
         if isinstance(resp, dict):
             if resp.get("is_error") or resp.get("error") or resp.get("failed"):
-                return True
+                return True, str(
+                    resp.get("error") or resp.get("message")
+                    or resp.get("status") or "tool_response error"), saw
             if str(resp.get("status") or "").lower() in (
                     "error", "failed", "denied"):
-                return True
+                return True, str(
+                    resp.get("error") or resp.get("status")), saw
         elif isinstance(resp, str) and re.search(
                 r"(?i)\b(error|failed|denied)\b", resp[:400]):
-            return True
-    if payload.get("error") or payload.get("is_error"):
-        return True
-    return False
+            return True, resp[:200], saw
+    if payload.get("error"):
+        return True, str(payload.get("error")), True
+    if payload.get("is_error"):
+        return True, "is_error", True
+    return False, "", saw
+
+
+def _subagent_response_failed(payload):
+    """Best-effort detection of a failed tool call from a PostToolUse
+    payload. Unknown/missing response → not failed (compat)."""
+    return _subagent_response_error(payload)[0]
+
+
+def _extract_verdict(payload):
+    """Best-effort вердикт субагента из tool_response («gate: passed»,
+    «verdict: CLEAN» — форматы reviewer/plan-reviewer). Только для отчёта:
+    содержательная проверка вердикта — задокументированный residual."""
+    for key in ("tool_response", "tool_result", "result", "response"):
+        resp = payload.get(key)
+        if resp is None:
+            continue
+        text = resp if isinstance(resp, str) else json.dumps(
+            resp, ensure_ascii=False)
+        m = VERDICT_RE.search(text)
+        if m:
+            return m.group(0).strip()[:80]
+    return None
 
 
 def handle_post(payload):
@@ -1467,27 +1685,86 @@ def handle_post(payload):
 
     if SUBAGENT_TOOL_RE.search(tool):
         evidence = state.setdefault("evidence", {})
+        calls = _ensure_calls(state)
         profile = _subagent_profile(tool_input)
-        if _subagent_response_failed(payload):
-            evidence["subagent_used"] = False
-            if "reviewer" in profile:
-                evidence["reviewer_used"] = False
+        rec = next((c for c in reversed(calls)
+                    if c.get("status") == "pending"
+                    and (c.get("profile") or "") == (profile or "")),
+                   next((c for c in reversed(calls)
+                         if c.get("status") == "pending"), None))
+        failed, err, saw = _subagent_response_error(payload)
+        verdict = _extract_verdict(payload)
+        if rec is not None and verdict:
+            rec["verdict"] = verdict
+        if failed:
+            if rec is not None:
+                rec["status"] = "failed"
+                rec["error"] = (err or "")[:200]
             evidence["subagent_failed"] = True
+            disabled = bool(SUBAGENT_DISABLED_RE.search(err or ""))
+            if disabled:
+                evidence["subagents_disabled"] = (err or "")[:160]
+            _sync_evidence_bits(state)
             try:
                 save_state(state)
             except Exception:
                 pass
-            log_event("subagent-failed", hook="post", tool=tool,
-                      decision="evidence-revoked", profile=profile or None,
-                      reason="run_subagent завершился ошибкой — "
-                             "evidence не засчитан")
-            context("PostToolUse",
-                    "process-gate: run_subagent завершился ошибкой — "
-                    "subagent/review gates не засчитаны; нужен успешный "
-                    "вызов или явный pending.")
+            if disabled:
+                log_event("subagents-disabled", hook="post", tool=tool,
+                          decision="pending", profile=profile or None,
+                          matched_invariant="subagents-disabled",
+                          reason=f"run_subagent недоступен: {err[:200]}",
+                          session_id=payload.get("session_id"))
+                context("PostToolUse",
+                        "process-gate: run_subagent отклонён платформой: "
+                        + (err or "")[:300]
+                        + ". subagent/review gates помечены "
+                          "pending(subagents-disabled) — это не пропуск: "
+                          "в финале явно перечисли их с этой причиной "
+                          "(или повтори вызов, если ошибка транзиентна).")
+            else:
+                log_event("subagent-failed", hook="post", tool=tool,
+                          decision="evidence-revoked",
+                          profile=profile or None,
+                          reason="run_subagent завершился ошибкой — "
+                                 "evidence не засчитан",
+                          error=(err or "")[:200],
+                          session_id=payload.get("session_id"))
+                context("PostToolUse",
+                        "process-gate: run_subagent завершился ошибкой — "
+                        "subagent/review gates не засчитаны; нужен успешный "
+                        "вызов или явный pending.")
             return
+        if rec is not None:
+            if not saw:
+                rec["status"] = "unobserved"
+            elif rec.get("background"):
+                # tool_response у background-вызова — ack запуска, не исход
+                # (platform-verified: отказ провайдера до hook не доходит).
+                rec["status"] = "launched"
+            else:
+                rec["status"] = "ok"
+        if not (rec is not None and rec.get("background")):
+            # launched-ack не доказывает доступность провайдера — disabled
+            # снимает только наблюдаемое завершение foreground-вызова.
+            evidence.pop("subagents_disabled", None)
+        _sync_evidence_bits(state)
+        try:
+            save_state(state)
+        except Exception:
+            pass
+        if rec is not None and rec.get("background"):
+            log_event("subagent-background", hook="post", tool=tool,
+                      decision="evidence", profile=profile or None,
+                      status=rec.get("status"),
+                      reason="completion background-субагента платформой "
+                             "не подтверждается: tool_response — ack "
+                             "запуска, исход не наблюдается (residual)",
+                      session_id=payload.get("session_id"))
         log_event("subagent-completed", hook="post", tool=tool,
-                  decision="evidence", profile=profile or None)
+                  decision="evidence", profile=profile or None,
+                  verdict=verdict,
+                  session_id=payload.get("session_id"))
         return
 
     if SKILL_TOOL_RE.search(tool):
@@ -1605,10 +1882,19 @@ def _missing_gates(state, hook="stop"):
             state, include_workflow=bool(req.get("workflow_log")))
         _log_warnings(hook, warnings)
         missing.extend(problems)
-    if req.get("subagent") and not evidence.get("subagent_used"):
-        missing.append("run_subagent evidence")
-    if req.get("review") and not evidence.get("reviewer_used"):
-        missing.append("independent reviewer evidence")
+    disabled = evidence.get("subagents_disabled")
+    if req.get("subagent") and not _gate_evidence(state, EXPLORE_GATE_KINDS):
+        missing.append(
+            "run_subagent evidence (profile subagent_explore) — "
+            f"pending(subagents-disabled): {disabled}" if disabled
+            else "run_subagent evidence (profile subagent_explore)")
+    if req.get("review") and not _gate_evidence(state, REVIEW_GATE_KINDS):
+        missing.append(
+            "independent reviewer evidence (profile "
+            "reviewer/plan-reviewer) — "
+            f"pending(subagents-disabled): {disabled}" if disabled
+            else "independent reviewer evidence "
+                 "(profile reviewer/plan-reviewer)")
     return missing
 
 

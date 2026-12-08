@@ -42,7 +42,10 @@ exit code всегда 0 — ошибки парсятся из stdout по пр
 | Невалидный артефакт не закрывает gate | `invalid_artifacts` в state + перевалидация из FS в каждом pre/stop (post — маркер, не единственный источник) | 2 | `handle_post` (:1307) маркирует; `artifact_problems` (:904) — истина | запись артефакта через `write_to_process` в уже открытой сессии (`cat > f`) — post не видит цель; MCP write-tools вне matcher | маркер в state — observability; блок держится на перевалидации, поэтому пропуск post-хука не открывает gate |
 | Control-plane файлы пишут только hooks | write/exec-цели на `process-state.json`, `process-gate-state.json`, `process-events.jsonl`, `emergency-checkpoint.md` → block | 2 | `is_hook_owned` + `HOOK_OWNED_SUFFIXES` (:172), `hook_owned_reason` (:1152), проверка в `handle_pre` (:1193) | residual-каналы исполнения (`python -c`, `patch`, интерактивный ввод) — осознанно не закрываются hook-уровнем | в consuming project нет уровня 3 (deny) и 5 (CI) для state-файлов — агент с exec может переписать state; фиксируется как platform/policy gap |
 | Fail-closed исполнение critical hooks | launcher в `hooks.json`: скрипт не найден или упал → `decision: block` JSON для pre/stop, context-warning для prompt/post/precompact; `|| true` у critical команд нет | 2 | команды `PreToolUse`/`Stop`/`UserPromptSubmit`/`PostToolUse`/`PreCompact` в `plugins/process-story/hooks.json` | таймаут платформы (убитый hook не вернёт block) — как и раньше, закрывается только дублем уровня 5 в consuming project | `2>/dev/null` прячет stderr скрипта — диагностика падения только по fallback-разумению и `gate-error` в events (если успел записать) |
-| Evidence `run_subagent` = результат, не только попытка | `PreToolUse` ставит `subagent_attempted`+`used`; `PostToolUse` на `run_subagent` при ошибке в `tool_response` отзывает used/reviewer_used (`_subagent_response_failed` :1286) | 2 | `_record_subagent_attempt` (:1169) в `handle_pre`; ветка `run_subagent` в `handle_post` (:1307), matcher `PostToolUse` включает `run_subagent` | платформа без PostToolUse для `run_subagent` — evidence остаётся попыткой (P0-поведение, осознанный residual); подделка `tool_response` агентом невозможна — payload пишет платформа | verdict субагента не проверяется содержательно — успешный пустой запуск засчитывается |
+| Evidence `run_subagent` = привязанный результат по профилю (P4) | `PreToolUse` пишет запись в `evidence.calls[]`: kind точным матчем profile (`_subagent_kind` :1277), привязка session_id/prompt_id/task_epoch (`_call_bound` :1319), background-флаг; `PostToolUse` при ошибке в `tool_response` → status=failed и биты пересчитываются (`_sync_evidence_bits` :1342); background → `launched`, не `ok` (response — ack запуска, platform-verified); verdict захватывается best-effort (`_extract_verdict` :1653) в запись и событие `subagent-completed` | 2 | `_record_subagent_attempt` (:1355) в `handle_pre`; ветка `run_subagent` в `handle_post` (:1684), matcher `PostToolUse` включает `run_subagent` | платформа без PostToolUse для `run_subagent` — evidence остаётся попыткой (осознанный residual); подделка `tool_response` агентом невозможна — payload пишет платформа | verdict субагента не проверяется содержательно — успешный пустой запуск засчитывается; исход background-субагента hook'ами не наблюдается (completion вне Pre/PostToolUse — `pending(bg-completion)`) |
+| Explore/review gates различают профиль (P4) | explore-gate ← kind `explore` (profile `subagent_explore`), review-gate ← `reviewer`/`plan-reviewer` — `EXPLORE_GATE_KINDS`/`REVIEW_GATE_KINDS` (:196-197) + `_gate_evidence` (:1333); подстрока «review» в тексте задачи и профили вне таблицы (`senior-reviewer`, `subagent_general`) gates не закрывают — self-review и unrelated-субагент мимо; legacy-биты мигрируют в calls[] (`_ensure_calls` :1303) | 2 | `_subagent_kind` (:1277), `_missing_gates` (:1877) | переходы `exploration-complete`/`independent-review-complete` по kind вызова | — | platform без PostToolUse: kind фиксируется в pre, отзыв невозможен (тот же attempt-residual) |
+| Subagents disabled → явный pending, не silent skip (P4) | реальная причина отказа из `tool_response` по `SUBAGENT_DISABLED_RE` (:205: «no API providers», permission denied, unknown tool…) → `evidence.subagents_disabled` + событие `subagents-disabled` (decision=pending); missing-метка `pending(subagents-disabled): <причина>` в stop; ack запуска background флаг не снимает — только наблюдаемое завершение | 2 | ветка `run_subagent` в `handle_post` (:1699-1726), `_missing_gates` (:1886) | org-политика без читаемого текста ошибки не детектируется | имя настройки `subagents_enabled` платформой не подтверждено — детект по ошибке вызова, не по конфигу | ошибка вне сигнатур — generic `subagent-failed`; транзиентный отказ помечается disabled до первого успеха (тогда флаг снимается) |
+| Fanout cost policy — advisory, не блок (P4) | >`FANOUT_LIMIT` (4) in-flight explore-вызовов (status pending/unobserved/launched) → warning `fanout-limit` в context; пользовательское «развей на больше» → `fanout_override` в state снимает лимит для задачи | 2 | `_record_subagent_attempt` (:1390-1401); override `fanout-extend` (:158) → `apply_overrides` (:1086) / handle_prompt (:1224) | — | in-flight ≈ pending+unobserved+launched: точного числа живых субагентов у hook нет (completion не наблюдаем) | — |
 | Наблюдаемость: каждый hook-вызов → `.devin/process-events.jsonl` | uniform-запись `log_event` (:253): event, decision (invoke/allow/block/mark/evidence/error), reason, matched_invariant, tool_name, session/prompt ids, fail_open_error | 2 | `main` + все handlers | файл пишется процессом hook — недоступен для подделки через tool calls, доступен через residual exec | events-лог не подписан; агент с exec может дописать/обрезать файл — аудит-честность держится на уровне репо-политики проекта |
 | `process-state.json` соответствует схеме | при каждом `save_state` state валидируется по `process-state.schema.json`; расхождение → событие `state-schema-error` | 2 | `save_state` (:369) | мигрированный legacy-state до первого prompt-перехода даёт warning-событие — intentional | проверка после факта записи не отклоняет state — observability, не constraint |
 | Точная классификация задачи — deterministic (P3) | verdict-цепочка `classify` (:488): overrides → mutation-intent (`MUTATION_VERB_RE` :82 + `MUTATION_TARGET_RE` :92) → question-strong (`QUESTION_RE` :107, стоп-слово в начале) → nontrivial (`NONTRIVIAL_RE` :57) → question-weak/short → ambiguous-fallback → active; правило-срабатывание пишется `matched_rule` в `classify`-event | 2 | `handle_prompt` (:1033); `classify-ambiguous` event (:1055) | формулировка вне словарей (semantic gap по определению детерминированного подхода) | неоднозначный prompt активирует консервативно (fail-closed → `ambiguous` флаг в state + событие) — цена: лишний процесс на false-positive, не пропуск |
@@ -394,6 +397,43 @@ org-level (план P9) или hook-уровень.
     приводил к «hook failed» → команда сделана молчаливой (см. §B);
   - pending: `trigger=auto` (автокомпакция) не воспроизведена —
     `pending(auto-compaction)`.
+- **P4, script-level** — пройдено 2026-12-08,
+  `scripts/process-gate-selftest.py`: 229 проверок (P4-блок — кейс 32):
+  explore≠reviewer (каждый вид закрывает только свой gate), бит
+  plan_reviewer закрывает review-gate, точный матч профиля («review»
+  в тексте задачи ≠ reviewer; `senior-reviewer`/`subagent_general` —
+  unrelated), привязка (вызов прошлой задачи и записи с чужой
+  сессией/эпохой не засчитываются), `fanout-limit` warn на >4 in-flight
+  explore + снятие «развей на больше», «no API providers» →
+  `pending(subagents-disabled)` с причиной + снятие при успехе, legacy
+  state без calls[] читается и мигрирует, verdict в записи и событии,
+  background → `unobserved`/`launched` + `subagent-background`,
+  частичный отзыв (failed reviewer не трогает ok explore).
+- **P4, platform-level — `verified` 2026-12-08** (devin v3000.16.16,
+  стенд `/tmp/harness-stand`, headless `devin -p --permission-mode
+  dangerous`, два прогона):
+  - точный матч профилей на реальных payload:
+    `process-verify:reviewer` → kind `reviewer`, `subagent_explore` →
+    kind `explore`, `is_background: true` → `background: true`;
+    привязка пишется платформенными `session_id`/`prompt_id`/
+    `task_epoch`;
+  - verdict capture verified: реальные отчёты reviewer (`gate: passed`,
+    `Verdict: clean`) попали в `calls[].verdict` и событие
+    `subagent-completed`;
+  - **«no API providers are available» — не транзиент**: стабильный
+    per-profile отказ `subagent_explore` (3 foreground + 1 background,
+    текст `Subagent error: Permission denied: no API providers are
+    available`) при работающем `process-verify:reviewer` — disabled
+    детектируется по реальной причине отказа; событие
+    `subagents-disabled` (decision=pending) verified, агент
+    задекларировал `pending(subagents-disabled)` в финальном отчёте;
+  - **platform finding**: `tool_response` у background-вызова — ack
+    запуска, не исход (отказ провайдера виден только через
+    `read_subagent`, вне matcher) → статус `launched` + событие
+    `subagent-background`; ack не снимает `subagents_disabled`;
+  - pending: завершение background-субагента hook'ами не наблюдается —
+    `pending(bg-completion)`; verdict capture зависит от формата
+    ответа — свободный текст без `gate:`/`verdict:` строки не ловится.
 
 ## Статус «запланировано» из P9.1 → фактическое (P9.2)
 

@@ -411,6 +411,21 @@ GDD/TDD запускает всегда; явный override воспроизв�
 
 ## P4 — subagent orchestration и evidence
 
+Статус: реализовано 2026-12-08. Различение профилей — `_subagent_kind`
+точным матчем (`plugins/process-story/hooks/process-gate.py` :1277,
+таблица `_PROFILE_KIND` :183); evidence — `evidence.calls[]` с привязкой
+к задаче (session_id/prompt_id/task_epoch, `_call_bound` :1319); gates —
+`EXPLORE_GATE_KINDS`/`REVIEW_GATE_KINDS` + `_gate_evidence` (:1333);
+disabled-детект по реальной причине — `SUBAGENT_DISABLED_RE` (:205) →
+`pending(subagents-disabled)`; fanout-limit advisory (`FANOUT_LIMIT` :200)
++ пользовательский override `fanout-extend` → `fanout_override`; поля —
+`schemas/process-state.schema.json`. Канарейки —
+`scripts/process-gate-selftest.py` (229 проверок). Предикаты и
+платформенная верификация (реальный `run_subagent` с profile-различением,
+background `launched`, «no API providers» — не транзиент) —
+`docs/harness-invariants.md`, блоки «P4». Pending: `bg-completion` —
+исход background-субагента hook'ами не наблюдается (residual).
+
 1. Routing matrix:
    - fanout exploration → `subagent_explore`;
    - architecture/design consistency → `plan-reviewer` или explore +
@@ -632,8 +647,18 @@ P3 закрыт (2026-12-07): детерминированная verdict-цеп�
 override-only промптов в текущую задачу, неоднозначные промты —
 fail-closed с `classify-ambiguous`. LLM-классификатор не реализован —
 prompt-hooks на `UserPromptSubmit` платформенно не имеют эффекта
-(verified, см. реестр). Следующие фазы — P4 (subagent evidence),
-P5 (compaction recovery), P6 (shell coverage), P7 (regression).
+(verified, см. реестр).
+
+P4 закрыт (2026-12-08): evidence разделён по профилям точным матчем
+(`explore`/`reviewer`/`plan_reviewer` — каждый вид закрывает только свой
+gate, self-review и unrelated-субагент мимо), записи `calls[]` привязаны
+к задаче (session/prompt/task_epoch — вызов из другой задачи/сессии не
+засчитывается), отказ по disabled-сигнатуре → `pending(subagents-disabled)`
+с реальной причиной (на стенде «no API providers» оказался стабильным
+per-profile отказом, не транзиентом), fanout-лимит advisory +
+пользовательское расширение, background → статус `launched` (response —
+ack запуска, исход не наблюдается — residual). Платформенная верификация —
+реестр. Следующие фазы — P6 (shell coverage), P7 (regression).
 
 Параллельный workstream — P9: репо-инварианты и защита гейтов реализованы
 (P9.1/P9.2: реестр, repo-gate.py, hooks.v1.json, CODEOWNERS, CI-манифест,

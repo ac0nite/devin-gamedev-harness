@@ -56,7 +56,47 @@
         "subagent_attempted": {"type": "boolean"},
         "subagent_used": {"type": "boolean"},
         "subagent_failed": {"type": "boolean"},
-        "reviewer_used": {"type": "boolean"}
+        "reviewer_used": {"type": "boolean"},
+        "explore_used": {
+          "type": "boolean",
+          "description": "P4: успешный run_subagent с profile=subagent_explore (точный матч), привязанный к задаче. Закрывает только explore-gate."
+        },
+        "plan_reviewer_used": {
+          "type": "boolean",
+          "description": "P4: успешный run_subagent с profile=plan-reviewer. Закрывает только review-gate (альтернатива reviewer для design)."
+        },
+        "subagents_disabled": {
+          "type": "string",
+          "description": "P4: реальная причина отказа run_subagent из tool_response при disabled-сигнатуре (no API providers, permission denied, unknown tool). Gates помечаются pending(subagents-disabled) — не silent skip."
+        },
+        "calls": {
+          "type": "array",
+          "description": "P4: записи вызовов run_subagent с привязкой к задаче (session_id/prompt_id/task_epoch) и статусом.",
+          "items": {
+            "type": "object",
+            "required": ["kind", "status"],
+            "properties": {
+              "profile": {"type": ["string", "null"]},
+              "kind": {
+                "type": "string",
+                "enum": ["explore", "reviewer", "plan_reviewer", "general", "other", "legacy", "legacy-reviewer"]
+              },
+              "background": {"type": "boolean"},
+              "session_id": {"type": ["string", "null"]},
+              "prompt_id": {"type": ["string", "null"]},
+              "task_epoch": {"type": "number"},
+              "ts": {"type": "string"},
+              "status": {
+                "type": "string",
+                "enum": ["pending", "ok", "unobserved", "launched", "failed"],
+                "description": "pending — pre записан, post не приходил; ok — завершение наблюдалось; launched — background-вызов: tool_response это ack запуска, исход не наблюдается (residual); unobserved — post без tool_response; failed — ошибка в tool_response."
+              },
+              "verdict": {"type": ["string", "null"]},
+              "error": {"type": ["string", "null"]}
+            },
+            "additionalProperties": false
+          }
+        }
       },
       "additionalProperties": false
     },
@@ -107,6 +147,10 @@
       "type": "integer",
       "minimum": 0,
       "description": "Компакции подряд без нового валидного checkpoint; >=2 — degraded-state warning и предложение session-handoff. Сбрасывается при валидном свежем CHECKPOINT.md."
+    },
+    "fanout_override": {
+      "type": "boolean",
+      "description": "P4 cost policy: пользователь явно расширил fanout-лимит explore-субагентов для задачи («развей на больше», override fanout-extend)."
     },
     "migrated_from": {"type": "string"}
   },

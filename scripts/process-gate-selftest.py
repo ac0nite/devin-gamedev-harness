@@ -296,6 +296,8 @@ def main():
     # real run_subagent call records evidence. PostToolUse с ошибкой
     # отзывает evidence; успешный вызов + валидные артефакты закрывают все
     # gates; status не откатывается с independent-review-complete.
+    # P4: каждый вид субагента закрывает только свой gate — для задачи с
+    # explore+review нужны вызовы обоих профилей.
     pr2 = Proj()
     s2 = {"session_id": "s2"}
     pr2.call("prompt", {**s2,
@@ -308,12 +310,17 @@ def main():
     sub = {"tool_name": "run_subagent",
            "tool_input": {"profile": "process-verify:reviewer",
                           "task": "review"}}
+    exp = {"tool_name": "run_subagent",
+           "tool_input": {"profile": "subagent_explore",
+                          "task": "scan"}}
     pr2.call("pre", {**s2, **sub})
     pr2.call("post", {**s2, **sub,
              "tool_response": {"is_error": True, "error": "denied"}})
     blocked, ctx, _ = pr2.call("stop", s2)
     check("stop:evidence-revoked", "reviewer evidence" in ctx, ctx)
 
+    pr2.call("pre", {**s2, **exp})
+    pr2.call("post", {**s2, **exp, "tool_response": {"ok": True}})
     pr2.call("pre", {**s2, **sub})
     pr2.call("post", {**s2, **sub, "tool_response": {"ok": True}})
     st = json.loads((pr2.dir / ".devin" / "process-state.json").read_text())
@@ -504,6 +511,11 @@ def main():
     sub = {"tool_name": "run_subagent",
            "tool_input": {"profile": "process-verify:reviewer",
                           "task": "review"}}
+    exp = {"tool_name": "run_subagent",
+           "tool_input": {"profile": "subagent_explore",
+                          "task": "scan"}}
+    ps.call("pre", {**ss, **exp})
+    ps.call("post", {**ss, **exp, "tool_response": {"ok": True}})
     ps.call("pre", {**ss, **sub})
     ps.call("post", {**ss, **sub, "tool_response": {"ok": True}})
     blocked, ctx, _ = ps.call("stop", {**ss, "stop_hook_active": True})
@@ -908,6 +920,325 @@ def main():
     blocked, ctx, _ = pcC.call("pre", {"session_id": "pcC",
                                      **wfile(pcC.dir / "src" / "x.py")})
     check_block("p5:no-session-id-blocked", blocked, ctx, "needs_restore")
+
+    # 32. P4 — profile routing, binding, fanout, disabled, legacy.
+    def st_of(p):
+        return json.loads(
+            (p.dir / ".devin" / "process-state.json").read_text())
+
+    REV = {"tool_name": "run_subagent",
+           "tool_input": {"profile": "process-verify:reviewer",
+                          "task": "independent review"}}
+    EXP = {"tool_name": "run_subagent",
+           "tool_input": {"profile": "subagent_explore", "task": "fanout"}}
+    PLAN = {"tool_name": "run_subagent",
+            "tool_input": {"profile": "process-verify:plan-reviewer",
+                           "task": "design review"}}
+
+    # 32a. explore-вызов закрывает только explore-gate, не review.
+    pe = Proj()
+    se = {"session_id": "e1"}
+    pe.call("prompt", {**se, "prompt": "архитектурный разбор core"})
+    pe.call("pre", {**se, **EXP})
+    pe.call("post", {**se, **EXP, "tool_response": {"ok": True}})
+    st = st_of(pe)
+    check("p4:explore-bit", st["evidence"]["explore_used"] is True,
+          json.dumps(st["evidence"])[:250])
+    check("p4:explore-not-reviewer",
+          st["evidence"]["reviewer_used"] is False
+          and st["evidence"]["plan_reviewer_used"] is False,
+          json.dumps(st["evidence"])[:250])
+    blocked, ctx, _ = pe.call("stop", se)
+    check("p4:explore-closes-subagent",
+          blocked and "run_subagent evidence" not in ctx, ctx)
+    check_block("p4:explore-review-open", blocked, ctx,
+                "reviewer evidence")
+
+    # 32b. reviewer-вызов закрывает только review-gate, не explore.
+    prv = Proj()
+    srv = {"session_id": "r1"}
+    prv.call("prompt", {**srv, "prompt": "архитектурный разбор core"})
+    prv.call("pre", {**srv, **REV})
+    prv.call("post", {**srv, **REV, "tool_response": {"ok": True}})
+    blocked, ctx, _ = prv.call("stop", srv)
+    check("p4:reviewer-not-explore",
+          blocked and "run_subagent evidence" in ctx
+          and "reviewer evidence" not in ctx, ctx)
+
+    # 32c. plan-reviewer закрывает review-gate (отдельный бит).
+    pp = Proj()
+    spp = {"session_id": "pl1"}
+    pp.call("prompt", {**spp, "prompt": "архитектурный разбор design"})
+    pp.call("pre", {**spp, **PLAN})
+    pp.call("post", {**spp, **PLAN, "tool_response": {"ok": True}})
+    st = st_of(pp)
+    check("p4:plan-reviewer-bit",
+          st["evidence"]["plan_reviewer_used"] is True
+          and st["evidence"]["reviewer_used"] is False,
+          json.dumps(st["evidence"])[:250])
+    blocked, ctx, _ = pp.call("stop", spp)
+    check("p4:plan-reviewer-closes-review",
+          blocked and "reviewer evidence" not in ctx, ctx)
+
+    # 32d. Точный матч: «review» в тексте задачи ≠ reviewer; неизвестный
+    # профиль (senior-reviewer) не засчитывается.
+    px = Proj()
+    sx = {"session_id": "x1"}
+    px.call("prompt", {**sx, "prompt": "архитектурный разбор core"})
+    px.call("pre", {**sx,
+        "tool_name": "run_subagent",
+        "tool_input": {"profile": "subagent_explore",
+                       "task": "review review review"}})
+    px.call("pre", {**sx,
+        "tool_name": "run_subagent",
+        "tool_input": {"profile": "senior-reviewer", "task": "x"}})
+    st = st_of(px)
+    check("p4:exact-match-required",
+          st["evidence"]["reviewer_used"] is False
+          and st["evidence"]["plan_reviewer_used"] is False,
+          json.dumps(st["evidence"])[:250])
+    blocked, ctx, _ = px.call("stop", sx)
+    check_block("p4:task-text-no-review", blocked, ctx,
+                "reviewer evidence")
+
+    # 32e. subagent_general — unrelated: именованные gates не закрывает.
+    pg = Proj()
+    sg = {"session_id": "g1"}
+    pg.call("prompt", {**sg, "prompt": "архитектурный разбор core"})
+    gen = {"tool_name": "run_subagent",
+           "tool_input": {"profile": "subagent_general", "task": "side"}}
+    pg.call("pre", {**sg, **gen})
+    pg.call("post", {**sg, **gen, "tool_response": {"ok": True}})
+    st = st_of(pg)
+    check("p4:general-recorded",
+          st["evidence"]["subagent_used"] is True,
+          json.dumps(st["evidence"])[:250])
+    blocked, ctx, _ = pg.call("stop", sg)
+    check("p4:general-unrelated",
+          blocked and "run_subagent evidence" in ctx
+          and "reviewer evidence" in ctx, ctx)
+
+    # 32f. Привязка к задаче: reviewer-вызов прошлой задачи не считается.
+    pb = Proj()
+    sb = {"session_id": "b1"}
+    pb.call("prompt", {**sb, "prompt": "архитектурный разбор core"})
+    pb.call("pre", {**sb, **REV})
+    pb.call("post", {**sb, **REV, "tool_response": {"ok": True}})
+    pb.call("prompt", {**sb,
+        "prompt": "реализуй задачу, без субагентов"})
+    st = st_of(pb)
+    check("p4:cross-task-fresh",
+          not (st["evidence"].get("calls") or [])
+          and st["evidence"]["reviewer_used"] is False,
+          json.dumps(st["evidence"])[:250])
+    blocked, ctx, _ = pb.call("stop", sb)
+    check_block("p4:cross-task-not-counted", blocked, ctx,
+                "reviewer evidence")
+
+    # 32f2. Записи, привязанные к другой сессии/эпохе, не засчитываются —
+    # даже если плоские биты в state стоят true.
+    pbb = Proj()
+    forged = {
+        "version": 2, "active": True, "status": "classified",
+        "session_id": "sNEW", "started_epoch": 2000.0,
+        "requirements": {"artifacts": False, "subagent": True,
+                         "review": True, "workflow_log": False},
+        "evidence": {
+            "subagent_used": True, "reviewer_used": True,
+            "explore_used": True,
+            "calls": [
+                {"kind": "explore", "status": "ok",
+                 "task_epoch": 999.0, "session_id": "sOLD"},
+                {"kind": "reviewer", "status": "ok",
+                 "task_epoch": 999.0, "session_id": "sOLD"}]},
+        "transitions": []}
+    (pbb.dir / ".devin" / "process-state.json").write_text(
+        json.dumps(forged), encoding="utf-8")
+    blocked, ctx, _ = pbb.call("stop", {"session_id": "sNEW"})
+    check("p4:unbound-rejected",
+          blocked and "run_subagent evidence" in ctx
+          and "reviewer evidence" in ctx, ctx)
+
+    # 32g. fanout-limit: >4 параллельных explore → advisory warning.
+    pf = Proj()
+    sf = {"session_id": "f1"}
+    pf.call("prompt", {**sf, "prompt": "архитектурный разбор core"})
+    for _ in range(FANOUT := 4):
+        pf.call("pre", {**sf, **EXP})
+    blocked, ctx, _ = pf.call("pre", {**sf, **EXP})
+    check("p4:fanout-warn",
+          not blocked and "fanout-limit" in ctx, ctx)
+    ev = [e for e in pf.events() if e.get("event") == "fanout-limit"]
+    check("p4:fanout-event",
+          bool(ev) and ev[-1].get("explore_calls") == 5
+          and ev[-1].get("decision") == "warn",
+          json.dumps(ev)[:250])
+
+    # 32h. «развей на больше» — пользовательское расширение лимита.
+    pf.call("prompt", {**sf, "prompt": "развей на больше"})
+    st = st_of(pf)
+    check("p4:fanout-override", st.get("fanout_override") is True,
+          json.dumps(st)[:250])
+    blocked, ctx, _ = pf.call("pre", {**sf, **EXP})
+    check("p4:fanout-no-warn-after-override",
+          not blocked and "fanout-limit" not in ctx, ctx)
+    check("p4:fanout-override-visible",
+          "fanout-extend" in (st.get("overrides") or {}),
+          json.dumps(st.get("overrides"))[:200])
+
+    # 32i. disabled-detection: «no API providers» →
+    # pending(subagents-disabled) с причиной, не silent skip.
+    pd = Proj()
+    sd = {"session_id": "d1"}
+    pd.call("prompt", {**sd, "prompt": "архитектурный разбор core"})
+    pd.call("pre", {**sd, **REV})
+    pd.call("post", {**sd, **REV,
+        "tool_response": {"is_error": True,
+                          "error": "no API providers are available"}})
+    st = st_of(pd)
+    check("p4:disabled-flag",
+          st["evidence"].get("subagents_disabled")
+          == "no API providers are available",
+          json.dumps(st["evidence"])[:300])
+    check("p4:disabled-revoked",
+          st["evidence"]["reviewer_used"] is False
+          and st["evidence"]["subagent_used"] is False,
+          json.dumps(st["evidence"])[:250])
+    check("p4:disabled-event",
+          any(e.get("event") == "subagents-disabled"
+              and e.get("decision") == "pending"
+              for e in pd.events()), "")
+    blocked, ctx, _ = pd.call("stop", sd)
+    check("p4:disabled-pending-reason",
+          "pending(subagents-disabled): no API providers" in ctx, ctx)
+
+    # 32j. Транзиент: успешный вызов после disabled снимает флаг.
+    pd.call("pre", {**sd, **REV})
+    pd.call("post", {**sd, **REV, "tool_response": {"ok": True}})
+    st = st_of(pd)
+    check("p4:disabled-transient-clear",
+          "subagents_disabled" not in st["evidence"]
+          and st["evidence"]["reviewer_used"] is True,
+          json.dumps(st["evidence"])[:250])
+
+    # 32k. Legacy state без calls[] читается: старые биты закрывают свои
+    # gates (subagent_used→explore-gate, reviewer_used→review-gate).
+    pl2 = Proj()
+    legacy = {
+        "version": 2, "active": True, "status": "classified",
+        "session_id": "lg4", "started_epoch": 1.0,
+        "requirements": {"artifacts": False, "subagent": True,
+                         "review": True, "workflow_log": False},
+        "evidence": {"subagent_used": True, "reviewer_used": True},
+        "transitions": []}
+    (pl2.dir / ".devin" / "process-state.json").write_text(
+        json.dumps(legacy), encoding="utf-8")
+    blocked, ctx, _ = pl2.call("stop", {"session_id": "lg4"})
+    check("p4:legacy-reads", not blocked, ctx)
+    # legacy subagent_used без reviewer_used → review gate открыт.
+    legacy["evidence"]["reviewer_used"] = False
+    (pl2.dir / ".devin" / "process-state.json").write_text(
+        json.dumps(legacy), encoding="utf-8")
+    blocked, ctx, _ = pl2.call("stop", {"session_id": "lg4"})
+    check("p4:legacy-review-open",
+          blocked and "reviewer evidence" in ctx, ctx)
+    # Миграция: первый P4-вызов материализует legacy-биты в calls[].
+    pl2.call("pre", {"session_id": "lg4", **EXP})
+    st = st_of(pl2)
+    calls = st["evidence"].get("calls") or []
+    check("p4:legacy-migrated",
+          any(c.get("kind") == "legacy" for c in calls)
+          and any(c.get("kind") == "explore" for c in calls),
+          json.dumps(calls)[:300])
+
+    # 32l. Вердикт и профиль попадают в запись и событие (отчёт).
+    pv2 = Proj()
+    sv2 = {"session_id": "v1"}
+    pv2.call("prompt", {**sv2, "prompt": "архитектурный разбор core"})
+    pv2.call("pre", {**sv2, **REV})
+    pv2.call("post", {**sv2, **REV,
+        "tool_response": {"ok": True,
+                          "text": "findings…\ngate: passed\nVerdict: ship."}})
+    st = st_of(pv2)
+    rec = (st["evidence"].get("calls") or [{}])[-1]
+    check("p4:verdict-captured",
+          rec.get("verdict") == "gate: passed"
+          and rec.get("profile") == "process-verify:reviewer",
+          json.dumps(rec)[:250])
+    ev = [e for e in pv2.events()
+          if e.get("event") == "subagent-completed"]
+    check("p4:verdict-event",
+          bool(ev) and ev[-1].get("verdict") == "gate: passed"
+          and ev[-1].get("profile") == "process-verify:reviewer",
+          json.dumps(ev)[:250])
+
+    # 32m. background-вызов: привязка записана, completion unobserved.
+    pbg = Proj()
+    sbg = {"session_id": "bg1", "prompt_id": "pbg1"}
+    pbg.call("prompt", {**sbg, "prompt": "архитектурный разбор core"})
+    bg = {"tool_name": "run_subagent",
+          "tool_input": {"profile": "subagent_explore", "task": "fanout",
+                         "is_background": True}}
+    pbg.call("pre", {**sbg, **bg})
+    pbg.call("post", {**sbg, **bg})  # tool_response отсутствует
+    st = st_of(pbg)
+    rec = (st["evidence"].get("calls") or [{}])[-1]
+    check("p4:background-bound",
+          rec.get("background") is True
+          and rec.get("session_id") == "bg1"
+          and rec.get("prompt_id") == "pbg1"
+          and rec.get("task_epoch") == st.get("started_epoch"),
+          json.dumps(rec)[:250])
+    check("p4:background-unobserved",
+          rec.get("status") == "unobserved",
+          json.dumps(rec)[:250])
+    check("p4:background-event",
+          any(e.get("event") == "subagent-background"
+              for e in pbg.events()), "")
+    check("p4:background-still-counts",
+          st["evidence"]["explore_used"] is True,
+          json.dumps(st["evidence"])[:250])
+
+    # 32m2. tool_response у background — ack запуска (platform finding):
+    # статус «launched», не «ok»; disabled-флаг ack'ом не снимается.
+    pbg2 = Proj()
+    sbg2 = {"session_id": "bg2"}
+    pbg2.call("prompt", {**sbg2, "prompt": "архитектурный разбор core"})
+    pbg2.call("pre", {**sbg2, **EXP})
+    pbg2.call("post", {**sbg2, **EXP,
+        "tool_response": {"is_error": True,
+                          "error": "no API providers are available"}})
+    pbg2.call("pre", {**sbg2, **bg})
+    pbg2.call("post", {**sbg2, **bg,
+        "tool_response": {"ok": True, "text": "started agent bg-7"}})
+    st = st_of(pbg2)
+    rec = (st["evidence"].get("calls") or [{}])[-1]
+    check("p4:background-launched",
+          rec.get("status") == "launched", json.dumps(rec)[:250])
+    check("p4:launch-ack-keeps-disabled",
+          bool(st["evidence"].get("subagents_disabled")),
+          json.dumps(st["evidence"])[:300])
+    ev = [e for e in pbg2.events()
+          if e.get("event") == "subagent-background"]
+    check("p4:background-launched-event",
+          bool(ev) and ev[-1].get("status") == "launched",
+          json.dumps(ev)[:250])
+
+    # 32n. Частичный отзыв: failed reviewer не трогает ok explore.
+    pn = Proj()
+    sn = {"session_id": "n1"}
+    pn.call("prompt", {**sn, "prompt": "архитектурный разбор core"})
+    pn.call("pre", {**sn, **EXP})
+    pn.call("post", {**sn, **EXP, "tool_response": {"ok": True}})
+    pn.call("pre", {**sn, **REV})
+    pn.call("post", {**sn, **REV,
+        "tool_response": {"is_error": True, "error": "boom"}})
+    st = st_of(pn)
+    check("p4:partial-revoke",
+          st["evidence"]["explore_used"] is True
+          and st["evidence"]["reviewer_used"] is False
+          and st["evidence"]["subagent_used"] is True,
+          json.dumps(st["evidence"])[:300])
 
     print(f"process-gate-selftest: {len(passed)} passed, "
           f"{len(failed)} failed, {len(skipped)} skipped")
