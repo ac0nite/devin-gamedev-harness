@@ -99,6 +99,15 @@
     "completed": {"type": "boolean"},
     "completed_with_pending_or_explicit_report": {"type": "boolean"},
     "emergency_checkpoint": {"type": "boolean"},
+    "needs_restore": {
+      "type": "boolean",
+      "description": "PostCompaction при активной задаче: мутации project-файлов блокируются до restore (вызов restore-skill или валидный свежий CHECKPOINT.md → переход 'restored' в transitions)."
+    },
+    "compactions_since_checkpoint": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Компакции подряд без нового валидного checkpoint; >=2 — degraded-state warning и предложение session-handoff. Сбрасывается при валидном свежем CHECKPOINT.md."
+    },
     "migrated_from": {"type": "string"}
   },
   "additionalProperties": true

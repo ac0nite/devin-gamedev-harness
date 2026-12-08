@@ -27,6 +27,20 @@ uniform record: event, decision, reason, matched_invariant, tool_name,
 session/prompt ids, fail_open_error. State and events files are
 hook-owned: agent writes to them are blocked (state transitions are
 written by hooks, not by model discipline, and never regress).
+
+Compaction recovery (P5): `precompact` writes .devin/emergency-checkpoint.md
+itself when a non-trivial process is active and no fresh valid CHECKPOINT.md
+exists (branch, HEAD, dirty files, prompt, status, pending, next step);
+`postcompact` marks needs_restore — project mutations stay blocked until a
+restore-skill call or a fresh valid CHECKPOINT.md records the `restored`
+transition. Repeated compactions without a new checkpoint degrade to a
+warning proposing session-handoff; handoff itself requires a valid
+checkpoint. process:manual and inactive states carry no restore duty.
+
+Platform note: PreCompact fires (matcher "" covers manual+auto triggers)
+but has no hookSpecificOutput variant — any stdout JSON is reported as
+"hook failed". The precompact handler therefore emits nothing; snapshot +
+events are the working channel and PostCompaction carries the injection.
 """
 
 import json
@@ -138,6 +152,10 @@ FILLER_RE = re.compile(
 
 
 SUBAGENT_TOOL_RE = re.compile(r"^run_subagent$")
+SKILL_TOOL_RE = re.compile(r"^skill$")
+RESTORE_SKILL_RE = re.compile(r"restore", re.IGNORECASE)
+HANDOFF_SKILL_RE = re.compile(r"handoff", re.IGNORECASE)
+DONE_STATUSES = ("done", "done-with-explicit-pending")
 WRITE_TOOLS = {"edit", "write", "notebook_edit", "apply_patch"}
 EXEC_TOOLS = {"exec", "write_to_process"}
 EXEC_WRITE_RE = re.compile(
@@ -1130,6 +1148,19 @@ def handle_prompt(payload):
         },
         "invalid_artifacts": {},
     }
+    if same_session and existing.get("needs_restore") \
+            and not explicit_bypass and kind["active"]:
+        state["needs_restore"] = True
+        if existing.get("compactions_since_checkpoint"):
+            state["compactions_since_checkpoint"] = \
+                existing["compactions_since_checkpoint"]
+        log_event("restore-pending-carried", hook="prompt",
+                  decision="flag",
+                  reason="needs_restore пережил смену задачи: восстановление "
+                         "по .devin/emergency-checkpoint.md обязательно до "
+                         "мутаций (restore-skill или валидный CHECKPOINT.md)",
+                  session_id=payload.get("session_id"),
+                  prompt_id=payload.get("prompt_id"))
     try:
         save_state(state)
     except Exception:
@@ -1192,6 +1223,101 @@ def _record_subagent_attempt(state, tool, tool_input):
               reviewer_used=evidence.get("reviewer_used"))
 
 
+def _skill_name(tool_input):
+    return str(tool_input.get("skill") or tool_input.get("name")
+               or tool_input.get("command") or "")
+
+
+def _record_restored(state, trigger):
+    """Переход-факт восстановления после компакции. 'restored' — не статус
+    в STATE_ORDER (восстановление не двигает прогресс задачи), поэтому
+    запись добавляется в transitions напрямую, без смены status."""
+    state.setdefault("transitions", []).append(
+        {"to": "restored", "ts": utc_now(), "trigger": trigger})
+
+
+def restore_block_reason(state):
+    n = int(state.get("compactions_since_checkpoint") or 0)
+    extra = ""
+    if n >= 2:
+        extra = (f" DEGRADED-STATE: {n} компакций без нового checkpoint — "
+                 "состояние деградирует; после restore рассмотри "
+                 "/process-story:session-handoff в новую сессию.")
+    return (
+        "process-gate: needs_restore — после компакции мутации project-файлов "
+        "заблокированы до восстановления состояния. Протокол: прочитай "
+        ".devin/emergency-checkpoint.md (ветка/HEAD/dirty-файлы/исходный "
+        "prompt/следующий шаг/pending — без перечитывания истории), сверь "
+        "branch/HEAD/dirty с git rev-parse и git status, затем вызови "
+        "/process-story:restore или запиши валидный CHECKPOINT.md — "
+        "needs_restore снимется (переход restored). Чтения и процессные "
+        "файлы не блокируются." + extra
+    )
+
+
+def _needs_restore_gate(state, hook, tool):
+    """needs_restore: мутации project-файлов блокируются до restore
+    (вызов restore-skill или валидный свежий CHECKPOINT.md). Возвращает
+    True, если вызов обработан — block в normal/strict, warn в manual."""
+    if not state.get("needs_restore"):
+        return False
+    reason = restore_block_reason(state)
+    if (state.get("mode") or "normal") == "manual":
+        reason = ("process-gate (process:manual — напоминание, не блок): "
+                  + reason + " " + _overrides_summary(state))
+        log_event("manual-warn", hook=hook, tool=tool, decision="warn",
+                  matched_invariant="needs-restore", reason=reason)
+        context("PreToolUse", reason)
+    else:
+        log_event("block", hook=hook, tool=tool, decision="block",
+                  matched_invariant="needs-restore", reason=reason)
+        block(reason)
+    return True
+
+
+def _handle_skill_tool(state, tool, tool_input):
+    """PreToolUse на `skill`: restore-skill засчитывает восстановление
+    (снимает needs_restore, переход restored); session-handoff блокируется
+    без валидного CHECKPOINT.md — промт новой сессии иначе строится на
+    пустом состоянии. Прочие skills не гейтятся."""
+    name = _skill_name(tool_input)
+    if RESTORE_SKILL_RE.search(name):
+        if state.get("needs_restore"):
+            state["needs_restore"] = False
+            _record_restored(state, "skill:" + (name or "restore"))
+            try:
+                save_state(state)
+            except Exception:
+                pass
+            log_event("restored", hook="pre", tool=tool,
+                      decision="restore", skill=name or None,
+                      matched_invariant="needs-restore",
+                      reason="needs_restore снят вызовом restore-skill")
+        return
+    if not HANDOFF_SKILL_RE.search(name):
+        return
+    cp = ROOT / "CHECKPOINT.md"
+    errs = (["CHECKPOINT.md отсутствует"] if not cp.exists()
+            else validate_checkpoint(cp)[0])
+    if not errs:
+        return
+    reason = (
+        "process-gate: session-handoff генерирует промт только после "
+        "валидного CHECKPOINT.md — " + "; ".join(errs)
+        + ". Сначала /process-story:checkpoint (обязательные секции, "
+        "конкретное «Следующее действие»), затем handoff.")
+    if (state.get("mode") or "normal") == "manual":
+        reason = ("process-gate (process:manual — напоминание, не блок): "
+                  + reason + " " + _overrides_summary(state))
+        log_event("manual-warn", hook="pre", tool=tool, decision="warn",
+                  matched_invariant="handoff-checkpoint", reason=reason)
+        context("PreToolUse", reason)
+    else:
+        log_event("block", hook="pre", tool=tool, decision="block",
+                  matched_invariant="handoff-checkpoint", reason=reason)
+        block(reason)
+
+
 def handle_pre(payload):
     state = load_state()
     if not state.get("active"):
@@ -1201,6 +1327,10 @@ def handle_pre(payload):
 
     tool = payload.get("tool_name") or ""
     tool_input = payload.get("tool_input") or {}
+
+    if SKILL_TOOL_RE.search(tool):
+        _handle_skill_tool(state, tool, tool_input)
+        return
 
     if SUBAGENT_TOOL_RE.search(tool):
         _record_subagent_attempt(state, tool, tool_input)
@@ -1226,6 +1356,8 @@ def handle_pre(payload):
         if targets and all(is_process_file(t) for t in targets):
             log_event("allow", hook="pre", tool=tool, decision="allow",
                       matched_invariant="process-exemption")
+            return
+        if _needs_restore_gate(state, "pre", tool):
             return
         problems, warnings = artifact_problems(state)
         _log_warnings("pre", warnings)
@@ -1264,6 +1396,8 @@ def handle_pre(payload):
                   matched_invariant="process-exemption")
         return
 
+    if _needs_restore_gate(state, "pre", tool):
+        return
     problems, warnings = artifact_problems(state)
     _log_warnings("pre", warnings)
     if problems:
@@ -1391,6 +1525,20 @@ def handle_post(payload):
         and not validate_stage_log(DEVIN_DIR / "stage-log.md")[0]
     if ok_cp and ok_sl:
         transition(state, "checkpointed", "artifacts-valid")
+    if ok_cp and not _stale_for_task(
+            state, ROOT / "CHECKPOINT.md", "checkpoint"):
+        if state.get("needs_restore"):
+            state["needs_restore"] = False
+            _record_restored(state, "checkpoint-valid")
+            log_event("restored", hook="post", tool=tool,
+                      decision="restore", artifact="CHECKPOINT.md",
+                      matched_invariant="needs-restore",
+                      reason="needs_restore снят валидным свежим "
+                             "CHECKPOINT.md")
+        if state.get("compactions_since_checkpoint"):
+            state["compactions_since_checkpoint"] = 0
+            log_event("compaction-counter-reset", hook="post",
+                      decision="restore")
     try:
         save_state(state)
     except Exception:
@@ -1405,14 +1553,14 @@ def handle_post(payload):
                 "process-gate: артефакт принят, замечания: " + "; ".join(notes))
 
 
-def _missing_gates(state):
+def _missing_gates(state, hook="stop"):
     req = state.get("requirements") or {}
     evidence = state.get("evidence") or {}
     missing = []
     if req.get("artifacts"):
         problems, warnings = artifact_problems(
             state, include_workflow=bool(req.get("workflow_log")))
-        _log_warnings("stop", warnings)
+        _log_warnings(hook, warnings)
         missing.extend(problems)
     if req.get("subagent") and not evidence.get("subagent_used"):
         missing.append("run_subagent evidence")
@@ -1511,98 +1659,230 @@ def git_output(args):
         return ""
 
 
-def write_emergency_checkpoint(state):
-    """Write a minimal recovery artifact before compaction.
+def _checkpoint_section_text(section):
+    """Содержательный текст секции корневого CHECKPOINT.md ('' если файла
+    или наполнения нет) — источник «следующего шага» для snapshot."""
+    try:
+        text = (ROOT / "CHECKPOINT.md").read_text(encoding="utf-8")
+    except Exception:
+        return ""
+    _, body = _strip_frontmatter(text)
+    b = _section_body(_md_sections(body), section)
+    if not b:
+        return ""
+    return "\n".join(_non_placeholder_lines(b)).strip()
 
-    A hook cannot know the agent's in-memory reasoning, so this is deliberately
-    a fallback rather than a replacement for /process-story:checkpoint. It is
-    marked `emergency: true`, so it never closes the artifact gate. It never
-    overwrites an existing root checkpoint; a stale root checkpoint is
-    preserved and the emergency snapshot goes to
-    .devin/emergency-checkpoint.md.
-    """
+
+def _pending_snapshot(state):
+    """Pending-поля для аварийного snapshot: manual_pending, поле Pending
+    из stage-log и незакрытые gates."""
+    pending = list(state.get("manual_pending") or [])
+    try:
+        sp = (_field_value(
+            (DEVIN_DIR / "stage-log.md").read_text(encoding="utf-8"),
+            "pending") or "").strip()
+    except Exception:
+        sp = ""
+    if sp:
+        pending.append(sp)
+    for g in _missing_gates(state, hook="precompact"):
+        if g not in pending:
+            pending.append(g)
+    return pending
+
+
+def write_emergency_checkpoint(state):
+    """Аварийный snapshot перед компакцией -> .devin/emergency-checkpoint.md.
+
+    Файл hook-owned и помечен emergency: true — checkpoint-gate он не
+    закрывает; полноценный checkpoint остаётся обязанностью агента. Snapshot
+    самодостаточен для восстановления без перечитывания истории: ветка,
+    HEAD, dirty-файлы, исходный prompt, status, pending, следующий шаг.
+    Возвращает (имя файла, число захваченных полей)."""
     branch = git_output(["rev-parse", "--abbrev-ref", "HEAD"])
     head = git_output(["rev-parse", "HEAD"])
-    status = git_output(["status", "--porcelain"])
-    dirty = [line[3:] for line in status.splitlines() if len(line) > 3]
+    status_out = git_output(["status", "--porcelain"])
+    dirty = [line[3:] for line in status_out.splitlines() if len(line) > 3]
     created = utc_now()
-    prompt = state.get("prompt_excerpt") or state.get("last_prompt_excerpt") or "не записан"
-    content = [
+    prompt = (state.get("prompt_excerpt")
+              or state.get("last_prompt_excerpt") or "не записан")
+    status = state.get("status") or "unknown"
+    pending = _pending_snapshot(state)
+    next_step = ""
+    cp = ROOT / "CHECKPOINT.md"
+    if cp.exists() and not _stale_for_task(state, cp, "checkpoint"):
+        next_step = _checkpoint_section_text("Следующее действие")
+    if not next_step:
+        next_step = (
+            "Восстановить состояние по этому файлу, .devin/stage-log.md и "
+            "хвосту .devin/workflow-log.md, затем записать полноценный "
+            "CHECKPOINT.md.")
+    fields = sum(bool(v) for v in (
+        branch, head, dirty, pending, next_step,
+        prompt != "не записан", status))
+    lines = [
         "---",
         f"created: {created}",
         "emergency: true",
-        f"branch: {branch}",
-        f"head: {head[:12]}",
+        f"branch: {branch or 'unknown'}",
+        f"head: {head[:12] or 'unknown'}",
+        f"status: {status}",
         "dirty:",
     ]
-    content.extend([f"  - {p}" for p in dirty[:80]] or ["  - none"])
-    content.extend([
-        "planning:",
-        "  - .devin/workflow-log.md",
-        "  - .devin/stage-log.md",
+    lines += [f"  - {p}" for p in dirty[:80]] or ["  - none"]
+    lines.append("pending:")
+    lines += [f"  - {p}" for p in pending[:20]] or ["  - none"]
+    lines += [
         "---",
-        "# Checkpoint: аварийный снимок перед компакцией",
+        "# Emergency checkpoint: аварийный snapshot process-gate",
         "",
-        "## Где сейчас дела",
-        f"Автоматический fallback process-gate. Исходный prompt: {prompt}",
-        "Полное состояние рассуждений здесь не записано: перед компакцией агент обязан был выполнить /process-story:checkpoint.",
+        "Записан hook при компакции (`emergency: true`) — восстановительный "
+        "минимум, не полноценный checkpoint агента: gate он не закрывает.",
         "",
-        "## Следующее действие",
-        "Прочитать этот файл, хвост .devin/workflow-log.md и .devin/stage-log.md; восстановить текущий шаг по ним, затем записать полноценный CHECKPOINT.md.",
+        "## Ветка и HEAD",
+        f"- branch: `{branch or 'не определена'}`",
+        f"- HEAD: `{head or 'не определён'}`",
+        f"- status гейта: `{status}`",
         "",
-        "## Сделано",
-        "Неизвестно из hook: смотри workflow-log и git status ниже.",
-        "",
-        "## В работе",
+        "## Исходный prompt",
         prompt,
         "",
-        "## Решения",
-        "Не записаны автоматически.",
+        "## Dirty-файлы (`git status --porcelain`)",
+    ]
+    lines += [f"- {p}" for p in dirty[:80]] or ["- (нет)"]
+    lines += [
         "",
-        "## Открытые вопросы",
-        "Не записаны автоматически.",
+        "## Следующий шаг",
+        next_step,
         "",
-        "## Тупики",
-        "Не записаны автоматически.",
+        "## Pending",
+    ]
+    lines += [f"- {p}" for p in pending[:20]] or ["- нет"]
+    lines += [
         "",
         "## Как проверить",
-        "git status; хвост .devin/workflow-log.md; .devin/stage-log.md.",
+        "git rev-parse --abbrev-ref HEAD; git rev-parse HEAD; "
+        "git status --porcelain — сверить с полями выше; "
+        "хвост .devin/workflow-log.md и .devin/stage-log.md.",
         "",
-        "## Заметка",
-        "Это минимальный аварийный артефакт, созданный hook перед компакцией, а не полноценный checkpoint агента.",
-        "",
-    ])
-    text = "\n".join(content)
+    ]
     DEVIN_DIR.mkdir(parents=True, exist_ok=True)
-    emergency = DEVIN_DIR / "emergency-checkpoint.md"
-    emergency.write_text(text, encoding="utf-8")
-    root_checkpoint = ROOT / "CHECKPOINT.md"
-    if not root_checkpoint.exists():
-        root_checkpoint.write_text(text, encoding="utf-8")
-        state["emergency_checkpoint"] = True
-        return "CHECKPOINT.md"
-    return ".devin/emergency-checkpoint.md"
+    target = DEVIN_DIR / "emergency-checkpoint.md"
+    target.write_text("\n".join(lines), encoding="utf-8")
+    state["emergency_checkpoint"] = True
+    return target.name, fields
+
+
+def _checkpoint_fresh_valid(state):
+    """CHECKPOINT.md валиден и свежий: created (mtime у legacy) позже
+    старта текущей задачи — snapshot дублировать не нужно."""
+    cp = ROOT / "CHECKPOINT.md"
+    if not cp.exists() or validate_checkpoint(cp)[0]:
+        return False
+    return not _stale_for_task(state, cp, "checkpoint")
 
 
 def handle_precompact(payload):
+    """PreCompact: аварийный snapshot, не reminder (P5). При активной
+    незавершённой задаче hook сам пишет .devin/emergency-checkpoint.md;
+    свежий валидный CHECKPOINT.md снимает нужду в snapshot. Событие
+    precompact-snapshot пишется всегда с числом захваченных полей."""
     state = load_state()
-    written = ""
-    if state.get("active"):
-        problems, _ = artifact_problems(state)
-        if any(p.startswith("CHECKPOINT.md") for p in problems) \
-                or not (ROOT / "CHECKPOINT.md").exists():
+    done = (state.get("status") or "") in DONE_STATUSES
+    active = bool(state.get("active")) and not done
+    written, fields = "", 0
+    if active:
+        if _checkpoint_fresh_valid(state):
+            log_event("precompact-fresh-checkpoint", hook="precompact",
+                      decision="allow", file="CHECKPOINT.md",
+                      session_id=payload.get("session_id"))
+        else:
             try:
-                written = write_emergency_checkpoint(state)
+                written, fields = write_emergency_checkpoint(state)
                 save_state(state)
             except Exception:
-                written = ""
-        if written:
-            log_event("emergency-checkpoint", hook="precompact",
-                      decision="allow", file=written)
-    msg = "Перед компакцией обязателен полноценный /process-story:checkpoint: hook сохраняет только аварийный минимум, не состояние рассуждений."
-    if written:
-        msg += f" Аварийный snapshot записан: {written}. Он НЕ закрывает checkpoint-gate: после компакции сначала восстанови состояние из него, workflow-log и stage-log, затем запиши полноценный CHECKPOINT.md."
-    context("PreCompact", msg)
+                written, fields = "", 0
+            if written:
+                log_event("emergency-checkpoint", hook="precompact",
+                          decision="allow", file=written,
+                          session_id=payload.get("session_id"))
+    log_event("precompact-snapshot", hook="precompact",
+              decision="snapshot" if written else "skip",
+              fields=fields, file=written or None,
+              trigger=payload.get("trigger"),
+              reason=(None if written else
+                      "свежий валидный CHECKPOINT.md уже есть"
+                      if active else "нет активного процесса"),
+              session_id=payload.get("session_id"))
+    # NB: у PreCompact нет hookSpecificOutput-варианта на платформе —
+    # любой stdout-вывод (включая context-инъекцию) размечается «hook
+    # failed». Snapshot и events — рабочий канал; инструктаж агенту
+    # доставляет PostCompaction-инъекция.
+
+
+def handle_postcompact(payload):
+    """PostCompaction: обязательное восстановление (P5). При активной
+    задаче помечает needs_restore — мутации project-файлов блокируются,
+    пока restore не засчитан (вызов restore-skill или валидный свежий
+    CHECKPOINT.md → переход restored). Повторные компакции без нового
+    checkpoint — degraded-state warning + предложение handoff.
+    process:manual и неактивный процесс — без требования: override
+    честнее блока."""
+    state = load_state()
+    done = (state.get("status") or "") in DONE_STATUSES
+    if not state.get("active") or done:
+        log_event("postcompact", hook="postcompact", decision="skip",
+                  trigger=payload.get("trigger"),
+                  reason="нет активного незавершённого процесса",
+                  session_id=payload.get("session_id"))
+        if not done:
+            context("PostCompaction",
+                    "Контекст был сжат. Перед продолжением — хвост "
+                    ".devin/workflow-log.md и .devin/stage-log.md; "
+                    "если есть CHECKPOINT.md — /process-story:restore.")
+        return
+    fresh_cp = _checkpoint_fresh_valid(state)
+    n = 0 if fresh_cp else int(
+        state.get("compactions_since_checkpoint") or 0) + 1
+    state["compactions_since_checkpoint"] = n
+    manual = (state.get("mode") or "normal") == "manual"
+    if not manual:
+        state["needs_restore"] = True
+    try:
+        save_state(state)
+    except Exception:
+        pass
+    log_event("postcompact-needs-restore" if not manual else
+              "postcompact-manual", hook="postcompact",
+              decision="flag" if not manual else "warn",
+              compactions_since_checkpoint=n, fresh_checkpoint=fresh_cp,
+              trigger=payload.get("trigger"),
+              session_id=payload.get("session_id"))
+    if manual:
+        context("PostCompaction",
+                "process-gate (process:manual — напоминание, не блок): "
+                "контекст сжат при активной задаче. Рекомендуется restore: "
+                "прочитай .devin/emergency-checkpoint.md / CHECKPOINT.md, "
+                "сверь git status, продолжи по stage-log.")
+        return
+    lines = [
+        "PROCESS-GATE NEEDS-RESTORE: контекст сжат при активной нетривиальной задаче — модель потеряла контекст гейтов, файлы и state остались. До любой project mutation обязателен restore-протокол:",
+        "1) Прочитай .devin/emergency-checkpoint.md (аварийный snapshot hook: ветка, HEAD, dirty-файлы, исходный prompt, следующий шаг, pending); если его нет — CHECKPOINT.md и .devin/stage-log.md.",
+        "2) Сверь snapshot с реальным состоянием: git rev-parse --abbrev-ref HEAD, git rev-parse HEAD, git status --porcelain — расхождения назови явно.",
+        "3) Restore засчитывается вызовом /process-story:restore ИЛИ записью валидного CHECKPOINT.md — needs_restore снимается, фиксируется переход restored.",
+        "Мутации project-файлов до restore блокируются; чтения и процессные файлы (CHECKPOINT.md, .devin/stage-log.md, .devin/workflow-log.md) разрешены.",
+    ]
+    if n >= 2:
+        lines.append(
+            f"DEGRADED-STATE: {n} компакций без нового checkpoint — "
+            "состояние деградирует; после restore рассмотри "
+            "/process-story:session-handoff в новую сессию "
+            "(handoff требует валидный CHECKPOINT.md).")
+        log_event("degraded-state", hook="postcompact", decision="warn",
+                  compactions_since_checkpoint=n,
+                  reason="повторные компакции без нового checkpoint",
+                  session_id=payload.get("session_id"))
+    context("PostCompaction", "\n".join(lines))
 
 
 def cmd_validate_artifacts():
@@ -1651,6 +1931,8 @@ def main():
             handle_stop(payload)
         elif event == "precompact":
             handle_precompact(payload)
+        elif event == "postcompact":
+            handle_postcompact(payload)
     except Exception as e:
         log_event("gate-error", hook=event, decision="error",
                   fail_open_error=repr(e))
@@ -1659,7 +1941,8 @@ def main():
                   "Проверь вручную: process-gate.py validate-artifacts")
         else:
             names = {"post": "PostToolUse", "prompt": "UserPromptSubmit",
-                     "precompact": "PreCompact"}
+                     "precompact": "PreCompact",
+                     "postcompact": "PostCompaction"}
             context(names.get(event, "PostToolUse"),
                     f"process-gate: ошибка hook ({e!r}); проверь артефакты "
                     "вручную: process-gate.py validate-artifacts")

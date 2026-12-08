@@ -153,11 +153,16 @@ def main():
         hooks = json.loads(HOOKS_PATH.read_text(encoding="utf-8"))
         text = json.dumps(hooks)
         for event in ("UserPromptSubmit", "PreToolUse", "PostToolUse",
-                      "Stop", "PreCompact"):
+                      "Stop", "PreCompact", "PostCompaction"):
             entries = hooks.get(event) or []
             wired = any("process-gate.py" in json.dumps(e) for e in entries)
             check(f"wiring:{event}", wired,
                   "process-gate.py not referenced")
+        pg_pre = [e for e in (hooks.get("PreToolUse") or [])
+                  if "process-gate.py" in json.dumps(e)]
+        check("wiring:pre-skill-matcher",
+              bool(pg_pre) and "skill" in (pg_pre[0].get("matcher") or ""),
+              json.dumps(pg_pre)[:200])
     except Exception as e:
         failed.append(f"wiring: hooks.json unreadable ({e!r})")
 
@@ -599,6 +604,220 @@ def main():
         json.dumps(legacy), encoding="utf-8")
     blocked, ctx, _ = pl.call("stop", {"session_id": "lg1"})
     check("legacy:no-overrides-ok", blocked and "workflow-log" in ctx, ctx[:300])
+
+    # 22. P5: precompact пишет аварийный snapshot при активной задаче.
+    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    pc1 = Proj()
+    sc1 = {"session_id": "pc1"}
+    pc1.call("prompt", {**sc1,
+             "prompt": "реализуй фикс, без субагентов, без ревью"})
+    pc1.call("precompact", sc1)
+    snap = pc1.dir / ".devin" / "emergency-checkpoint.md"
+    check("p5:snapshot-written", snap.exists(), "")
+    text = snap.read_text() if snap.exists() else ""
+    check("p5:snapshot-emergency", "emergency: true" in text, text[:150])
+    check("p5:snapshot-content",
+          "status:" in text and "реализуй фикс" in text
+          and "pending:" in text and "## Следующий шаг" in text,
+          text[:300])
+    ev = [e for e in pc1.events()
+          if e.get("event") == "precompact-snapshot"]
+    check("p5:snapshot-event",
+          bool(ev) and (ev[-1].get("fields") or 0) >= 3,
+          json.dumps(ev)[:200])
+    # В git-репозитории snapshot захватывает ветку, HEAD и dirty-файлы.
+    subprocess.run(["git", "init", "-q", "-b", "p5branch"], cwd=pc1.dir,
+                   check=True)
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t",
+                    "commit", "-qm", "init", "--allow-empty"],
+                   cwd=pc1.dir, check=True)
+    (pc1.dir / "dirty-file.txt").write_text("x")
+    pc1.call("precompact", sc1)
+    text = (pc1.dir / ".devin" / "emergency-checkpoint.md").read_text()
+    check("p5:snapshot-git-branch", "branch: p5branch" in text,
+          text[:300])
+    check("p5:snapshot-git-head", "head:" in text
+          and "unknown" not in text.split("head:")[1][:20], text[:300])
+    check("p5:snapshot-git-dirty", "dirty-file.txt" in text, text[:300])
+
+    # 23. precompact при done — snapshot пропускается.
+    pc2 = Proj()
+    sc2 = {"session_id": "pc2"}
+    pc2.call("prompt", {**sc2,
+             "prompt": "реализуй фикс, без субагентов, без ревью"})
+    pc2.write("CHECKPOINT.md", VALID_CHECKPOINT.format(created=now_iso))
+    pc2.write(".devin/stage-log.md", VALID_STAGE_LOG)
+    pc2.write(".devin/workflow-log.md", VALID_WORKFLOW_LOG)
+    pc2.call("post", {**sc2, **wfile(pc2.dir / "CHECKPOINT.md")})
+    pc2.call("stop", sc2)
+    st = json.loads((pc2.dir / ".devin" / "process-state.json").read_text())
+    check("p5:done-status", st.get("status") == "done",
+          json.dumps(st)[:200])
+    pc2.call("precompact", sc2)
+    check("p5:skip-done",
+          not (pc2.dir / ".devin" / "emergency-checkpoint.md").exists(),
+          "")
+    ev = [e for e in pc2.events()
+          if e.get("event") == "precompact-snapshot"]
+    check("p5:skip-done-event",
+          bool(ev) and ev[-1].get("decision") == "skip",
+          json.dumps(ev)[:200])
+
+    # 24. Свежий валидный CHECKPOINT.md → только event, snapshot не пишется.
+    pc3 = Proj()
+    sc3 = {"session_id": "pc3"}
+    pc3.call("prompt", {**sc3,
+             "prompt": "реализуй фикс, без субагентов, без ревью"})
+    pc3.write("CHECKPOINT.md", VALID_CHECKPOINT.format(created=now_iso))
+    pc3.call("precompact", sc3)
+    check("p5:fresh-no-snapshot",
+          not (pc3.dir / ".devin" / "emergency-checkpoint.md").exists(),
+          "")
+    kinds = {e.get("event") for e in pc3.events()}
+    check("p5:fresh-event", "precompact-fresh-checkpoint" in kinds,
+          json.dumps(sorted(kinds)))
+
+    # 25. postcompact → needs_restore; мутации блокируются до restore.
+    pc4 = Proj()
+    sc4 = {"session_id": "pc4"}
+    pc4.call("prompt", {**sc4,
+             "prompt": "реализуй фикс, без субагентов, без ревью"})
+    pc4.call("precompact", sc4)
+    blocked, ctx, _ = pc4.call("postcompact", sc4)
+    check("p5:needs-restore-ctx", "NEEDS-RESTORE" in ctx, ctx[:250])
+    st = json.loads((pc4.dir / ".devin" / "process-state.json").read_text())
+    check("p5:needs-restore-flag",
+          st.get("needs_restore") is True
+          and st.get("compactions_since_checkpoint") == 1,
+          json.dumps(st)[:250])
+    blocked, ctx, _ = pc4.call("pre", {**sc4, **wfile(pc4.dir / "src" / "x.py")})
+    check_block("p5:mutation-blocked", blocked, ctx, "needs_restore")
+    blocked, ctx, _ = pc4.call("pre", {**sc4,
+        "tool_name": "exec",
+        "tool_input": {"command": "echo x > src/y.txt"}})
+    check("p5:exec-blocked", blocked, ctx)
+    blocked, ctx, _ = pc4.call("pre", {**sc4, **wfile(pc4.dir / "CHECKPOINT.md")})
+    check("p5:process-exempt-under-restore", not blocked, ctx)
+    # Restore = запись валидного свежего CHECKPOINT.md.
+    pc4.write("CHECKPOINT.md", VALID_CHECKPOINT.format(created=now_iso))
+    pc4.call("post", {**sc4, **wfile(pc4.dir / "CHECKPOINT.md")})
+    st = json.loads((pc4.dir / ".devin" / "process-state.json").read_text())
+    check("p5:restore-clears-flag",
+          st.get("needs_restore") is False
+          and st.get("compactions_since_checkpoint") == 0,
+          json.dumps(st)[:250])
+    check("p5:restored-transition",
+          any(t.get("to") == "restored" for t in st.get("transitions", [])),
+          json.dumps(st.get("transitions"))[:250])
+    ev = [e for e in pc4.events() if e.get("event") == "restored"]
+    check("p5:restored-event", bool(ev), json.dumps(ev)[-200:])
+    pc4.write(".devin/stage-log.md", VALID_STAGE_LOG)
+    pc4.call("post", {**sc4, **wfile(pc4.dir / ".devin" / "stage-log.md")})
+    blocked, ctx, _ = pc4.call("pre", {**sc4, **wfile(pc4.dir / "src" / "x.py")})
+    check("p5:mutation-after-restore", not blocked, ctx)
+
+    # 26. Restore через вызов restore-skill снимает needs_restore.
+    pc5 = Proj()
+    sc5 = {"session_id": "pc5"}
+    pc5.call("prompt", {**sc5,
+             "prompt": "реализуй фикс, без субагентов, без ревью"})
+    pc5.call("postcompact", sc5)
+    blocked, ctx, _ = pc5.call("pre", {**sc5,
+        "tool_name": "skill",
+        "tool_input": {"skill": "process-story:restore"}})
+    check("p5:restore-skill-allowed", not blocked, ctx)
+    st = json.loads((pc5.dir / ".devin" / "process-state.json").read_text())
+    check("p5:restore-skill-clears",
+          st.get("needs_restore") is False
+          and any(t.get("to") == "restored"
+                  for t in st.get("transitions", [])),
+          json.dumps(st)[:250])
+
+    # 27. Повторные компакции без нового checkpoint → degraded-state.
+    pc6 = Proj()
+    sc6 = {"session_id": "pc6"}
+    pc6.call("prompt", {**sc6,
+             "prompt": "реализуй фикс, без субагентов, без ревью"})
+    pc6.call("postcompact", sc6)
+    blocked, ctx, _ = pc6.call("postcompact", sc6)
+    check("p5:degraded-ctx",
+          "DEGRADED-STATE" in ctx and "session-handoff" in ctx, ctx[:300])
+    ev = [e for e in pc6.events() if e.get("event") == "degraded-state"]
+    check("p5:degraded-event", bool(ev), "")
+    st = json.loads((pc6.dir / ".devin" / "process-state.json").read_text())
+    check("p5:degraded-counter",
+          st.get("compactions_since_checkpoint") == 2,
+          json.dumps(st)[:200])
+
+    # 28. process:manual — restore не требуется (override честнее блока).
+    pc7 = Proj()
+    sc7 = {"session_id": "pc7"}
+    pc7.call("prompt", {**sc7, "prompt": "реализуй фичу process:manual"})
+    blocked, ctx, _ = pc7.call("postcompact", sc7)
+    st = json.loads((pc7.dir / ".devin" / "process-state.json").read_text())
+    check("p5:manual-no-needs-restore",
+          not st.get("needs_restore"), json.dumps(st)[:200])
+    blocked, ctx, _ = pc7.call("pre", {**sc7, **wfile(pc7.dir / "src" / "x.py")})
+    check("p5:manual-mutation-free", not blocked, ctx)
+
+    # 29. «без harness» / неактивный процесс — postcompact ничего не требует.
+    pc8 = Proj()
+    sc8 = {"session_id": "pc8"}
+    pc8.call("prompt", {**sc8, "prompt": "реализуй X без harness"})
+    pc8.call("postcompact", sc8)
+    st = json.loads((pc8.dir / ".devin" / "process-state.json").read_text())
+    check("p5:inactive-no-restore", not st.get("needs_restore"),
+          json.dumps(st)[:200])
+    ev = [e for e in pc8.events() if e.get("event") == "postcompact"]
+    check("p5:inactive-postcompact-skip",
+          bool(ev) and ev[-1].get("decision") == "skip",
+          json.dumps(ev)[:200])
+
+    # 30. session-handoff блокируется без валидного CHECKPOINT.md.
+    pc9 = Proj()
+    sc9 = {"session_id": "pc9"}
+    pc9.call("prompt", {**sc9,
+             "prompt": "реализуй фикс, без субагентов, без ревью"})
+    handoff = {"tool_name": "skill",
+               "tool_input": {"skill": "process-story:session-handoff"}}
+    blocked, ctx, _ = pc9.call("pre", {**sc9, **handoff})
+    check_block("p5:handoff-blocked", blocked, ctx, "CHECKPOINT.md")
+    pc9.write("CHECKPOINT.md", VALID_CHECKPOINT.format(created=now_iso))
+    blocked, ctx, _ = pc9.call("pre", {**sc9, **handoff})
+    check("p5:handoff-allowed", not blocked, ctx)
+    # Несвязанные skills не гейтятся.
+    blocked, ctx, _ = pc9.call("pre", {**sc9,
+        "tool_name": "skill",
+        "tool_input": {"skill": "process-story:story-loop"}})
+    check("p5:other-skill-free", not blocked, ctx)
+
+    # 31. needs_restore переживает новый nontrivial-промпт той же сессии.
+    pcA = Proj()
+    scA = {"session_id": "pcA"}
+    pcA.call("prompt", {**scA,
+             "prompt": "реализуй фикс, без субагентов, без ревью"})
+    pcA.call("postcompact", scA)
+    pcA.call("prompt", {**scA,
+             "prompt": "реализуй другую задачу, без субагентов, без ревью"})
+    st = json.loads((pcA.dir / ".devin" / "process-state.json").read_text())
+    check("p5:needs-restore-carried",
+          st.get("needs_restore") is True
+          and st.get("compactions_since_checkpoint") == 1,
+          json.dumps(st)[:250])
+    ev = [e for e in pcA.events()
+          if e.get("event") == "restore-pending-carried"]
+    check("p5:carried-event", bool(ev), json.dumps(ev)[-200:])
+    blocked, ctx, _ = pcA.call("pre", {**scA,
+                                     **wfile(pcA.dir / "src" / "x.py")})
+    check_block("p5:carried-mutation-blocked", blocked, ctx, "needs_restore")
+    pcA.write("CHECKPOINT.md", VALID_CHECKPOINT.format(created=now_iso))
+    pcA.call("post", {**scA, **wfile(pcA.dir / "CHECKPOINT.md")})
+    st = json.loads((pcA.dir / ".devin" / "process-state.json").read_text())
+    check("p5:carried-restored",
+          st.get("needs_restore") is False
+          and any(t.get("to") == "restored"
+                  for t in st.get("transitions", [])),
+          json.dumps(st)[:250])
 
     print(f"process-gate-selftest: {len(passed)} passed, "
           f"{len(failed)} failed, {len(skipped)} skipped")

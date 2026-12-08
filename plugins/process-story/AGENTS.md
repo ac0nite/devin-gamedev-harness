@@ -104,6 +104,13 @@ skip: явно пометить соответствующий gate `pending(<р
   идёт по протухшему кэшу и оплачивается полным контекстом.
   При повторных отказах запросов (контекст у потолка) —
   `/process-story:session-handoff`: состояние + промт для новой сессии.
+- После компакции контекста (`/compact`, auto-compaction) hook выставляет
+  `needs_restore`: до первой project mutation обязателен restore-протокол —
+  прочитать `.devin/emergency-checkpoint.md` (ветка, HEAD, dirty-файлы,
+  исходный prompt, следующий шаг, pending), сверить с реальным
+  `git status`, затем записать валидный `CHECKPOINT.md` или вызвать
+  `/process-story:restore` — фиксируется переход `restored`. Повторные
+  компакции без нового checkpoint — повод для session-handoff.
 - workflow-log — лента с ротацией: активная часть ≤ ~300 строк;
   старше — перенос в `.devin/workflow-log-archive.md`; при входе читать
   хвост и `.devin/stage-log.md`, не всю ленту.

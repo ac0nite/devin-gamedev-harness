@@ -437,6 +437,17 @@ GDD/TDD запускает всегда; явный override воспроизв�
 
 ## P5 — compaction recovery и handoff
 
+Статус: реализовано 2026-12-08. Режимы `precompact`/`postcompact` —
+`plugins/process-story/hooks/process-gate.py`, wiring `PreCompact`/
+`PostCompaction`/`skill` в `plugins/process-story/hooks.json`, поля
+`needs_restore`/`compactions_since_checkpoint` —
+`schemas/process-state.schema.json`. Канарейки —
+`scripts/process-gate-selftest.py` (181 проверка). Предикаты и
+платформенная верификация (`/compact` на стенде, полный цикл
+snapshot→needs_restore→carry→restored) — `docs/harness-invariants.md`,
+раздел «Product invariants (P5)». Pending: `trigger=auto`
+(автокомпакция) — не воспроизведена.
+
 1. Полноценный checkpoint остаётся обязанностью агента: hook не знает его
    рассуждений.
 2. `PreCompact` сохраняет аварийный минимум всегда, когда активен нетривиальный

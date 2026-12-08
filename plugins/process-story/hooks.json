@@ -32,7 +32,7 @@
   ],
   "PreToolUse": [
     {
-      "matcher": "^(run_subagent|edit|write|apply_patch|notebook_edit|exec|write_to_process)$",
+      "matcher": "^(run_subagent|edit|write|apply_patch|notebook_edit|exec|write_to_process|skill)$",
       "hooks": [
         {
           "type": "command",
@@ -81,7 +81,7 @@
       "hooks": [
         {
           "type": "command",
-          "command": "for p in \"$CLAUDE_PLUGIN_ROOT/hooks/process-gate.py\" \"$PLUGIN_ROOT/hooks/process-gate.py\" ./hooks/process-gate.py; do if [ -f \"$p\" ]; then out=$(python3 \"$p\" precompact 2>/dev/null) && printf '%s\\n' \"$out\" || printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"PreCompact\",\"additionalContext\":\"process-gate: hook error — перед компакцией сохрани /process-story:checkpoint вручную\"}}'; exit 0; fi; done; bash \"$CLAUDE_PLUGIN_ROOT/hooks/pre-compact.sh\" || bash \"$PLUGIN_ROOT/hooks/pre-compact.sh\" || bash ./hooks/pre-compact.sh || printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"PreCompact\",\"additionalContext\":\"process-gate: hook script not found — перед компакцией сохрани /process-story:checkpoint вручную\"}}'",
+          "command": "for p in \"$CLAUDE_PLUGIN_ROOT/hooks/process-gate.py\" \"$PLUGIN_ROOT/hooks/process-gate.py\" ./hooks/process-gate.py; do if [ -f \"$p\" ]; then out=$(python3 \"$p\" precompact 2>/dev/null); rc=$?; [ $rc -ne 0 ] && exit $rc; [ -n \"$out\" ] && printf '%s\\n' \"$out\"; exit 0; fi; done; bash \"$CLAUDE_PLUGIN_ROOT/hooks/pre-compact.sh\" || bash \"$PLUGIN_ROOT/hooks/pre-compact.sh\" || bash ./hooks/pre-compact.sh || true",
           "timeout": 10
         }
       ]
@@ -92,8 +92,8 @@
       "hooks": [
         {
           "type": "command",
-          "command": "bash \"$CLAUDE_PLUGIN_ROOT/hooks/post-compact.sh\" || bash \"$PLUGIN_ROOT/hooks/post-compact.sh\" || bash ./hooks/post-compact.sh || true",
-          "timeout": 5
+          "command": "for p in \"$CLAUDE_PLUGIN_ROOT/hooks/process-gate.py\" \"$PLUGIN_ROOT/hooks/process-gate.py\" ./hooks/process-gate.py; do if [ -f \"$p\" ]; then out=$(python3 \"$p\" postcompact 2>/dev/null) && printf '%s\\n' \"$out\" || printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"PostCompaction\",\"additionalContext\":\"process-gate: hook error — после компакции восстанови состояние: прочитай .devin/emergency-checkpoint.md / CHECKPOINT.md и сверь git status\"}}'; exit 0; fi; done; bash \"$CLAUDE_PLUGIN_ROOT/hooks/post-compact.sh\" || bash \"$PLUGIN_ROOT/hooks/post-compact.sh\" || bash ./hooks/post-compact.sh || printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"PostCompaction\",\"additionalContext\":\"process-gate: hook script not found — после компакции восстанови состояние из CHECKPOINT.md вручную\"}}}'",
+          "timeout": 10
         }
       ]
     }
