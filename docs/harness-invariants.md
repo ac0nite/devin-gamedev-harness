@@ -71,13 +71,13 @@ advisory-injection, не blocking gate: сбой → warning-контекст, �
 
 | Условие | Предикат | Уровень | Точка исполнения | Каналы обхода | Residual risk |
 |---|---|---|---|---|---|
-| `.devin/skill-activation.json` — snapshot routes проекта | session-scan пишет + валидирует по `skill-activation.schema.json` (`activation-schema-error` event); файл hook-owned (агентская запись — block) | 2 | `session-start.sh` → `skill-router.py session-scan` (:531); hook-owned `process-gate.py` :177 | residual exec-каналы (как у прочих control-plane файлов) | snapshot стареет между SessionStart — компенсируется live-activation в check-paths |
-| Совпавший route инжектирует compressed guidance | `handle_route` (:684): verdict `classify` переиспользуется; lib-skills требуют фактической зависимости или explicit-mention; top-3 по (explicit, priority), дедуп на сессию | 2 | `hooks.json` `UserPromptSubmit` вторым хуком | модель может проигнорировать injected блок — injection, не блок; evidence в events | шум: enforced process-skills делят cap с lib-skills (по priority) |
-| Path/symbol активация без слов в prompt | `handle_check_paths` (:783): `path_patterns` через `glob_re` (`**` — истинный recursive glob), `symbols` в tool_input content; live-upgrade available→active | 2 | `hooks.json` `PreToolUse`, matcher `edit\|write\|apply_patch\|notebook_edit\|exec\|write_to_process\|skill` | — | широкие path_patterns (`Assets/**/*.cs`) давали ложную активацию — сужено в pilot metadata; guard — lint |
-| Conflict resolution детерминирован | `resolve_conflicts` (:467): фактическая зависимость > теоретической; при обеих — evidence strength > priority > имя; loser → `rejected` + reason в json и events | 2 | внутри session-scan | explicit user mention реактивирует rejected (designed: explicit user > всё) | — |
+| `.devin/skill-activation.json` — snapshot routes проекта | session-scan пишет + валидирует по `skill-activation.schema.json` (`activation-schema-error` event); файл hook-owned (агентская запись — block) | 2 | `session-start.sh` → `skill-router.py session-scan` (:532); hook-owned `process-gate.py` :177 | residual exec-каналы (как у прочих control-plane файлов) | snapshot стареет между SessionStart — компенсируется live-activation в check-paths |
+| Совпавший route инжектирует compressed guidance | `handle_route` (:685): verdict `classify` переиспользуется; lib-skills требуют фактической зависимости или explicit-mention; top-3 по (explicit, priority), дедуп на сессию (`injected` сбрасывается session-scan'ом и сравнивается по `session_id`; override-only prompt не роутит) | 2 | `hooks.json` `UserPromptSubmit` вторым хуком | модель может проигнорировать injected блок — injection, не блок; evidence в events | шум: enforced process-skills делят cap с lib-skills (по priority) |
+| Path/symbol активация без слов в prompt | `handle_check_paths` (:791): `path_patterns` через `glob_re` (`**` — истинный recursive glob), `symbols` в tool_input content; live-upgrade available→active | 2 | `hooks.json` `PreToolUse`, matcher `edit\|write\|apply_patch\|notebook_edit\|exec\|write_to_process\|skill` | — | широкие path_patterns (`Assets/**/*.cs`) давали ложную активацию — сужено в pilot metadata; guard — lint |
+| Conflict resolution детерминирован | `resolve_conflicts` (:468): фактическая зависимость > теоретической; при обеих — evidence strength > priority > имя; loser → `rejected` + reason в json и events | 2 | внутри session-scan | explicit user mention реактивирует rejected и перебивает negative_trigger (designed: explicit user > всё) | — |
 | manual/reference/dormant не активируются | class-фильтр в route/check-paths | 2 | то же | — | — |
-| Evidence: 5 различимых состояний | `decision` ∈ {`not-relevant`, `route-matched`, `guidance-injected`, `full-invoked`} + событие `telemetry-unavailable`; `invocation_observability` ∈ {observed, pending, unavailable} | 2 | `invocation_observability` (:517) — matcher `skill` в hooks.json; upgrade pending→observed по факту `skill`-вызова | — | — |
-| Схема activation-frontmatter не расползается | `activation_errors` + `cmd_lint` (:883): class enum, list-поля, priority int, conflicts → существующие plugins, guidance ≤15 строк; session-scan логирует `activation-invalid` | repo | `scripts/skill-router-selftest.py` кейс `lint:clean` | — | ~25 плагинов без activation — default `reference`, lint пропускает; задача «метаданные оставшихся skills» — pending |
+| Evidence: 5 различимых состояний | `decision` ∈ {`not-relevant`, `route-matched`, `guidance-injected`, `full-invoked`} + событие `telemetry-unavailable`; `invocation_observability` ∈ {observed, pending, unavailable} | 2 | `invocation_observability` (:518) — matcher `skill` в hooks.json; upgrade pending→observed по факту `skill`-вызова | — | — |
+| Схема activation-frontmatter не расползается | `activation_errors` + `cmd_lint` (:893): class enum, list-поля, priority int, conflicts → существующие plugins, guidance ≤15 строк; session-scan логирует `activation-invalid` | repo | `scripts/skill-router-selftest.py` кейс `lint:clean` | — | ~25 плагинов без activation — default `reference`, lint пропускает; задача «метаданные оставшихся skills» — pending |
 | Router — advisory, не blocking | ошибка/отсутствие скрипта → warning-context, exit 0; событие `router-error` с `fail_open_error` | 2 | launcher в `hooks.json` + `main` | — | осознанно: injection-гейт не должен останавливать работу |
 
 Пилотные routes: lib-mirror (hub + 8 subskills), lib-netcode,
@@ -324,9 +324,9 @@ org-level (план P9) или hook-уровень.
   - `quick answer:` → `override:no-harness` подавил routing
     (`not-relevant`, reason записан);
   - race-фикс: параллельные hook-процессы конфликтовали на общем
-    `skill-activation.tmp` → pid-unique tmp; аналогичный латентный
-    race у `process-gate.py save_state` — зафиксировано (не закрыто:
-    шанс коллизии низкий, событие `state-save-error` покажет).
+    `skill-activation.tmp` → pid-unique tmp; тот же паттерн применён
+    к `process-gate.py save_state` (review-фикс: латентный race
+    закрыт).
   - pending: метаданные оставшихся ~25 плагинов (default
     `class=reference`); применённость injected guidance — observable
     outcome (diff/invocation), содержательного предиката «модель

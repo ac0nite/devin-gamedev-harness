@@ -367,6 +367,43 @@ def main():
           if e.get("event") == "activation-schema-error"]
     check("schema:no-errors", not ev, json.dumps(ev)[:300])
 
+    # 19. injected дедупится на сессию, не на проект: повторный
+    # session-scan (новый SessionStart) сбрасывает injected и route
+    # инжектируется снова.
+    prs = Proj()
+    mk_mirror(prs)
+    prs.call("route", {**s,
+        "prompt": "реализуй сетевую синхронизацию здоровья игрока"})
+    prs.call("session-scan")
+    check("route:reset-per-session",
+          (prs.activation() or {}).get("injected") == {},
+          json.dumps((prs.activation() or {}).get("injected")))
+    ctx, out, _ = prs.call("route", {"session_id": "s2",
+        "prompt_id": "p2",
+        "prompt": "реализуй сетевую синхронизацию здоровья игрока"})
+    check("route:reinject-new-session", "SKILL-ROUTE lib-mirror:" in ctx,
+          ctx)
+
+    # 20. explicit mention сильнее negative_trigger (план: explicit user
+    # instruction > всё) — Mirror роутится несмотря на singleplayer-only.
+    pxn = Proj()
+    mk_mirror(pxn)
+    ctx, out, _ = pxn.call("route", {**s,
+        "prompt": "осознанно используй Mirror, проект singleplayer-only"})
+    check("route:explicit-beats-negative",
+          "lib-mirror:mirror" in ctx, ctx)
+
+    # 21. _hit — сегментные границы: asmdef "MirrorManager" не должен
+    # активировать route "mirror" (ранее срабатывал голый substring).
+    pmgr = Proj()
+    pmgr.write("Packages/manifest.json", manifest([]))
+    pmgr.write("Assets/Scripts/MirrorManager.asmdef",
+               json.dumps({"name": "MirrorManager", "references": []}))
+    scan(pmgr)
+    check("scan:segment-boundary",
+          pmgr.skill("lib-mirror:mirror").get("status") != "active",
+          json.dumps(pmgr.skill("lib-mirror:mirror")))
+
     print(f"skill-router-selftest: {len(passed)} passed, "
           f"{len(failed)} failed")
     for f in failed:

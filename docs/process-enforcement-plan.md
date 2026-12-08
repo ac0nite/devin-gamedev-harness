@@ -621,8 +621,8 @@ P3 закрыт (2026-12-07): детерминированная verdict-цеп�
 override-only промптов в текущую задачу, неоднозначные промты —
 fail-closed с `classify-ambiguous`. LLM-классификатор не реализован —
 prompt-hooks на `UserPromptSubmit` платформенно не имеют эффекта
-(verified, см. реестр). Следующие фазы — P2 (skill activation) и далее
-по плану (P4 evidence, P6 shell coverage, P7 regression).
+(verified, см. реестр). Следующие фазы — P4 (subagent evidence),
+P5 (compaction recovery), P6 (shell coverage), P7 (regression).
 
 Параллельный workstream — P9: репо-инварианты и защита гейтов реализованы
 (P9.1/P9.2: реестр, repo-gate.py, hooks.v1.json, CODEOWNERS, CI-манифест,

@@ -379,7 +379,8 @@ def save_state(state):
         pass
     try:
         DEVIN_DIR.mkdir(parents=True, exist_ok=True)
-        tmp = STATE_PATH.with_suffix(".tmp")
+        tmp = STATE_PATH.with_name(
+            f"{STATE_PATH.name}.{os.getpid()}.tmp")
         tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n",
                        encoding="utf-8")
         tmp.replace(STATE_PATH)

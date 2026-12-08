@@ -34,7 +34,6 @@ States in .devin/process-events.jsonl (gate=skill-router):
   and the recorded evidence, not a faked invocation.
 """
 
-import fnmatch
 import importlib.util
 import json
 import os
@@ -49,7 +48,6 @@ EVENTS_PATH = DEVIN_DIR / "process-events.jsonl"
 HOOKS_DIR = Path(__file__).resolve().parent
 PLUGIN_DIR = HOOKS_DIR.parent                 # plugins/<plugin>
 PLUGINS_ROOT = PLUGIN_DIR.parent              # plugins/
-SCHEMA_DIR = PLUGIN_DIR / "schemas"
 HOOKS_JSON = Path(os.environ.get("SKILL_ROUTER_HOOKS_JSON")
                   or PLUGIN_DIR / "hooks.json")
 
@@ -300,7 +298,8 @@ def activation_errors(rec, registry):
     if "priority" in act and not isinstance(act["priority"], int):
         errs.append(f"{key}: activation.priority не int")
     g = act.get("guidance") or []
-    if len(g) > MAX_GUIDANCE_LINES:
+    glines = sum(len(str(item).splitlines()) for item in g)
+    if glines > MAX_GUIDANCE_LINES:
         errs.append(f"{key}: guidance длиннее {MAX_GUIDANCE_LINES} строк")
     if cls in ("routed", "enforced") and not g:
         errs.append(f"{key}: class={cls} без guidance — "
@@ -391,16 +390,18 @@ def scan_project(registry):
 
 
 def _hit(token, values):
-    """Token matches a detected value: exact, dotted-segment, or substring
-    (substring only for tokens >= 4 chars to avoid 'ui' in 'guid')."""
+    """Token matches a detected value: exact, dotted-segment, or segment
+    boundary (>=4 chars) — 'network' не ловит 'networking'."""
     t = str(token).lower()
     if not t:
         return None
+    seg = (re.compile(r"(?:^|\.)" + re.escape(t) + r"(?:\.|$)")
+           if len(t) >= 4 else None)
     for v in values:
         vl = str(v).lower()
         if vl == t or vl.startswith(t + ".") or vl.endswith("." + t):
             return v
-        if len(t) >= 4 and t in vl:
+        if seg is not None and seg.search(vl):
             return v
     return None
 
@@ -571,7 +572,7 @@ def session_scan():
         "conflicts": conflicts,
         "invocation_observability": obs,
         "observed_invocations": prev.get("observed_invocations", 0),
-        "injected": prev.get("injected") or {},
+        "injected": {},
     }
     errs = _schema_errors(
         activation, _load_schema("skill-activation.schema.json"),
@@ -694,6 +695,13 @@ def handle_route(payload):
                   reason="override:no-harness — routing suppressed",
                   session_id=session, prompt_id=pid)
         return
+    if kind.get("matched_rule") == "override-only":
+        log_event("route", hook="route", decision="not-relevant",
+                  matched_rule=kind["matched_rule"],
+                  reason="override-only prompt — управление текущей задачей, "
+                         "не новый route",
+                  session_id=session, prompt_id=pid)
+        return
     act = get_activation()
     meta = _skills_meta()
     ttypes = detect_task_types(prompt)
@@ -716,11 +724,11 @@ def handle_route(payload):
                     "symbols": rm["activation"].get("symbols") or [],
                     "negative_triggers":
                         rm["activation"].get("negative_triggers") or []}
+        explicit = _explicit_mentions(rec_meta, prompt)
         neg = _negative_hit(rec_meta, prompt)
-        if neg:
+        if neg and not explicit:
             suppressed.append((s, f"negative_trigger:{neg}"))
             continue
-        explicit = _explicit_mentions(rec_meta, prompt)
         generic = not any(rec_meta.get(f) for f in
                           ("packages", "namespaces", "symbols"))
         reasons = []
@@ -748,7 +756,7 @@ def handle_route(payload):
                          "по priority) — применение не гарантировано",
                   session_id=session, prompt_id=pid)
     for s, rm, reasons, _explicit in top:
-        if s["key"] in injected_keys:
+        if injected_keys.get(s["key"]) == (session or "unknown"):
             log_event("route", hook="route", decision="route-matched",
                       skill=s["key"], reasons=reasons,
                       reason="уже инжектирован в этой сессии",
@@ -804,6 +812,8 @@ def handle_check_paths(payload):
     if tool in EXEC_TOOLS:
         command = (tool_input.get("command") or tool_input.get("text_input")
                    or tool_input.get("bytes_input") or "")
+        if isinstance(command, bytes):
+            command = command.decode("utf-8", errors="replace")
         targets = exec_write_targets(command) if command else []
     else:
         targets = tool_targets(tool, tool_input)
@@ -845,7 +855,7 @@ def handle_check_paths(payload):
                       reason="live evidence из tool_input "
                              "(после session-scan)",
                       session_id=session)
-        if s["key"] in injected_keys:
+        if injected_keys.get(s["key"]) == (session or "unknown"):
             log_event("route", hook="check-paths", tool=tool,
                       decision="route-matched", skill=s["key"],
                       reasons=reasons,
