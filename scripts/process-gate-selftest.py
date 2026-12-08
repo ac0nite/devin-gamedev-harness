@@ -10,6 +10,7 @@ Exit 0 = all gates alive.
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -163,6 +164,11 @@ def main():
         check("wiring:pre-skill-matcher",
               bool(pg_pre) and "skill" in (pg_pre[0].get("matcher") or ""),
               json.dumps(pg_pre)[:200])
+        pg_post = [e for e in (hooks.get("PostToolUse") or [])
+                   if "process-gate.py" in json.dumps(e)]
+        check("wiring:post-skill-matcher",
+              bool(pg_post) and "skill" in (pg_post[0].get("matcher") or ""),
+              json.dumps(pg_post)[:200])
     except Exception as e:
         failed.append(f"wiring: hooks.json unreadable ({e!r})")
 
@@ -638,6 +644,9 @@ def main():
           text[:300])
     check("p5:snapshot-git-head", "head:" in text
           and "unknown" not in text.split("head:")[1][:20], text[:300])
+    check("p5:snapshot-git-head-full",
+          bool(re.search(r"^head: [0-9a-f]{40}$", text, re.M)),
+          text[:300])
     check("p5:snapshot-git-dirty", "dirty-file.txt" in text, text[:300])
 
     # 23. precompact при done — snapshot пропускается.
@@ -676,6 +685,16 @@ def main():
     kinds = {e.get("event") for e in pc3.events()}
     check("p5:fresh-event", "precompact-fresh-checkpoint" in kinds,
           json.dumps(sorted(kinds)))
+    # Свежий checkpoint при postcompact — restore не требуется.
+    pc3.call("postcompact", sc3)
+    st = json.loads((pc3.dir / ".devin" / "process-state.json").read_text())
+    check("p5:fresh-cp-no-restore",
+          not st.get("needs_restore")
+          and st.get("compactions_since_checkpoint") == 0,
+          json.dumps(st)[:200])
+    ev = [e for e in pc3.events()
+          if e.get("event") == "postcompact-fresh-checkpoint"]
+    check("p5:fresh-cp-post-event", bool(ev), json.dumps(ev)[-200:])
 
     # 25. postcompact → needs_restore; мутации блокируются до restore.
     pc4 = Proj()
@@ -729,9 +748,48 @@ def main():
     st = json.loads((pc5.dir / ".devin" / "process-state.json").read_text())
     check("p5:restore-skill-clears",
           st.get("needs_restore") is False
+          and st.get("compactions_since_checkpoint") == 0
           and any(t.get("to") == "restored"
                   for t in st.get("transitions", [])),
           json.dumps(st)[:250])
+
+    # 26b. Restore-skill сбрасывает счётчик компакций; ошибка вызова
+    # отзывает restore (needs_restore возвращается).
+    pc5b = Proj()
+    sc5b = {"session_id": "pc5b"}
+    pc5b.call("prompt", {**sc5b,
+              "prompt": "реализуй фикс, без субагентов, без ревью"})
+    pc5b.call("postcompact", sc5b)
+    pc5b.call("postcompact", sc5b)
+    pc5b.call("pre", {**sc5b,
+        "tool_name": "skill",
+        "tool_input": {"skill": "process-story:restore"}})
+    st = json.loads((pc5b.dir / ".devin" / "process-state.json").read_text())
+    check("p5:restore-skill-resets-counter",
+          st.get("needs_restore") is False
+          and st.get("compactions_since_checkpoint") == 0,
+          json.dumps(st)[:250])
+    pc5c = Proj()
+    sc5c = {"session_id": "pc5c"}
+    pc5c.call("prompt", {**sc5c,
+              "prompt": "реализуй фикс, без субагентов, без ревью"})
+    pc5c.call("postcompact", sc5c)
+    pc5c.call("pre", {**sc5c,
+        "tool_name": "skill",
+        "tool_input": {"skill": "process-story:restore"}})
+    pc5c.call("post", {**sc5c,
+        "tool_name": "skill",
+        "tool_input": {"skill": "process-story:restore"},
+        "tool_response": {"is_error": True, "error": "skill failed"}})
+    st = json.loads((pc5c.dir / ".devin" / "process-state.json").read_text())
+    check("p5:restore-skill-failed-revokes",
+          st.get("needs_restore") is True
+          and st.get("compactions_since_checkpoint") == 1
+          and not any(t.get("to") == "restored"
+                      for t in st.get("transitions", [])),
+          json.dumps(st)[:250])
+    ev = [e for e in pc5c.events() if e.get("event") == "restore-failed"]
+    check("p5:restore-failed-event", bool(ev), "")
 
     # 27. Повторные компакции без нового checkpoint → degraded-state.
     pc6 = Proj()
@@ -818,6 +876,38 @@ def main():
           and any(t.get("to") == "restored"
                   for t in st.get("transitions", [])),
           json.dumps(st)[:250])
+
+    # 31b. Тривиальный промпт не снимает restore-требование: state
+    # мержится (задача остаётся активной), мутации блокируются.
+    pcB = Proj()
+    scB = {"session_id": "pcB"}
+    pcB.call("prompt", {**scB,
+             "prompt": "реализуй фикс, без субагентов, без ревью"})
+    pcB.call("postcompact", scB)
+    pcB.call("prompt", {**scB, "prompt": "который час?"})
+    st = json.loads((pcB.dir / ".devin" / "process-state.json").read_text())
+    check("p5:trivial-carries-restore",
+          st.get("needs_restore") is True and st.get("active") is True,
+          json.dumps(st)[:250])
+    blocked, ctx, _ = pcB.call("pre", {**scB,
+                                     **wfile(pcB.dir / "src" / "x.py")})
+    check_block("p5:trivial-carried-blocked", blocked, ctx,
+                "needs_restore")
+
+    # 31c. Payload без session_id — restore-требование не теряется
+    # (консервативный carry при неизвестной сессии).
+    pcC = Proj()
+    pcC.call("prompt", {"session_id": "pcC",
+             "prompt": "реализуй фикс, без субагентов, без ревью"})
+    pcC.call("postcompact", {"session_id": "pcC"})
+    pcC.call("prompt", {"prompt": "который час?"})
+    st = json.loads((pcC.dir / ".devin" / "process-state.json").read_text())
+    check("p5:no-session-id-carries-restore",
+          st.get("needs_restore") is True and st.get("active") is True,
+          json.dumps(st)[:250])
+    blocked, ctx, _ = pcC.call("pre", {"session_id": "pcC",
+                                     **wfile(pcC.dir / "src" / "x.py")})
+    check_block("p5:no-session-id-blocked", blocked, ctx, "needs_restore")
 
     print(f"process-gate-selftest: {len(passed)} passed, "
           f"{len(failed)} failed, {len(skipped)} skipped")

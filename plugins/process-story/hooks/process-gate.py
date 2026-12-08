@@ -1060,6 +1060,10 @@ def handle_prompt(payload):
         and existing.get("session_id")
         and payload.get("session_id") == existing.get("session_id")
     )
+    # session_id может отсутствовать в payload — тогда restore-требование
+    # консервативно считается относящимся к этой сессии (лучше лишний
+    # блок, чем тихая потеря needs_restore).
+    restore_session = same_session or not payload.get("session_id")
     explicit_bypass = "no-harness" in (kind.get("overrides") or {})
     log_event("classify", hook="prompt", decision="classify",
               active=kind["active"],
@@ -1085,8 +1089,9 @@ def handle_prompt(payload):
                   prompt_id=payload.get("prompt_id"))
 
     if (not kind["active"] or kind.get("override_only")) \
-            and existing.get("active") and same_session \
-            and not explicit_bypass:
+            and existing.get("active") and not explicit_bypass \
+            and (same_session or (existing.get("needs_restore")
+                                  and restore_session)):
         state = existing
         state["prompt_id"] = payload.get("prompt_id")
         state["last_prompt_excerpt"] = prompt[:240]
@@ -1148,7 +1153,7 @@ def handle_prompt(payload):
         },
         "invalid_artifacts": {},
     }
-    if same_session and existing.get("needs_restore") \
+    if existing.get("needs_restore") and restore_session \
             and not explicit_bypass and kind["active"]:
         state["needs_restore"] = True
         if existing.get("compactions_since_checkpoint"):
@@ -1283,7 +1288,10 @@ def _handle_skill_tool(state, tool, tool_input):
     name = _skill_name(tool_input)
     if RESTORE_SKILL_RE.search(name):
         if state.get("needs_restore"):
+            state["_restore_rollback"] = int(
+                state.get("compactions_since_checkpoint") or 0)
             state["needs_restore"] = False
+            state["compactions_since_checkpoint"] = 0
             _record_restored(state, "skill:" + (name or "restore"))
             try:
                 save_state(state)
@@ -1480,6 +1488,41 @@ def handle_post(payload):
             return
         log_event("subagent-completed", hook="post", tool=tool,
                   decision="evidence", profile=profile or None)
+        return
+
+    if SKILL_TOOL_RE.search(tool):
+        name = _skill_name(tool_input)
+        rb = state.pop("_restore_rollback", None)
+        if rb is not None:
+            if _subagent_response_failed(payload):
+                state["needs_restore"] = True
+                state["compactions_since_checkpoint"] = rb
+                trs = state.get("transitions") or []
+                if trs and trs[-1].get("to") == "restored" \
+                        and str(trs[-1].get("trigger") or "") \
+                        .startswith("skill:"):
+                    trs.pop()
+                try:
+                    save_state(state)
+                except Exception:
+                    pass
+                log_event("restore-failed", hook="post", tool=tool,
+                          decision="restore-revoked", skill=name or None,
+                          matched_invariant="needs-restore",
+                          reason="restore-skill завершился ошибкой — "
+                                 "needs_restore возвращён")
+                context("PostToolUse",
+                        "process-gate: restore-skill завершился ошибкой — "
+                        "needs_restore остаётся; повтори "
+                        "/process-story:restore или запиши валидный "
+                        "CHECKPOINT.md.")
+            else:
+                try:
+                    save_state(state)
+                except Exception:
+                    pass
+                log_event("restore-confirmed", hook="post", tool=tool,
+                          decision="restore", skill=name or None)
         return
 
     if tool in EXEC_TOOLS:
@@ -1725,7 +1768,7 @@ def write_emergency_checkpoint(state):
         f"created: {created}",
         "emergency: true",
         f"branch: {branch or 'unknown'}",
-        f"head: {head[:12] or 'unknown'}",
+        f"head: {head or 'unknown'}",
         f"status: {status}",
         "dirty:",
     ]
@@ -1846,15 +1889,16 @@ def handle_postcompact(payload):
         state.get("compactions_since_checkpoint") or 0) + 1
     state["compactions_since_checkpoint"] = n
     manual = (state.get("mode") or "normal") == "manual"
-    if not manual:
-        state["needs_restore"] = True
+    state["needs_restore"] = not fresh_cp and not manual
     try:
         save_state(state)
     except Exception:
         pass
-    log_event("postcompact-needs-restore" if not manual else
-              "postcompact-manual", hook="postcompact",
-              decision="flag" if not manual else "warn",
+    ev_name = ("postcompact-manual" if manual
+               else "postcompact-fresh-checkpoint" if fresh_cp
+               else "postcompact-needs-restore")
+    log_event(ev_name, hook="postcompact",
+              decision="warn" if manual or fresh_cp else "flag",
               compactions_since_checkpoint=n, fresh_checkpoint=fresh_cp,
               trigger=payload.get("trigger"),
               session_id=payload.get("session_id"))
@@ -1864,6 +1908,12 @@ def handle_postcompact(payload):
                 "контекст сжат при активной задаче. Рекомендуется restore: "
                 "прочитай .devin/emergency-checkpoint.md / CHECKPOINT.md, "
                 "сверь git status, продолжи по stage-log.")
+        return
+    if fresh_cp:
+        context("PostCompaction",
+                "process-gate: контекст сжат; валидный свежий CHECKPOINT.md "
+                "на месте — продолжай по нему и .devin/stage-log.md; "
+                "перед мутациями сверь git status.")
         return
     lines = [
         "PROCESS-GATE NEEDS-RESTORE: контекст сжат при активной нетривиальной задаче — модель потеряла контекст гейтов, файлы и state остались. До любой project mutation обязателен restore-протокол:",
