@@ -52,6 +52,17 @@ real reason. Fanout beyond FANOUT_LIMIT warns (advisory); the user's
 explicit "развей на больше" lifts it for the task. Verdict text is captured
 best-effort for the report, not content-verified.
 
+Shell coverage (P6, parity with scripts/repo-gate.py): exec/write_to_process
+commands are parsed at segment level — shlex splitting, wrapper stripping
+(sudo/env/nice/timeout/xargs/VAR=x), git invocations past global flags
+(`git -C`, `git -c k=v`, `git --no-pager`), cp/mv -> dir/ basename targets
+and destructive rm/mv ancestors of hook-owned files. Write actions with
+unresolvable targets (opaque substitutions, extractors, patch) gate
+conservatively; opaque write-capable channels outside the known patterns
+(interpreter -c/-e, stdin scripts, download-execute, find -exec) emit an
+`exec-unrecognized` event + context warning — observability, never a
+block, because arbitrary shell cannot be proven read-only.
+
 Platform note: PreCompact fires (matcher "" covers manual+auto triggers)
 but has no hookSpecificOutput variant — any stdout JSON is reported as
 "hook failed". The precompact handler therefore emits nothing; snapshot +
@@ -61,6 +72,7 @@ events are the working channel and PostCompaction carries the injection.
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -225,12 +237,8 @@ HANDOFF_SKILL_RE = re.compile(r"handoff", re.IGNORECASE)
 DONE_STATUSES = ("done", "done-with-explicit-pending")
 WRITE_TOOLS = {"edit", "write", "notebook_edit", "apply_patch"}
 EXEC_TOOLS = {"exec", "write_to_process"}
-EXEC_WRITE_RE = re.compile(
-    r"(?:^|[;&|])\s*(?:rm|mv|cp|mkdir|touch|tee|chmod|sed\s+-i|perl\s+-[^\s]*i|"
-    r"git\s+(?:add|commit|apply|checkout|restore|mv|rm))\b|(?:^|[^>])>>?(?!\s*(?:&|/dev/null))",
-    re.IGNORECASE,
-)
-REDIRECT_TARGET_RE = re.compile(r"(?:^|[^>])>>?\s*([^\s;&|><]+)")
+# `>`/`>>`/`>|` redirect targets; `2>&1` and `>/dev/null` excluded below.
+REDIRECT_TARGET_RE = re.compile(r"(?:^|[^>])>>?\|?\s*([^\s;&|><]+)")
 MUTATING_CMD_RE = re.compile(
     r"(?:^|[;&|])\s*(?:rm|mv|cp|mkdir|touch|tee|chmod|sed\s+-i\S*|"
     r"perl\s+-[^\s]*i\S*|git\s+(?:add|commit|apply|checkout|restore|mv|rm))\b([^;&|]*)",
@@ -243,6 +251,111 @@ PATCH_TARGET_RE = re.compile(
     r"|^(?:---|\+\+\+)\s+[ab]/(\S+)",
     re.MULTILINE,
 )
+# --- P6: exec parsing parity with scripts/repo-gate.py ---------------------
+# repo-gate is deeper than the old regex scan: real shell segmentation,
+# git subcommand parsed past global flags (`git -C`, `git -c k=v`,
+# `git --no-pager`), cp/mv -> dir/ basename targets and destructive
+# ancestors. Ported against the artifacts gate: a write target that cannot
+# be proven process-only is a project mutation.
+GIT_VALUE_FLAGS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace",
+                   "--exec-path"}
+GIT_PREFIX_FLAGS = ("--git-dir=", "--work-tree=", "--namespace=",
+                    "--exec-path=")
+GIT_NOARG_FLAGS = {
+    "-p", "--paginate", "-P", "--no-pager", "--no-replace-objects",
+    "--literal-pathspecs", "--glob-pathspecs", "--noglob-pathspecs",
+    "--icase-pathspecs", "--no-optional-locks", "--html-path",
+    "--man-path", "--info-path", "--no-lazy-fetch", "--no-advice",
+    "--bare"}
+# Mutating subcommands: worktree/index/history writes. Read-only git
+# (status/diff/log/show/branch/tag/config/fetch/remote) stays free —
+# `git status 2>&1` must not gate.
+GIT_MUTATING = {
+    "add", "commit", "apply", "checkout", "restore", "mv", "rm",
+    "switch", "reset", "pull", "merge", "rebase", "stash",
+    "cherry-pick", "revert", "am", "init", "clean",
+}
+# rm/mv/clean actually delete or relocate — an ancestor dir of hook-owned
+# files silently carries the control plane away.
+GIT_DESTRUCTIVE = {"rm", "mv", "clean"}
+GIT_STASH_MUTATING = {"push", "pop", "apply", "drop", "clear", "store",
+                      "create"}
+# cmd -> arg-to-target mapping: "all" — every non-flag arg writes/deletes;
+# "dest" — last arg is the destination (cp/ln/rsync-style); "of=" — `dd`.
+SEG_WRITE_CMDS = {
+    "rm": "all", "rmdir": "all", "mv": "all", "shred": "all",
+    "chmod": "all", "chown": "all", "chgrp": "all", "mkdir": "all",
+    "touch": "all", "tee": "all", "truncate": "all", "install": "all",
+    "cp": "dest", "ln": "dest", "scp": "dest", "rsync": "dest",
+    "zip": "all", "dd": "of=",
+    "gzip": "all", "gunzip": "all", "bzip2": "all", "bunzip2": "all",
+    "xz": "all", "unxz": "all", "zstd": "all", "unzstd": "all",
+}
+DESTRUCTIVE_CMDS = {"rm", "rmdir", "mv", "shred"}
+# sed/perl/ruby/awk with -i write the file in place (else stdout only).
+INPLACE_CMDS = {"sed", "perl", "ruby", "awk"}
+# Extractors write an unknown file set: gated conservatively via
+# `unknown` targets — the all-process exemption cannot be proven.
+SEG_EXTRACT_CMDS = {"unzip", "unrar", "7z", "7za", "7zz", "jar", "cpio",
+                    "ar", "dpkg-deb"}
+EXTRACT_VALUE_FLAGS = {"-d", "-o", "--directory"}
+PATCH_VALUE_FLAGS = {"-i", "--input", "-o", "--output", "-d",
+                     "--directory", "-D", "--define", "-B", "--prefix",
+                     "--backup-prefix", "-z", "--suffix", "-b",
+                     "--backup", "-u", "-c", "-e", "-N", "-R",
+                     "--forward", "--reject-file"}
+# Leading wrappers stripped before classification (plus VAR=x
+# assignments) so `sudo rm f` / `env -i rm f` / `timeout 5 rm f`
+# classify like the inner command.
+WRAPPER_VALUE_FLAGS = {
+    "sudo": {"-u", "-g", "-h", "-p", "-C", "-T", "-R", "-A", "-D",
+             "-r", "-t", "--user", "--group", "--host", "--prompt",
+             "--chdir", "--role", "--type"},
+    "doas": {"-u"},
+    "env": {"-u", "-C", "-S", "-P", "--unset", "--chdir",
+            "--split-string", "--argv0"},
+    "nice": {"-n", "--adjustment"},
+    "ionice": {"-c", "-n", "-p", "--class", "--classdata", "--pid"},
+    "stdbuf": {"-o", "-e", "-i", "--output", "--error", "--input"},
+    "time": {"-o", "-a", "-f", "--output", "--append", "--format"},
+    "xargs": {"-n", "-P", "-I", "-L", "-s", "-d", "-J",
+              "--max-args", "--max-procs", "--replace",
+              "--max-lines", "--max-chars", "--delimiter"},
+    "timeout": {"-s", "-k", "--signal", "--kill-after"},
+}
+WRAPPER_PLAIN = {"nohup", "command", "builtin", "exec"}
+WRAPPER_SKIP_POSITIONAL = {"timeout"}  # `timeout 5 cmd`: duration first
+SHELL_NAMES = {"sh", "bash", "zsh", "dash", "ksh", "fish"}
+INTERP_NAME_RE = re.compile(
+    r"^(?:python|pypy|node|deno|bun|ruby|perl|php|lua|julia|osascript|"
+    r"rscript|r|pwsh|powershell)\d*(?:\.\d+)*$", re.IGNORECASE)
+INTERP_INLINE_FLAGS = {"-c", "-e", "-r", "--eval", "--print", "-p",
+                       "-enc", "-encodedcommand", "-command",
+                       "--command"}
+RUNNER_NAMES = {"npx", "uvx", "bunx", "pipx"}
+# Tokens unresolvable statically (`$VAR`, backticks, globs, braces) —
+# the process-only exemption cannot be proven, so they gate.
+OPAQUE_TOKEN_RE = re.compile(r"[$`*?{}\[\]\\]")
+# exec-unrecognized signatures (warn + event, never block — arbitrary
+# shell cannot be proven; a block would false-positive on pipelines).
+DOWNLOAD_EXEC_RE = re.compile(
+    r"(?:^|[;&|])\s*(?:curl|wget|fetch)\b[^;&|]*\|[^;&|]*"
+    r"\b(?:sh|bash|zsh|dash|ksh|fish|python[0-9.]*|pypy[0-9.]*|node|"
+    r"deno|bun|ruby|perl|php|lua[\w.]*|julia|pwsh|powershell)\b",
+    re.IGNORECASE)
+INTERP_STDIN_RE = re.compile(
+    r"(?:^|[;&|])\s*(?:python[0-9.]*|pypy[0-9.]*|node|deno|bun|ruby|"
+    r"perl|php|lua[\w.]*|julia|osascript|rscript|pwsh|powershell|sh|"
+    r"bash|zsh|dash|ksh|fish)\b[^;&|<]*<<<?", re.IGNORECASE)
+DECODER_RE = re.compile(
+    r"(?:^|[;&|])\s*(?:xxd\b[^;&|]*\s-[^\s]*r|"
+    r"base64\b[^;&|]*\s(?:-d|--decode|-D)\b|"
+    r"openssl\b[^;&|]*\benc\b[^;&|]*\s-d\b|"
+    r"gpg\b[^;&|]*\s-d\b|certutil\b[^;&|]*-?decode)", re.IGNORECASE)
+FIND_MUTATE_RE = re.compile(
+    r"(?:^|[;&|])\s*find\b[^;&|]*\s-(?:delete|exec|execdir|ok|okdir)\b",
+    re.IGNORECASE)
+
 # Process artifacts: exact repo-relative paths only. A nested
 # docs/CHECKPOINT.md is a project file, not an artifact exemption.
 PROCESS_SUFFIXES = (
@@ -540,18 +653,413 @@ def apply_patch_targets(tool_input):
     return targets
 
 
-def exec_write_targets(command):
-    """Paths a shell snippet likely writes to: redirect targets and mutating-command args."""
-    targets = []
+def _shell_segments(command):
+    """Command segments of a shell snippet (split on ; && || | > < ( )).
+    None when shlex can't parse — caller falls back to regex (same
+    conservative route as repo-gate)."""
+    try:
+        lex = shlex.shlex(command, posix=True, punctuation_chars="();<>|&")
+        lex.whitespace_split = True
+        toks = list(lex)
+    except ValueError:
+        return None
+    segs, cur = [], []
+    for t in toks:
+        if re.fullmatch(r"[();<>|&]+", t):
+            if cur:
+                segs.append(cur)
+                cur = []
+        else:
+            cur.append(t)
+    if cur:
+        segs.append(cur)
+    return segs
+
+
+def _strip_wrappers(toks):
+    """Drop leading wrappers (sudo/env -i/nice/timeout/xargs/nohup/
+    command/builtin/exec) and VAR=x assignments, so `sudo rm f`
+    classifies like `rm f`. Loops to unwrap chains (`sudo timeout 5`)."""
+    t = list(toks)
+    for _ in range(8):
+        while t and re.match(r"^[A-Za-z_]\w*=", t[0]):
+            t = t[1:]
+        if not t:
+            return []
+        n = Path(t[0]).name.lower()
+        if n == "env":
+            t = t[1:]
+            while t and (t[0].startswith("-")
+                         or re.match(r"^[A-Za-z_]\w*=", t[0])):
+                t = t[2:] if t[0] in WRAPPER_VALUE_FLAGS["env"] else t[1:]
+            continue
+        vals = WRAPPER_VALUE_FLAGS.get(n)
+        if n in WRAPPER_PLAIN or vals is not None:
+            t = t[1:]
+            while t and t[0].startswith("-"):
+                t = t[2:] if vals and t[0] in vals else t[1:]
+            if n in WRAPPER_SKIP_POSITIONAL \
+                    and t and not t[0].startswith("-"):
+                t = t[1:]
+            continue
+        break
+    return t
+
+
+def parse_git_invocation(tokens):
+    """`git <global-flags> <subcommand> <args>` -> (sub, args, cdirs)."""
+    i, cdirs = 1, []
+    while i < len(tokens):
+        t = tokens[i]
+        if t in GIT_VALUE_FLAGS:
+            if t == "-C" and i + 1 < len(tokens):
+                cdirs.append(tokens[i + 1])
+            i += 2
+        elif t.startswith(GIT_PREFIX_FLAGS):
+            i += 1
+        elif t in GIT_NOARG_FLAGS or t in ("--version", "--help"):
+            i += 1
+        elif t == "--":
+            i += 1
+            break
+        elif t.startswith("-"):
+            i += 1  # unknown global flag: skip token (repo-gate heuristic)
+        else:
+            break
+    if i >= len(tokens):
+        return None, [], cdirs
+    return tokens[i], tokens[i + 1:], cdirs
+
+
+def _git_repo_dir(cdirs):
+    """Dir the git invocation operates on (last -C wins); None outside ROOT."""
+    if not cdirs:
+        return ROOT
+    d = cdirs[-1]
+    base = (Path(d) if os.path.isabs(d) else ROOT / d).resolve()
+    if base == ROOT or ROOT in base.parents:
+        return base
+    return None
+
+
+def _git_mutates(sub, args):
+    """Whether this git invocation writes worktree/index/history."""
+    if sub not in GIT_MUTATING:
+        return False
+    if sub == "clean":
+        if any(a in ("-n", "--dry-run")
+               or re.fullmatch(r"-[a-zA-Z]*n[a-zA-Z]*", a)
+               for a in args):
+            return False
+        return any(
+            a in ("-f", "--force", "-i", "--interactive")
+            or re.fullmatch(r"-[a-zA-Z]*[fi][a-zA-Z]*", a)
+            for a in args)
+    if sub == "stash":
+        # bare `git stash` is `push`; `stash list`/`show` are read-only.
+        return not args or args[0].startswith("-") \
+            or args[0] in GIT_STASH_MUTATING
+    if sub == "commit":
+        return "--dry-run" not in args
+    return True
+
+
+def _interp_sig(name, args):
+    """Opaque-channel signature for an interpreter call: inline code
+    (-c/-e/--eval/-r/--print/-Command/-EncodedCommand; perl/ruby -pe/-ne
+    clusters) or stdin (`interp -`). Script-file/-m runs stay free —
+    the file or module on disk is inspectable, unlike inline code."""
+    if name == "deno" and args and args[0] == "eval":
+        return "deno-eval"
+    for a in args:
+        if a in INTERP_INLINE_FLAGS:
+            return name + "-inline"
+        if name in ("perl", "ruby") \
+                and re.fullmatch(r"-[a-z]{1,4}", a) and "e" in a:
+            return name + "-inline"
+    if args and args[-1] == "-":
+        return name + "-stdin"
+    return None
+
+
+def _unrecognized_raw(command):
+    """Raw-text exec-unrecognized signatures: download-execute
+    (`curl|sh`), interpreter fed via stdin/heredoc, decoders writing
+    files, `find -delete/-exec`."""
+    for sig, rx in (("download-exec", DOWNLOAD_EXEC_RE),
+                    ("interp-stdin", INTERP_STDIN_RE),
+                    ("decoder-write", DECODER_RE),
+                    ("find-mutate", FIND_MUTATE_RE)):
+        if rx.search(command):
+            return sig
+    return None
+
+
+def _dir_target_expands(nonflag):
+    """`cp/mv src dir/` effective targets: dir/basename(src) — parity with
+    repo-gate: a dir destination writes the file inside it."""
+    if len(nonflag) < 2:
+        return []
+    d = nonflag[-1]
+    if _opaque(d):
+        return []
+    drel = _rel(d)
+    if not drel or not ((ROOT / drel.lstrip("/")).is_dir()
+                        or d.endswith("/")):
+        return []
+    return [d.rstrip("/") + "/" + Path(s).name
+            for s in nonflag[:-1] if not _opaque(s)]
+
+
+def _opaque(tok):
+    return bool(OPAQUE_TOKEN_RE.search(tok))
+
+
+def exec_scan(command, _depth=0):
+    """(targets[(path, destructive)], unknown, unrecognized_sig) — write
+    targets of a shell snippet. unknown: a write action whose target
+    cannot be resolved (unparseable shell, opaque substitutions,
+    extractors, patch) — gates conservatively as a project mutation.
+    unrecognized: signature of an opaque write-capable channel that
+    cannot be statically proven read-only — observability only."""
+    targets, unknown, unrec = [], False, None
     for m in REDIRECT_TARGET_RE.finditer(command):
         t = m.group(1)
-        if not t.startswith("&") and not t.startswith("/dev/"):
-            targets.append(t)
-    for m in MUTATING_CMD_RE.finditer(command):
-        for tok in m.group(1).split():
-            if not tok.startswith("-") and tok not in ("&&", "||"):
-                targets.append(tok)
-    return targets
+        if t.startswith("&") or t.startswith("/dev/"):
+            continue
+        if _opaque(t):
+            unknown = True
+        else:
+            targets.append((t, False))
+    segs = _shell_segments(command)
+    if segs is None:
+        # Unparseable shell: conservative regex fallback — mutating
+        # substrings still gate (write action, unknown targets).
+        for m in MUTATING_CMD_RE.finditer(command):
+            nm = re.match(r"[;&|\s]*(\S+)", m.group(0))
+            cname = Path(nm.group(1)).name.lower() if nm else ""
+            destr = cname in DESTRUCTIVE_CMDS or cname == "git"
+            for tok in m.group(1).split():
+                if tok.startswith("-") or tok in ("&&", "||"):
+                    continue
+                if _opaque(tok):
+                    unknown = True
+                else:
+                    targets.append((tok, destr))
+        if re.search(
+                r"\bgit\b[^;&|]*\b(?:add|commit|apply|checkout|restore|"
+                r"mv|rm|switch|reset|pull|merge|rebase|stash|"
+                r"cherry-pick|revert|am|init|clean)\b",
+                command, re.IGNORECASE):
+            unknown = True
+        return targets, unknown, _unrecognized_raw(command)
+    for seg in segs:
+        toks = _strip_wrappers(seg)
+        if not toks:
+            continue
+        name = Path(toks[0]).name.lower()
+        args = toks[1:]
+        # `xargs rm` feeds targets from stdin: the inner command is
+        # recognized but its args are unresolvable — gate conservatively.
+        if Path(seg[0]).name.lower() == "xargs" and toks != seg \
+                and (name in SEG_WRITE_CMDS or name in INPLACE_CMDS
+                     or name == "git" or name == "xargs"):
+            unknown = True
+        if name in SHELL_NAMES:
+            if "-c" in args:
+                i = args.index("-c")
+                if i + 1 < len(args) and _depth < 3:
+                    t2, u2, r2 = exec_scan(args[i + 1], _depth + 1)
+                    targets += t2
+                    unknown = unknown or u2
+                    unrec = unrec or r2
+            elif not args or "-" in args or "-s" in args:
+                unrec = unrec or (name + "-stdin")
+            continue
+        if name == "eval":
+            if args and _depth < 3:
+                t2, u2, r2 = exec_scan(" ".join(args), _depth + 1)
+                targets += t2
+                unknown = unknown or u2
+                unrec = unrec or r2
+            continue
+        if name == "git":
+            sub, gargs, cdirs = parse_git_invocation(toks)
+            if sub and _git_repo_dir(cdirs) is not None \
+                    and _git_mutates(sub, gargs):
+                destr = sub in GIT_DESTRUCTIVE
+                wrote = False
+                for a in gargs:
+                    if a.startswith("-"):
+                        continue
+                    wrote = True
+                    if _opaque(a):
+                        unknown = True
+                    else:
+                        targets.append((a, destr))
+                if not wrote:
+                    unknown = True
+            continue
+        if name in INPLACE_CMDS:
+            if any(a == "--in-place"
+                   or re.fullmatch(r"-[a-zA-Z]*i[a-zA-Z]*", a)
+                   for a in args):
+                skip = False
+                for a in args:
+                    if skip:
+                        skip = False
+                        continue
+                    if a in ("-e", "-E", "-f", "-r"):
+                        skip = True
+                        continue
+                    if a.startswith("-"):
+                        continue
+                    if _opaque(a):
+                        unknown = True
+                    else:
+                        targets.append((a, False))
+            continue
+        if INTERP_NAME_RE.match(name):
+            unrec = unrec or _interp_sig(name, args)
+            continue
+        if name in RUNNER_NAMES:
+            unrec = unrec or "runner-exec"
+            continue
+        if name in ("tar", "bsdtar"):
+            mode = ""
+            for a in args:
+                if a in ("--extract", "--create", "--get"):
+                    mode = "x"
+                    break
+                if a in ("--list", "--diff", "--compare"):
+                    mode = "t"
+                    break
+                if re.fullmatch(r"-?[a-z]+", a):
+                    mode = a.lstrip("-")
+                    break
+            if "t" in mode:
+                continue
+            if "x" in mode or "c" in mode:
+                unknown = True
+                skip = False
+                for a in args:
+                    if skip:
+                        skip = False
+                        continue
+                    if a in ("-C", "-f", "--file", "--directory", "-b",
+                             "--blocking-factor", "-V"):
+                        skip = True
+                        continue
+                    if a.startswith("-") or re.fullmatch(r"[a-z]+", a):
+                        continue
+                    if _opaque(a):
+                        unknown = True
+                    else:
+                        targets.append((a, False))
+            continue
+        if name in ("patch", "gpatch"):
+            unknown = True
+            skip = False
+            for a in args:
+                if skip:
+                    skip = False
+                    continue
+                if a in PATCH_VALUE_FLAGS:
+                    skip = True
+                    continue
+                if a.startswith("-"):
+                    continue
+                if _opaque(a):
+                    unknown = True
+                else:
+                    targets.append((a, False))
+            continue
+        if name in SEG_EXTRACT_CMDS:
+            unknown = True
+            skip = False
+            for a in args:
+                if skip:
+                    skip = False
+                    continue
+                if a in EXTRACT_VALUE_FLAGS:
+                    skip = True
+                    continue
+                if a.startswith("-"):
+                    continue
+                if _opaque(a):
+                    unknown = True
+                else:
+                    targets.append((a, False))
+            continue
+        selector = SEG_WRITE_CMDS.get(name)
+        if selector == "of=":
+            for a in args:
+                if a.startswith("of="):
+                    t = a[3:]
+                    if _opaque(t):
+                        unknown = True
+                    else:
+                        targets.append((t, False))
+            continue
+        if selector:
+            nonflag = [a for a in args if not a.startswith("-")]
+            destr = name in DESTRUCTIVE_CMDS
+            cand = nonflag if selector == "all" else nonflag[-1:]
+            for t in cand:
+                if _opaque(t):
+                    unknown = True
+                else:
+                    targets.append((t, destr))
+            if name in ("cp", "mv", "ln", "scp", "rsync", "install"):
+                for t in _dir_target_expands(nonflag):
+                    targets.append((t, destr))
+            continue
+    if unrec is None:
+        unrec = _unrecognized_raw(command)
+    return targets, unknown, unrec
+
+
+def exec_write_targets(command):
+    """Paths a shell snippet likely writes to (P6: shlex segments, git
+    invocations past global flags, wrapper stripping, cp/mv -> dir/
+    basename expansion — parity with scripts/repo-gate.py)."""
+    return [t for t, _ in exec_scan(command)[0]]
+
+
+def hook_owned_ancestor(path):
+    """Repo-relative dir containing hook-owned files — destructive
+    rm/mv/clean on it silently removes the control plane ('.'/'./' = ROOT)."""
+    rel = _rel(path)
+    if rel is None:
+        return None
+    r = rel.rstrip("/")
+    if r in ("", "/", "/."):
+        return rel
+    prefix = r + "/"
+    if any(owned.startswith(prefix) for owned in HOOK_OWNED_SUFFIXES):
+        return rel
+    return None
+
+
+def _exec_unrecognized_note(sig):
+    return ("exec-unrecognized: " + sig + " — hook не может доказать, "
+            "что команда read-only (inline-код/stdin/download-execute/"
+            "непрозрачная запись); событие записано в "
+            ".devin/process-events.jsonl. Если команда меняет "
+            "project-файлы — нужны валидные CHECKPOINT.md и "
+            ".devin/stage-log.md, как для edit/write.")
+
+
+def _exec_unrecognized(sig, tool, payload):
+    """Observability-only path for write-capable channels outside the
+    known patterns: event + context warning, never a block — arbitrary
+    shell cannot be proven (P6.4)."""
+    note = _exec_unrecognized_note(sig)
+    log_event("exec-unrecognized", hook="pre", tool=tool,
+              decision="warn", signature=sig, reason=note,
+              session_id=payload.get("session_id"),
+              prompt_id=payload.get("prompt_id"))
+    context("PreToolUse", "process-gate: " + note)
 
 
 def tool_targets(tool, tool_input):
@@ -1268,6 +1776,15 @@ def hook_owned_reason(path):
     )
 
 
+def hook_owned_ancestor_reason(path):
+    return (
+        f"process-gate: {_relish(path)} — каталог-предок control-plane "
+        "файлов (state/events/emergency-checkpoint пишут только hooks); "
+        "rm/mv/clean всего поддерева отключает гейт и запрещён. "
+        "Для восстановления состояния — /process-story:restore."
+    )
+
+
 def _log_warnings(hook, warnings):
     for w in warnings:
         log_event("artifact-warning", hook=hook, warning=w)
@@ -1557,19 +2074,44 @@ def handle_pre(payload):
             or tool_input.get("bytes_input")
             or ""
         )
-        if not command or not EXEC_WRITE_RE.search(command):
+        if not command:
             return
-        targets = exec_write_targets(command)
-        owned = next((t for t in targets if is_hook_owned(t)), None)
+        # P6: segment-level scan — a command is gated when it has concrete
+        # write targets OR an unresolvable write action (unknown). A mixed
+        # process+project command is a project mutation: the process-only
+        # exemption requires ALL targets to be artifacts and no unknown.
+        targets, unknown, unrec = exec_scan(command)
+        if unrec:
+            log_event("exec-unrecognized", hook="pre", tool=tool,
+                      decision="warn", signature=unrec,
+                      reason=_exec_unrecognized_note(unrec),
+                      session_id=payload.get("session_id"),
+                      prompt_id=payload.get("prompt_id"))
+        if not targets and not unknown:
+            if unrec:
+                context("PreToolUse",
+                        "process-gate: " + _exec_unrecognized_note(unrec))
+            return
+        owned = next((t for t, _ in targets if is_hook_owned(t)), None)
+        if not owned:
+            owned = next((t for t, d in targets
+                          if d and hook_owned_ancestor(t)), None)
         if owned:
-            reason = hook_owned_reason(owned)
+            reason = (hook_owned_reason(owned) if is_hook_owned(owned)
+                      else hook_owned_ancestor_reason(owned))
+            if unrec:
+                reason += " " + _exec_unrecognized_note(unrec)
             log_event("block", hook="pre", tool=tool, decision="block",
                       matched_invariant="hook-owned", reason=reason)
             block(reason)
             return
-        if targets and all(is_process_file(t) for t in targets):
+        if targets and not unknown and all(
+                is_process_file(t) for t, _ in targets):
             log_event("allow", hook="pre", tool=tool, decision="allow",
                       matched_invariant="process-exemption")
+            if unrec:
+                context("PreToolUse",
+                        "process-gate: " + _exec_unrecognized_note(unrec))
             return
         if _needs_restore_gate(state, "pre", tool):
             return
@@ -1577,6 +2119,8 @@ def handle_pre(payload):
         _log_warnings("pre", warnings)
         if problems:
             reason = mutation_block_reason(problems)
+            if unrec:
+                reason += " " + _exec_unrecognized_note(unrec)
             if (state.get("mode") or "normal") == "manual":
                 reason = ("process-gate (process:manual — напоминание, "
                           "не блок): " + reason + " "
@@ -1589,6 +2133,9 @@ def handle_pre(payload):
                 log_event("block", hook="pre", tool=tool, decision="block",
                           matched_invariant="artifacts", reason=reason)
                 block(reason)
+        elif unrec:
+            context("PreToolUse",
+                    "process-gate: " + _exec_unrecognized_note(unrec))
         else:
             log_event("allow", hook="pre", tool=tool, decision="allow",
                       matched_invariant="artifacts")

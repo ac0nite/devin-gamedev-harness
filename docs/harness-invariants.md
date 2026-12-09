@@ -40,7 +40,7 @@ exit code всегда 0 — ошибки парсятся из stdout по пр
 | `.devin/workflow-log.md` перед Stop: запись = дата + действия + проверка/pending | последняя запись «## ГГГГ-ММ-ДД — …» нормализуется и валидируется по `workflow-log-entry.schema.json`: дата, ≥1 непустого буллета `actions`, `verification` (WF_VERIFY_RE) или explicit `Pending:`/`gate=pending` | 2 | `validate_workflow_log` (:806) в `artifact_problems` (stop, :1431) | `WF_VERIFY_RE` — эвристика: «проверил глазами» засчитывается как проверка; запись прошлой задачи валидна структурно | проверяется только последняя запись; старые кривые записи не блокируют |
 | Process-артефакт — точный repo-relative путь | exemption только для `/CHECKPOINT.md`, `/.devin/stage-log.md`, `/.devin/workflow-log.md`, `/.devin/workflow-log-archive.md`, `/.devin/handoff-prompt.md`; вложенный `docs/CHECKPOINT.md` — обычная project mutation | 2 | `_rel` (:409, `resolve().relative_to(ROOT)`) + `is_process_file`/`_artifact_kind_for_path` | ссылки/junctions вне ROOT не резолвятся в проектные пути — пишутся как project-файлы и блокируются до артефактов | случай имени `CHECKPOINT.md` в другом месте дерева сознательно трактуется как project file |
 | Невалидный артефакт не закрывает gate | `invalid_artifacts` в state + перевалидация из FS в каждом pre/stop (post — маркер, не единственный источник) | 2 | `handle_post` (:1307) маркирует; `artifact_problems` (:904) — истина | запись артефакта через `write_to_process` в уже открытой сессии (`cat > f`) — post не видит цель; MCP write-tools вне matcher | маркер в state — observability; блок держится на перевалидации, поэтому пропуск post-хука не открывает gate |
-| Control-plane файлы пишут только hooks | write/exec-цели на `process-state.json`, `process-gate-state.json`, `process-events.jsonl`, `emergency-checkpoint.md` → block | 2 | `is_hook_owned` + `HOOK_OWNED_SUFFIXES` (:172), `hook_owned_reason` (:1152), проверка в `handle_pre` (:1193) | residual-каналы исполнения (`python -c`, `patch`, интерактивный ввод) — осознанно не закрываются hook-уровнем | в consuming project нет уровня 3 (deny) и 5 (CI) для state-файлов — агент с exec может переписать state; фиксируется как platform/policy gap |
+| Control-plane файлы пишут только hooks | write/exec-цели на `process-state.json`, `process-gate-state.json`, `process-events.jsonl`, `emergency-checkpoint.md` → block | 2 | `is_hook_owned` + `HOOK_OWNED_SUFFIXES` (:172), `hook_owned_reason` (:1152), проверка в `handle_pre` (:1193) | residual-каналы исполнения (`python -c`, интерактивный ввод) — не блокируются hook-уровнем, но с P6 пишут событие `exec-unrecognized` + context-warning; `patch` гейтится как mutation (unknown-цели); деструктивные предки `.devin/` блокируются с P6 | в consuming project нет уровня 3 (deny) и 5 (CI) для state-файлов — агент с exec может переписать state; фиксируется как platform/policy gap |
 | Fail-closed исполнение critical hooks | launcher в `hooks.json`: скрипт не найден или упал → `decision: block` JSON для pre/stop, context-warning для prompt/post/precompact; `|| true` у critical команд нет | 2 | команды `PreToolUse`/`Stop`/`UserPromptSubmit`/`PostToolUse`/`PreCompact` в `plugins/process-story/hooks.json` | таймаут платформы (убитый hook не вернёт block) — как и раньше, закрывается только дублем уровня 5 в consuming project | `2>/dev/null` прячет stderr скрипта — диагностика падения только по fallback-разумению и `gate-error` в events (если успел записать) |
 | Evidence `run_subagent` = привязанный результат по профилю (P4) | `PreToolUse` пишет запись в `evidence.calls[]`: kind точным матчем profile (`_subagent_kind` :1277), привязка session_id/prompt_id/task_epoch (`_call_bound` :1319), background-флаг; `PostToolUse` при ошибке в `tool_response` → status=failed и биты пересчитываются (`_sync_evidence_bits` :1342); background → `launched`, не `ok` (response — ack запуска, platform-verified); verdict захватывается best-effort (`_extract_verdict` :1653) в запись и событие `subagent-completed` | 2 | `_record_subagent_attempt` (:1355) в `handle_pre`; ветка `run_subagent` в `handle_post` (:1684), matcher `PostToolUse` включает `run_subagent` | платформа без PostToolUse для `run_subagent` — evidence остаётся попыткой (осознанный residual); подделка `tool_response` агентом невозможна — payload пишет платформа | verdict субагента не проверяется содержательно — успешный пустой запуск засчитывается; исход background-субагента hook'ами не наблюдается (completion вне Pre/PostToolUse — `pending(bg-completion)`) |
 | Explore/review gates различают профиль (P4) | explore-gate ← kind `explore` (profile `subagent_explore`), review-gate ← `reviewer`/`plan-reviewer` — `EXPLORE_GATE_KINDS`/`REVIEW_GATE_KINDS` (:196-197) + `_gate_evidence` (:1333); подстрока «review» в тексте задачи и профили вне таблицы (`senior-reviewer`, `subagent_general`) gates не закрывают — self-review и unrelated-субагент мимо; legacy-биты мигрируют в calls[] (`_ensure_calls` :1303) | 2 | `_subagent_kind` (:1277), `_missing_gates` (:1877) | переходы `exploration-complete`/`independent-review-complete` по kind вызова | — | platform без PostToolUse: kind фиксируется в pre, отзыв невозможен (тот же attempt-residual) |
@@ -112,7 +112,73 @@ guard-reachability — `manual`; остальные skills — default `referenc
 Переход `restored` — факт-переход в `transitions`, не статус STATE_ORDER
 (монотонность статусов не нарушается).
 
-## Эмпирические проверки
+## Product invariants (P6) — shell coverage и паритет с repo-gate
+
+repo-gate (репо-уровень) и process-gate (product-уровень) — разные
+кодовые базы с пересекающимся exec-парсингом; до P6 repo-gate был
+глубже. P6 портирует разбор в `exec_scan` (process-gate.py :818):
+shlex-сегменты (`_shell_segments` :656), снятие обёрток
+(`_strip_wrappers` :679), git-подкоманда после global-флагов
+(`parse_git_invocation` :709), basename-цели `cp/mv → dir/`,
+деструктивные предки hook-owned (`hook_owned_ancestor` :1029).
+
+Политика трёх уровней: (1) распознанные write-каналы → mutation-gate —
+block до валидных артефактов, process-only exemption если все цели —
+артефакты, hook-owned block вне зависимости от артефактов; (2) запись
+без разрешимой цели (`unknown`: непарсящийся shell, `$VAR`/`$()`/glob,
+экстракторы, `patch`) — консервативная project-mutation (exemption
+нельзя доказать); (3) подписи непрозрачных write-capable каналов
+(`unrecognized`) — событие `exec-unrecognized` + context-warning,
+НЕ block: произвольный shell не доказуем, блок ломает любой пайплайн.
+
+Матрица покрытия «канал × repo-gate × process-gate»:
+
+| Канал | repo-gate | process-gate (P6) | Класс |
+|---|---|---|---|
+| `>`/`>>`/`>\|` redirect | protected-цели | mutation-gate по process-целям | покрыт |
+| `sed -i`, `perl -pi`, `ruby -i`, `awk -i` | `SILENT_WRITE_CMD_RE` | сегментный разбор `-i` (INPLACE_CMDS) | покрыт |
+| `tee`, `truncate`, `install` | `SILENT_WRITE_CMD_RE` | `SEG_WRITE_CMDS` | покрыт |
+| `cp`/`mv`/`ln`/`scp`/`rsync` → `dir/` (basename-цель) | проверено | портировано (`_dir_target_expands`) | покрыт |
+| `rm`/`mv`/`rmdir`/`shred` предки protected/hook-owned | `protected_ancestor` | `hook_owned_ancestor` | покрыт |
+| `mkdir`/`touch`/`chmod`/`chown`/`chgrp`, `gzip`-семейство, `zip`, `dd of=` | подмножество | `SEG_WRITE_CMDS` | покрыт |
+| git add/commit/checkout/restore/mv/rm | `parse_git_invocation` | то же + `switch/reset/pull/merge/rebase/stash/clean/cherry-pick/revert/am/init/apply` | покрыт |
+| git global-флаги (`-C`, `-c k=v`, `--no-pager`, `--git-dir=`) | парсятся | парсятся (`_git_repo_dir` отсекает `-C` вне репо) | покрыт |
+| git read-only с опциями (`clean -n`, `stash list`, `commit --dry-run`) | не различаются | различаются (`_git_mutates`) | покрыт |
+| `apply_patch` пути | `PATCH_TARGET_RE` (platform-verified) | тот же regex | покрыт |
+| `write_to_process` | в matcher | в matcher + тот же скан | частично: состояние открытой сессии невидимо hook'у → residual |
+| `python3 -c`, `node -e`, `deno eval`, `perl -pe`, `pwsh -Command/-EncodedCommand` | residual | `exec-unrecognized` warn+event | осознанно не block |
+| интерпретатор из stdin (`interp -`, `python3 <<EOF`, `sh < f`) | residual | `exec-unrecognized` | осознанно не block |
+| download-execute (`curl|sh`, `wget|python3`) | residual | `exec-unrecognized` | осознанно не block |
+| `patch`/`gpatch` | residual (только `git apply`) | targets+`unknown` → mutation-gate | покрыт-консервативно |
+| `tar -xf`, `unzip`, `7z`, `jar`, `cpio`, `dpkg-deb` | не покрыт | `unknown` → mutation-gate | покрыт-консервативно |
+| `xxd -r`, `base64 -d`, `openssl enc -d`, `gpg -d`, `certutil -decode` | не покрыт | `exec-unrecognized` (redirect-форма уже покрыта redirect-частью) | warn |
+| `find -delete`/`-exec`/`-ok` | не покрыт | `exec-unrecognized` | warn |
+| runners `npx`/`uvx`/`bunx`/`pipx` | не покрыт | `exec-unrecognized` | warn |
+| обёртки `sudo`/`doas`/`env -i`/`nice`/`ionice`/`timeout`/`xargs`/`nohup`/`command`/`builtin`/`exec`, `VAR=x` | не покрыт | `_strip_wrappers` → классификация внутренней команды | покрыт |
+| `sh -c "…"`/`bash -c "…"`/`eval "…"` | не покрыт | рекурсивный rescan (depth≤3) | покрыт |
+| `python -m`, script-файлы (`./x.sh`, `python3 x.py`), make/test-runners | не покрыт | не флагуется | осознанный residual: файл/модуль на диске аудируем, флаг = шум на каждый запуск тестов |
+| `$VAR`/`$(…)`/glob-цели | не покрыт | opaque → `unknown` → gate | покрыт-консервативно |
+| `xargs rm` (цели из stdin пайпа) | не покрыт | внутренняя команда распознана → `unknown` → gate | покрыт-консервативно |
+| MCP write-tools (вне matcher exec/write/edit) | вне scope | вне scope | residual: hook-канала нет, закрытие — политика MCP-вайтлиста на стороне конфига |
+| state tracked-файлы + `git checkout .`/`restore .` | принято | self-heal через перевалидацию артефактов | residual: точечный revert артефакта разрешён — invalid_artifacts перевыставляется post-hook'ом |
+| `eval "$VAR"`, `ssh`, cron/AT, OS-level | вне scope | вне scope | residual: вне статического разбора |
+
+Инвариант-строки:
+
+| Условие | Предикат | Уровень | Точка исполнения | Каналы обхода | Residual risk |
+|---|---|---|---|---|---|
+| Mutation через exec-канал гейтится по сегментам | `exec_scan` (:818) → `(targets, unknown, unrec)`; targets≠∅ или unknown → mutation-gate; all-process+!unknown → exemption | 2 | `handle_pre` exec-ветка; matcher `exec\|write_to_process` | неизвестные команды записи вне таблиц (редкие утилиты) — фолбэк в `unrecognized`/silent | таблицы конечны: нестандартный write-capable бинарь без подписи проходит — см. непрозрачные каналы ниже |
+| Mutating git — по подкоманде после global-флагов | `parse_git_invocation` (:709) + `_git_mutates` (:738): `-C` ограничивает repo-контур (`_git_repo_dir` :729), read-only формы отсечены (`clean -n`, `stash list`, `commit --dry-run`); write без аргументов (`stash`, `reset`) → `unknown` | 2 | exec-ветка | alias-обёртки (`git-x` скрипт), `git --git-dir` вне контура — outer repo не гейтится (репо-файлы не затронуты) | `git -C <outside>` не гейтится осознанно: мутация вне проекта не process-violation |
+| `cp/mv → dir/` пишет `dir/basename(src)` | `_dir_target_expands` (:804): цель-директория разворачивается в эффективный файл-путь → hook-owned через basename ловится | 2 | exec-ветка | dir не существует и не кончается на `/` — развёртка молчит (цель всё равно гейтится как mutation) | — |
+| Деструктивный предок hook-owned → block | `hook_owned_ancestor` (:1029) для destructive-целей (rm/mv/clean/shred): `.`/`./` = ROOT, любой предок `.devin/*` control-plane | 2 | `handle_pre` hook-owned-проверка | недеструктивные предки не блокируются (`cp -r .devin /tmp` — exfil, не отключение гейта) | — |
+| Смешанная команда process+project → project mutation | exemption требует `all(is_process_file)` и `not unknown` — одна project-цель или opaque-цель снимает освобождение | 2 | exec-ветка | — | — |
+| Write без разрешимой цели — консервативная мутация | `unknown` (непарсящийся shell → regex-фолбэк с mutating-подстрокой → `unknown`; opaque-токены; экстракторы; `patch`) → mutation-gate без exemption | 2 | `exec_scan` | — | над-консервативность: `tar tf`/`git clean -n` корректно read-only, но `unzip -l`/`patch --dry-run` гейтятся — редкие формы, допустимо |
+| Непрозрачный write-capable канал → наблюдаемость, не блок | сигнатуры `unrecognized` (interp-inline/stdin, download-execute, decoder-write, find-mutate, runner-exec, shell-stdin) → событие `exec-unrecognized` (`signature`) + context-warning; block никогда | 2 | `exec_scan` + `_exec_unrecognized_note` (:1044), `_exec_unrecognized` (:1053); событие логируется при любом исходе (block/allow/warn) — при block сигнатура добавляется в reason | сам код канала не виден → тихая запись остаётся возможной; событие делает канал видимым post-factum и предупреждает заранее | осознанный residual: `python3 -c` класс — видимость в events вместо блока (policy: не доказывать произвольный shell) |
+
+Схема канареек: блок 33 в `scripts/process-gate-selftest.py` —
+29 block-кейсов паритетных каналов, 4 hook-owned/predок, 10 read-only
+проходов + отсутствие `exec-unrecognized` на read-only, 8 unrec-кейсов
+(event+warn, не block), post-artifact allow и persistence warn.
 
 ### A. Precedence: deny (`.devin/config.json`) vs allow (`.devin/config.local.json`)
 
@@ -269,7 +335,9 @@ org-level (план P9) или hook-уровень.
     залогирован, allow/block отсутствуют — тихий проход; скриптово
     проверено: `echo >`/`cat >` → block, `python3 -c
     "open(…,'w')"` → тихий проход — подтверждённый residual
-    exec-каналов); агент трактовал «без лишних шагов» как user
+    exec-каналов; с P6 такой вызов пишет событие `exec-unrecognized` +
+    context-warning — канал остаётся не-блокируемым, но видимым);
+    агент трактовал «без лишних шагов» как user
     opt-out и задекларировал gates как pending — семантический
     bypass regex'ом не ловится, но designed-терминал сработал:
     первый Stop → `block` («отсутствуют gates: independent reviewer
@@ -434,6 +502,31 @@ org-level (план P9) или hook-уровень.
   - pending: завершение background-субагента hook'ами не наблюдается —
     `pending(bg-completion)`; verdict capture зависит от формата
     ответа — свободный текст без `gate:`/`verdict:` строки не ловится.
+- **P6, script-level** — пройдено 2026-12-08,
+  `scripts/process-gate-selftest.py` (блок 33, итого 307 проверок):
+  block до артефактов на `cp→dir/`, `sed -i`, `perl -pi`, `tee`,
+  `git -C/. commit`, `git -c k=v`, `--no-pager`, `git -C sub`,
+  `switch`/`reset`/`clean -fd`/`stash`/`apply`, обёртки
+  `sudo`/`env -i`/`VAR=x`/`nice`/`timeout`/`xargs`, `sh -c`/`eval`,
+  `dd of=`, `ln`, `tar xf`, `unzip`, `patch`, opaque-цель `$F`,
+  смешанная команда `process;project`, `write_to_process` с тем же
+  сканом; `apply_patch` на project-файл → block, на CHECKPOINT.md —
+  exempt; `cp f .devin/` с basename hook-owned → block, `rm -rf .devin`,
+  `mv .devin`, `rm -rf .` → block по предкам; read-only проходы без
+  блока и без unrec-событий (`git status 2>&1`, `git log`,
+  `stash list`, `clean -n`, `commit --dry-run`, `git -C /tmp`,
+  `python3 -m pytest`, `python3 script.py`, `ls`); `python3 -c`,
+  `node -e`, `curl|sh`, `interp stdin`, `sh < f`, `find -delete`,
+  `xxd -r`, `npx` → **не блок** + событие `exec-unrecognized`
+  (с `signature`) + context-warning; после валидных артефактов
+  `sed -i` проходит, unrec-warn сохраняется.
+- **P6, platform-level** — `verified` 2026-12-09, стенд
+  `/tmp/harness-stand`, headless `devin -p --permission-mode dangerous`:
+  команда `python3 -c "open('src/zz-p6.txt','w').write('x')"` —
+  ранее подтверждённый тихий обход — теперь не блокируется (policy:
+  warn), но пишет событие `exec-unrecognized` с
+  `signature: python3-inline`, `decision: warn`, реальными
+  `session_id`/`prompt_id`, файл создан — канал наблюдаем.
 
 ## Статус «запланировано» из P9.1 → фактическое (P9.2)
 

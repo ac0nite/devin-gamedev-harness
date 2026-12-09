@@ -484,6 +484,22 @@ HEAD, dirty files, исходный prompt, следующий шаг и pending
 
 ## P6 — enforcement безопасности и shell coverage
 
+Статус: реализовано 2026-12-08. Сегментный разбор shell в `exec_scan`
+(`plugins/process-story/hooks/process-gate.py` :818): shlex-сплит,
+снятие обёрток (`sudo`/`env -i`/`nice`/`timeout`/`xargs`/`VAR=x`),
+`parse_git_invocation` с разбором global-флагов и read-only форм
+(`clean -n`, `stash list`, `commit --dry-run`), basename-цели
+`cp/mv → dir/`, деструктивные предки hook-owned, `apply_patch` и
+`write_to_process` в matcher. Write без разрешимой цели (opaque,
+экстракторы, `patch`, непарсящийся shell) → консервативная
+project-mutation. Непрозрачные write-capable каналы → событие
+`exec-unrecognized` (signature) + context-warning, не блок — отклонение
+от п.4: block поменян на warn, чтобы не ломать легитимные пайплайны;
+канал виден в `process-events.jsonl`. Матрица покрытия «канал ×
+repo-gate × process-gate» и residuals — в
+`docs/harness-invariants.md` (раздел P6); канарейки — блок 33
+`scripts/process-gate-selftest.py` (307 проверок, зелёные).
+
 1. Перекрыть все write-capable каналы, а не только `edit`/`write`/`exec`:
    `apply_patch` (пути извлекаются из patch-текста; patch только на
    process-файлы разрешён до артефактов) и `write_to_process` входят в

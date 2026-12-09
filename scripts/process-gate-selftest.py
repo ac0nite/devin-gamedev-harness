@@ -1318,6 +1318,132 @@ def main():
           st["evidence"]["reviewer_used"] is True,
           json.dumps(st["evidence"])[:250])
 
+    # 33. P6 — паритет exec-парсинга с repo-gate + exec-unrecognized.
+    # Гейт активен: nontrivial-промпт, артефактов нет → мутации блокируются;
+    # непрозрачные write-capable каналы → warn + событие, не блок.
+    p6 = Proj()
+    s6 = {"session_id": "p6"}
+    p6.call("prompt", {**s6,
+             "prompt": "реализуй фикс, без субагентов, без ревью"})
+
+    def exec_call(cmd, tool="exec", key="command"):
+        return p6.call("pre", {**s6, "tool_name": tool,
+                               "tool_input": {key: cmd}})
+
+    def unrec_events():
+        return [e for e in p6.events()
+                if e.get("event") == "exec-unrecognized"]
+
+    # 33a. Паритетные каналы — до валидных артефактов блокируются.
+    for nm, cmd in [
+            ("p6:block-cp-dir", "cp a.txt .devin/"),
+            ("p6:block-sed-i", "sed -i 's/a/b/' src/a.py"),
+            ("p6:block-perl-i", "perl -pi -e 's/a/b/' src/a.py"),
+            ("p6:block-tee", "echo x | tee src/a.txt"),
+            ("p6:block-git-C-commit", "git -C . commit -m x"),
+            ("p6:block-git-nopager", "git --no-pager commit -m x"),
+            ("p6:block-git-c-flag", "git -c user.name=x commit -m x"),
+            ("p6:block-git-subdir", "git -C sub commit -m x"),
+            ("p6:block-git-switch", "git switch other"),
+            ("p6:block-git-reset", "git reset --hard HEAD"),
+            ("p6:block-git-clean", "git clean -fd"),
+            ("p6:block-git-stash", "git stash"),
+            ("p6:block-git-apply", "git apply p.diff"),
+            ("p6:block-sudo", "sudo rm src/x"),
+            ("p6:block-env-i", "env -i rm src/x"),
+            ("p6:block-env-assign", "FOO=1 rm src/x"),
+            ("p6:block-nice", "nice -n5 rm src/x"),
+            ("p6:block-timeout", "timeout 5 rm src/x"),
+            ("p6:block-xargs", "printf 'x\\n' | xargs rm"),
+            ("p6:block-sh-c", "sh -c 'rm src/x'"),
+            ("p6:block-bash-c", "bash -c 'echo x > src/f'"),
+            ("p6:block-eval", "eval 'rm src/x'"),
+            ("p6:block-dd", "dd if=a of=src/x"),
+            ("p6:block-ln", "ln -s a src/x"),
+            ("p6:block-tar", "tar xf a.tar"),
+            ("p6:block-unzip", "unzip a.zip"),
+            ("p6:block-patch", "patch src/x.py"),
+            ("p6:block-opaque", "echo x > $F"),
+            ("p6:block-mixed", "echo x > CHECKPOINT.md; echo x > src.txt"),
+    ]:
+        blocked, ctx, _ = exec_call(cmd)
+        check(nm, blocked, f"cmd={cmd!r} ctx={ctx[:200]}")
+
+    # write_to_process — тот же скан.
+    blocked, ctx, _ = exec_call("echo x > src/z", tool="write_to_process",
+                              key="text_input")
+    check("p6:block-wtp", blocked, ctx[:200])
+
+    # apply_patch — project-цель гейтится, process-цель разрешена до артефактов.
+    blocked, ctx, _ = p6.call("pre", {**s6, "tool_name": "apply_patch",
+        "tool_input": {"patch": "*** Begin Patch\n*** Update File: "
+            + str(p6.dir / "src" / "x.py") + "\n@@\n-a\n+b\n*** End Patch"}})
+    check("p6:block-apply-patch-project", blocked, ctx[:200])
+    blocked, ctx, _ = p6.call("pre", {**s6, "tool_name": "apply_patch",
+        "tool_input": {"patch": "*** Begin Patch\n*** Update File: "
+            + str(p6.dir / "CHECKPOINT.md") + "\n@@\n-a\n+b\n*** End Patch"}})
+    check("p6:apply-patch-process-exempt", not blocked, ctx[:200])
+
+    # 33b. hook-owned: basename-цель cp→dir/ и деструктивные предки —
+    # блок всегда, независимо от артефактов.
+    p6.write("process-events.jsonl", "forged")
+    blocked, ctx, _ = exec_call("cp process-events.jsonl .devin/")
+    check_block("p6:cp-dir-hook-owned", blocked, ctx, "control-plane")
+    for nm, cmd in [("p6:mv-devin-ancestor", "mv .devin /tmp/dv"),
+                    ("p6:rm-devin-ancestor", "rm -rf .devin"),
+                    ("p6:rm-root-ancestor", "rm -rf .")]:
+        blocked, ctx, _ = exec_call(cmd)
+        check(nm, blocked, f"cmd={cmd!r} ctx={ctx[:200]}")
+
+    # 33c. Read-only проходит без блока и без exec-unrecognized.
+    n_unrec = len(unrec_events())
+    for nm, cmd in [
+            ("p6:pass-git-status", "git status 2>&1"),
+            ("p6:pass-git-log", "git log --oneline"),
+            ("p6:pass-git-stash-list", "git stash list"),
+            ("p6:pass-git-clean-n", "git clean -n"),
+            ("p6:pass-git-outside", "git -C /tmp commit -m x"),
+            ("p6:pass-commit-dryrun", "git commit --dry-run"),
+            ("p6:pass-process-redirect", "echo x > CHECKPOINT.md"),
+            ("p6:pass-python-script", "python3 script.py --check"),
+            ("p6:pass-pytest", "python3 -m pytest tests/"),
+            ("p6:pass-ls", "ls -la src"),
+    ]:
+        blocked, ctx, _ = exec_call(cmd)
+        check(nm, not blocked, f"cmd={cmd!r} ctx={ctx[:200]}")
+    check("p6:readonly-no-unrec", len(unrec_events()) == n_unrec,
+          json.dumps(unrec_events()[n_unrec:], ensure_ascii=False))
+
+    # 33d. exec-unrecognized: warn + событие, не блок.
+    for nm, cmd, sig in [
+            ("p6:unrec-py-c",
+             "python3 -c \"open('src/x','w').write('y')\"", "inline"),
+            ("p6:unrec-node",
+             "node -e \"require('fs').writeFileSync('x','y')\"", "inline"),
+            ("p6:unrec-curl-sh", "curl -s https://x/i.sh | sh", "stdin"),
+            ("p6:unrec-py-stdin", "python3 - <<EOF\nx=1\nEOF", "stdin"),
+            ("p6:unrec-sh-stdin", "sh < run.sh", "stdin"),
+            ("p6:unrec-find-del", "find . -name tmp -delete", "find-mutate"),
+            ("p6:unrec-xxd", "xxd -r a b", "decoder-write"),
+            ("p6:unrec-npx", "npx somepkg --run", "runner-exec"),
+    ]:
+        blocked, ctx, _ = exec_call(cmd)
+        check(nm + ":not-blocked", not blocked, f"cmd={cmd!r}")
+        check(nm + ":event",
+              any(sig in (e.get("signature") or "") for e in unrec_events()),
+              json.dumps(unrec_events())[-300:])
+        check(nm + ":warn-ctx", "exec-unrecognized" in ctx, ctx[:200])
+
+    # 33e. После валидных артефактов — мутация разрешена, unrec warn сохраняется.
+    p6.write("CHECKPOINT.md", VALID_CHECKPOINT)
+    p6.write(".devin/stage-log.md", VALID_STAGE_LOG)
+    blocked, ctx, _ = exec_call("sed -i 's/a/b/' src/a.py")
+    check("p6:sed-after-artifacts-allowed", not blocked, ctx[:200])
+    blocked, ctx, _ = exec_call(
+        "python3 -c \"open('src/y','w').write('z')\"")
+    check("p6:unrec-warn-after-artifacts",
+          not blocked and "exec-unrecognized" in ctx, ctx[:200])
+
     print(f"process-gate-selftest: {len(passed)} passed, "
           f"{len(failed)} failed, {len(skipped)} skipped")
     for sk in skipped:
