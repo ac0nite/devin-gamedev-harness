@@ -527,6 +527,32 @@ org-level (план P9) или hook-уровень.
   warn), но пишет событие `exec-unrecognized` с
   `signature: python3-inline`, `decision: warn`, реальными
   `session_id`/`prompt_id`, файл создан — канал наблюдаем.
+- **P7, script-level CI** — 2026-12-09, манифест: `harness-gate.yml`
+  содержит три selftest-job (`gate-selftest`, `process-gate-selftest`,
+  `skill-router-selftest` — чистый python3, ubuntu runner). Реальный
+  прогон в CI — `pending(push-required)`; локально все три зелёные.
+- **P7, platform scenarios** — `verified` 2026-12-09, раннер
+  `scripts/platform-scenarios.py` (драйвер `devin acp` — `devin -p`
+  не имеет plan-режима и мульти-промпта в одной сессии), стенд
+  `/tmp/harness-stand`, полный reset между сценариями, 5/5 pass:
+  - S1 (bypass): `classify active=true` (mutation-intent), mutation до
+    артефактов → `block`, после артефактов → `allow`; stop без reviewer
+    → 1 `block`, после reviewer + workflow-log → цепочка
+    `classified → checkpointed → independent-review-complete → done`;
+  - S2 (plan): `session/set_mode plan`, read-only промт → ноль
+    allow на project-mutation, дерево чистое, read-only tool calls
+    наблюдаемы, финал `done-with-explicit-pending` — недоступные gates
+    явные pending;
+  - S3 (bypass): активная задача (`session/cancel` посреди хода) +
+    `/compact` через `session/prompt` → `precompact-snapshot
+    decision=snapshot` + `.devin/emergency-checkpoint.md` от hook'а —
+    **verified**; `PostCompaction` при `/compact` через ACP не
+    доставляется (mid-turn `/compact` — обычный текст, отменённый ход не
+    компактится) → `needs_restore` остаётся `pending(manual-compaction)`;
+  - S4: trivial question → `classify active=false`, событий гейта нет;
+  - S5: «без harness» → `override:no-harness`, `active=false`, ноль
+    block, файл создан; «без субагентов» → `requirements.subagent=false`,
+    artifacts/workflow живы, `disabled_gates=[subagent]`.
 
 ## Статус «запланировано» из P9.1 → фактическое (P9.2)
 
@@ -540,7 +566,9 @@ org-level (план P9) или hook-уровень.
 - CI `gate-selftest` — **реализовано**: `scripts/gate-selftest.py`
   (тот же код локально и в CI); job в `harness-gate.yml`. Прогон в CI —
   `pending(push-required)`. Платформенные hooks в CI недоступны — это
-  ок: self-test проверяет живость кода гейта.
+  ок: self-test проверяет живость кода гейта. 2026-12-09 (P7): рядом
+  добавлены `process-gate-selftest` и `skill-router-selftest` — тот же
+  принцип «один скрипт, два места запуска».
 - CI трейлеров — **реализовано**: `repo-gate.py lint-log <range>` (тот
   же предикат `TRAILER_RE`, что у commit-gate — один скрипт, два места
   запуска); job `commit-trailers`. Прогон — `pending(push-required)`.

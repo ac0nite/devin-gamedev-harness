@@ -8,6 +8,7 @@
 scripts/repo-gate.py        @ac0nite
 scripts/audit.py            @ac0nite
 scripts/gate-selftest.py    @ac0nite
+scripts/platform-scenarios.py @ac0nite
 plugins/*/hooks.json        @ac0nite
 plugins/*/hooks/            @ac0nite
 .github/workflows/          @ac0nite

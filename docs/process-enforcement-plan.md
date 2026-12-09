@@ -527,7 +527,21 @@ artifacts; read-only `git status 2>&1` не блокируется.
 
 ## P7 — regression tests Harness
 
-Добавить harness-test сценарии:
+Статус: реализовано 2026-12-09. CI — `harness-gate.yml` три selftest-job
+(`gate-selftest`, `process-gate-selftest`, `skill-router-selftest`;
+реальный прогон — `pending(push-required)`). Платформенный раннер —
+`scripts/platform-scenarios.py` (драйвер `devin acp`: `devin -p` не умеет
+plan-режим и мульти-промпт в одной сессии), документация и поднятие стенда
+— `docs/platform-scenarios.md` (`--init` создаёт фикстуру с нуля).
+Первый прогон на `/tmp/harness-stand`: 5/5 сценариев pass — S1 полный
+цикл до `done` (mutation-block 1, stop-block 1, reviewer evidence),
+S2 plan → `done-with-explicit-pending` без мутаций, S4 classify off,
+S5 оба override. Pending: PostCompaction не доставляется при `/compact`
+через ACP → needs_restore остаётся `pending(manual-compaction)`
+(emergency-checkpoint verified); метрики false-positive/token-cost —
+не автоматизированы, снимаются ручным прогоном при изменении гейтов.
+
+Сценарии (спека — `docs/platform-scenarios.md`, таблица сценариев):
 
 1. Нетривиальная architecture задача в Code mode:
    - mutation до checkpoint блокируется;
@@ -675,6 +689,16 @@ per-profile отказом, не транзиентом), fanout-лимит advi
 пользовательское расширение, background → статус `launched` (response —
 ack запуска, исход не наблюдается — residual). Платформенная верификация —
 реестр. Следующие фазы — P6 (shell coverage), P7 (regression).
+
+P7 закрыт (2026-12-09): оба product-selftest в CI-манифесте
+(`process-gate-selftest`, `skill-router-selftest` рядом с `gate-selftest`;
+прогон в CI — `pending(push-required)`) и платформенный раннер
+`scripts/platform-scenarios.py` — 5/5 сценариев pass на стенде
+(`/tmp/harness-stand`, драйвер `devin acp`; S1 — полный цикл с
+mutation-block и stop-block до `done`). Остаток: PostCompaction через
+`/compact` в ACP не доставляется → needs_restore остаётся
+`pending(manual-compaction)`; метрики из спеки (false-positive rate,
+token cost, время до done) — не автоматизированы.
 
 Параллельный workstream — P9: репо-инварианты и защита гейтов реализованы
 (P9.1/P9.2: реестр, repo-gate.py, hooks.v1.json, CODEOWNERS, CI-манифест,
