@@ -1240,6 +1240,84 @@ def main():
           and st["evidence"]["subagent_used"] is True,
           json.dumps(st["evidence"])[:300])
 
+    # 32o. subagent_failed не залипает: успешный вызов после ошибки
+    # снимает флаг (observability-флаг не должен врать).
+    prf = Proj()
+    srf = {"session_id": "rf1"}
+    prf.call("prompt", {**srf, "prompt": "архитектурный разбор core"})
+    prf.call("pre", {**srf, **EXP})
+    prf.call("post", {**srf, **EXP,
+        "tool_response": {"is_error": True, "error": "boom"}})
+    prf.call("pre", {**srf, **EXP})
+    prf.call("post", {**srf, **EXP, "tool_response": {"ok": True}})
+    st = st_of(prf)
+    check("p4:failed-flag-cleared",
+          "subagent_failed" not in st["evidence"],
+          json.dumps(st["evidence"])[:250])
+
+    # 32p. Post без pending своего профиля не трогает чужой pending:
+    # unrelated-ответ не может пометить reviewer-запись как ok.
+    pmx = Proj()
+    smx = {"session_id": "mx1"}
+    pmx.call("prompt", {**smx, "prompt": "архитектурный разбор core"})
+    pmx.call("pre", {**smx, **REV})
+    gen2 = {"tool_name": "run_subagent",
+            "tool_input": {"profile": "subagent_general", "task": "x"}}
+    pmx.call("post", {**smx, **gen2, "tool_response": {"ok": True}})
+    st = st_of(pmx)
+    calls = st["evidence"].get("calls") or []
+    check("p4:no-cross-profile-attr",
+          calls[0].get("kind") == "reviewer"
+          and calls[0].get("status") == "pending"
+          and calls[-1].get("kind") == "general"
+          and calls[-1].get("status") == "ok",
+          json.dumps(calls)[:300])
+
+    # 32q. Вердикт из структурного tool_response {"gate": "passed"}.
+    pvd = Proj()
+    svd = {"session_id": "vd1"}
+    pvd.call("prompt", {**svd, "prompt": "архитектурный разбор core"})
+    pvd.call("pre", {**svd, **REV})
+    pvd.call("post", {**svd, **REV,
+        "tool_response": {"gate": "passed", "verdict": "CLEAN"}})
+    st = st_of(pvd)
+    rec = (st["evidence"].get("calls") or [{}])[-1]
+    check("p4:verdict-struct",
+          rec.get("verdict") == "gate: passed",
+          json.dumps(rec)[:250])
+
+    # 32r. Доброкачественное «error/failed» в строковом ответе без
+    # маркера «error:» — не failure.
+    per = Proj()
+    ser = {"session_id": "er1"}
+    per.call("prompt", {**ser, "prompt": "архитектурный разбор core"})
+    per.call("pre", {**ser, **EXP})
+    per.call("post", {**ser, **EXP,
+        "tool_response": "analysis done, error rate low, no failed items"})
+    st = st_of(per)
+    rec = (st["evidence"].get("calls") or [{}])[-1]
+    check("p4:benign-error-text",
+          rec.get("status") == "ok"
+          and st["evidence"]["explore_used"] is True,
+          json.dumps(rec)[:250])
+
+    # 32s. Ротация calls[] не вытесняет evidence: ok-запись reviewer
+    # переживает >50 поздних вызовов не-gating профиля.
+    pz = Proj()
+    sz = {"session_id": "z1"}
+    pz.call("prompt", {**sz, "prompt": "архитектурный разбор core"})
+    pz.call("pre", {**sz, **REV})
+    pz.call("post", {**sz, **REV, "tool_response": {"ok": True}})
+    for i in range(51):
+        g = {"tool_name": "run_subagent",
+             "tool_input": {"profile": "subagent_general",
+                            "task": f"g{i}"}}
+        pz.call("pre", {**sz, **g})
+    st = st_of(pz)
+    check("p4:prune-keeps-evidence",
+          st["evidence"]["reviewer_used"] is True,
+          json.dumps(st["evidence"])[:250])
+
     print(f"process-gate-selftest: {len(passed)} passed, "
           f"{len(failed)} failed, {len(skipped)} skipped")
     for sk in skipped:

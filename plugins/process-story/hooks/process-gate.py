@@ -195,6 +195,9 @@ _PROFILE_KIND = {
 # синтетические записи для state, записанного до P4 (старые bool-биты).
 EXPLORE_GATE_KINDS = ("explore", "legacy")
 REVIEW_GATE_KINDS = ("reviewer", "plan_reviewer", "legacy-reviewer")
+# Gate-релевантные виды: последняя нефейленная запись каждого вида
+# выживает ротацию calls[] — evidence не должно вытесняться объёмом.
+_GATING_KINDS = frozenset(EXPLORE_GATE_KINDS + REVIEW_GATE_KINDS)
 # Cost policy: лимит fanout explore-вызовов на задачу; advisory-warning,
 # не блок. Пользовательское «развей на больше» снимает (fanout_override).
 FANOUT_LIMIT = 4
@@ -1352,6 +1355,22 @@ def _sync_evidence_bits(state):
         for c in _subagent_calls(state))
 
 
+def _prune_calls(calls):
+    """Ротация calls[]: свежие 50 записей + последняя нефейленная запись
+    каждого gating-вида сверх лимита — иначе evidence закрытого gate
+    вытеснялся бы объёмом поздних вызовов."""
+    keep, seen = [], set()
+    for c in reversed(calls):
+        kind = c.get("kind")
+        if (kind in _GATING_KINDS and kind not in seen
+                and c.get("status") != "failed"):
+            keep.append(c)
+            seen.add(kind)
+        elif len(keep) < 50:
+            keep.append(c)
+    calls[:] = list(reversed(keep))
+
+
 def _record_subagent_attempt(state, tool, tool_input, payload):
     """PreToolUse: вызов фиксируется записью в evidence.calls[] с привязкой
     к задаче (session_id/prompt_id/task_epoch) — оптимистично, для платформ
@@ -1373,7 +1392,7 @@ def _record_subagent_attempt(state, tool, tool_input, payload):
         "status": "pending",
     }
     calls.append(rec)
-    del calls[:-50]
+    _prune_calls(calls)
     evidence["subagent_attempted"] = True
     _sync_evidence_bits(state)
     if kind in ("reviewer", "plan_reviewer"):
@@ -1635,7 +1654,7 @@ def _subagent_response_error(payload):
                 return True, str(
                     resp.get("error") or resp.get("status")), saw
         elif isinstance(resp, str) and re.search(
-                r"(?i)\b(error|failed|denied)\b", resp[:400]):
+                r"(?i)\b(?:error|failed|denied)\s*[:=]", resp[:400]):
             return True, resp[:200], saw
     if payload.get("error"):
         return True, str(payload.get("error")), True
@@ -1652,14 +1671,26 @@ def _subagent_response_failed(payload):
 
 def _extract_verdict(payload):
     """Best-effort вердикт субагента из tool_response («gate: passed»,
-    «verdict: CLEAN» — форматы reviewer/plan-reviewer). Только для отчёта:
-    содержательная проверка вердикта — задокументированный residual."""
+    «verdict: CLEAN» — форматы reviewer/plan-reviewer). Структурные ключи
+    gate/verdict в dict читаются напрямую; json.dumps несериализуемого
+    payload хук не роняет. Только для отчёта: содержательная проверка
+    вердикта — задокументированный residual."""
     for key in ("tool_response", "tool_result", "result", "response"):
         resp = payload.get(key)
         if resp is None:
             continue
-        text = resp if isinstance(resp, str) else json.dumps(
-            resp, ensure_ascii=False)
+        if isinstance(resp, dict):
+            gate = str(resp.get("gate") or "").lower()
+            if gate in ("passed", "failed", "pending"):
+                return f"gate: {gate}"
+            if resp.get("verdict"):
+                return f"verdict: {resp.get('verdict')}"[:80]
+            try:
+                text = json.dumps(resp, ensure_ascii=False)
+            except (TypeError, ValueError):
+                text = str(resp)
+        else:
+            text = resp if isinstance(resp, str) else str(resp)
         m = VERDICT_RE.search(text)
         if m:
             return m.group(0).strip()[:80]
@@ -1689,9 +1720,25 @@ def handle_post(payload):
         profile = _subagent_profile(tool_input)
         rec = next((c for c in reversed(calls)
                     if c.get("status") == "pending"
-                    and (c.get("profile") or "") == (profile or "")),
-                   next((c for c in reversed(calls)
-                         if c.get("status") == "pending"), None))
+                    and (c.get("profile") or "") == (profile or "")), None)
+        if rec is None:
+            # Точный матч: чужой pending не ассоциируем — вызов без своей
+            # pre-записи фиксируем новой записью, иначе unrelated-профиль
+            # мог бы закрыть чужой gate.
+            rec = {
+                "profile": profile or None,
+                "kind": _subagent_kind(profile),
+                "background": bool(tool_input.get("is_background")),
+                "session_id": payload.get("session_id")
+                or state.get("session_id"),
+                "prompt_id": payload.get("prompt_id")
+                or state.get("prompt_id"),
+                "task_epoch": state.get("started_epoch"),
+                "ts": utc_now(),
+                "status": "pending",
+            }
+            calls.append(rec)
+            _prune_calls(calls)
         failed, err, saw = _subagent_response_error(payload)
         verdict = _extract_verdict(payload)
         if rec is not None and verdict:
@@ -1748,6 +1795,7 @@ def handle_post(payload):
             # launched-ack не доказывает доступность провайдера — disabled
             # снимает только наблюдаемое завершение foreground-вызова.
             evidence.pop("subagents_disabled", None)
+            evidence.pop("subagent_failed", None)
         _sync_evidence_bits(state)
         try:
             save_state(state)
