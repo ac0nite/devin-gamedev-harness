@@ -284,13 +284,21 @@ GIT_STASH_MUTATING = {"push", "pop", "apply", "drop", "clear", "store",
 # "dest" — last arg is the destination (cp/ln/rsync-style); "of=" — `dd`.
 SEG_WRITE_CMDS = {
     "rm": "all", "rmdir": "all", "mv": "all", "shred": "all",
-    "chmod": "all", "chown": "all", "chgrp": "all", "mkdir": "all",
-    "touch": "all", "tee": "all", "truncate": "all", "install": "all",
+    "chmod": "rest", "chown": "rest", "chgrp": "rest", "mkdir": "all",
+    "touch": "all", "tee": "all", "truncate": "all", "install": "dest",
     "cp": "dest", "ln": "dest", "scp": "dest", "rsync": "dest",
     "zip": "all", "dd": "of=",
     "gzip": "all", "gunzip": "all", "bzip2": "all", "bunzip2": "all",
     "xz": "all", "unxz": "all", "zstd": "all", "unzstd": "all",
 }
+# Flags whose following token is a value (mode/owner/ref), not a file.
+SEG_CMD_VALUE_FLAGS = {
+    "install": {"-m", "--mode", "-o", "--owner", "-g", "--group"},
+    "chown": {"--from", "--reference"},
+    "chgrp": {"--reference"},
+    "chmod": {"--reference"},
+}
+FIND_MUTATING_FLAGS = {"-delete", "-exec", "-execdir", "-ok", "-okdir"}
 DESTRUCTIVE_CMDS = {"rm", "rmdir", "mv", "shred"}
 # sed/perl/ruby/awk with -i write the file in place (else stdout only).
 INPLACE_CMDS = {"sed", "perl", "ruby", "awk"}
@@ -653,15 +661,21 @@ def apply_patch_targets(tool_input):
     return targets
 
 
+def _shell_tokens(command):
+    try:
+        lex = shlex.shlex(command, posix=True, punctuation_chars="();<>|&")
+        lex.whitespace_split = True
+        return list(lex)
+    except ValueError:
+        return None
+
+
 def _shell_segments(command):
     """Command segments of a shell snippet (split on ; && || | > < ( )).
     None when shlex can't parse — caller falls back to regex (same
     conservative route as repo-gate)."""
-    try:
-        lex = shlex.shlex(command, posix=True, punctuation_chars="();<>|&")
-        lex.whitespace_split = True
-        toks = list(lex)
-    except ValueError:
+    toks = _shell_tokens(command)
+    if toks is None:
         return None
     segs, cur = [], []
     for t in toks:
@@ -674,6 +688,28 @@ def _shell_segments(command):
     if cur:
         segs.append(cur)
     return segs
+
+
+def _redirect_targets(command):
+    """File targets of `>`/`>>`/`&>`; `2>&1`/`>&-` are fd ops.
+    Token-based: `>` inside quotes is not a redirect."""
+    toks = _shell_tokens(command)
+    if toks is None:
+        return None
+    out, i = [], 0
+    while i < len(toks):
+        t = toks[i]
+        if t in (">", ">>", ">|", "&>", "&>>") or (
+                t == ">&" and i + 1 < len(toks)
+                and toks[i + 1] not in ("-", "&")
+                and not toks[i + 1].isdigit()):
+            if (i + 1 < len(toks)
+                    and not re.fullmatch(r"[();<>|&]+", toks[i + 1])):
+                out.append(toks[i + 1])
+                i += 2
+                continue
+        i += 1
+    return out
 
 
 def _strip_wrappers(toks):
@@ -823,8 +859,10 @@ def exec_scan(command, _depth=0):
     unrecognized: signature of an opaque write-capable channel that
     cannot be statically proven read-only — observability only."""
     targets, unknown, unrec = [], False, None
-    for m in REDIRECT_TARGET_RE.finditer(command):
-        t = m.group(1)
+    rt = _redirect_targets(command)
+    if rt is None:
+        rt = [m.group(1) for m in REDIRECT_TARGET_RE.finditer(command)]
+    for t in rt:
         if t.startswith("&") or t.startswith("/dev/"):
             continue
         if _opaque(t):
@@ -866,13 +904,17 @@ def exec_scan(command, _depth=0):
                      or name == "git" or name == "xargs"):
             unknown = True
         if name in SHELL_NAMES:
-            if "-c" in args:
-                i = args.index("-c")
-                if i + 1 < len(args) and _depth < 3:
-                    t2, u2, r2 = exec_scan(args[i + 1], _depth + 1)
+            c_idx = next((i for i, a in enumerate(args)
+                          if a.startswith("-") and a != "--"
+                          and "c" in a[1:]), -1)
+            if c_idx != -1:
+                if c_idx + 1 < len(args) and _depth < 3:
+                    t2, u2, r2 = exec_scan(args[c_idx + 1], _depth + 1)
                     targets += t2
                     unknown = unknown or u2
                     unrec = unrec or r2
+                elif c_idx + 1 < len(args):
+                    unknown = True
             elif not args or "-" in args or "-s" in args:
                 unrec = unrec or (name + "-stdin")
             continue
@@ -887,18 +929,18 @@ def exec_scan(command, _depth=0):
             sub, gargs, cdirs = parse_git_invocation(toks)
             if sub and _git_repo_dir(cdirs) is not None \
                     and _git_mutates(sub, gargs):
+                # Mutating git writes repo metadata/history too; do not
+                # exempt it just because the only visible arg looks like
+                # a process artifact (e.g. `-m CHECKPOINT.md`).
+                unknown = True
                 destr = sub in GIT_DESTRUCTIVE
-                wrote = False
                 for a in gargs:
                     if a.startswith("-"):
                         continue
-                    wrote = True
                     if _opaque(a):
                         unknown = True
                     else:
                         targets.append((a, destr))
-                if not wrote:
-                    unknown = True
             continue
         if name in INPLACE_CMDS:
             if any(a == "--in-place"
@@ -991,6 +1033,11 @@ def exec_scan(command, _depth=0):
                 else:
                     targets.append((a, False))
             continue
+        if name == "find":
+            if any(a in FIND_MUTATING_FLAGS for a in args):
+                unknown = True
+                unrec = unrec or "find-mutate"
+            continue
         selector = SEG_WRITE_CMDS.get(name)
         if selector == "of=":
             for a in args:
@@ -1002,9 +1049,21 @@ def exec_scan(command, _depth=0):
                         targets.append((t, False))
             continue
         if selector:
-            nonflag = [a for a in args if not a.startswith("-")]
+            vflags = SEG_CMD_VALUE_FLAGS.get(name, ())
+            nonflag, skip = [], False
+            for a in args:
+                if skip:
+                    skip = False
+                    continue
+                if a in vflags:
+                    skip = True
+                    continue
+                if a.startswith("-"):
+                    continue
+                nonflag.append(a)
             destr = name in DESTRUCTIVE_CMDS
-            cand = nonflag if selector == "all" else nonflag[-1:]
+            cand = (nonflag if selector == "all" else
+                    nonflag[1:] if selector == "rest" else nonflag[-1:])
             for t in cand:
                 if _opaque(t):
                     unknown = True
@@ -2091,6 +2150,9 @@ def handle_pre(payload):
             if unrec:
                 context("PreToolUse",
                         "process-gate: " + _exec_unrecognized_note(unrec))
+                log_event("allow", hook="pre", tool=tool,
+                          decision="allow",
+                          matched_invariant="exec-unrecognized")
             return
         owned = next((t for t, _ in targets if is_hook_owned(t)), None)
         if not owned:
@@ -2133,10 +2195,10 @@ def handle_pre(payload):
                 log_event("block", hook="pre", tool=tool, decision="block",
                           matched_invariant="artifacts", reason=reason)
                 block(reason)
-        elif unrec:
-            context("PreToolUse",
-                    "process-gate: " + _exec_unrecognized_note(unrec))
         else:
+            if unrec:
+                context("PreToolUse",
+                        "process-gate: " + _exec_unrecognized_note(unrec))
             log_event("allow", hook="pre", tool=tool, decision="allow",
                       matched_invariant="artifacts")
         return

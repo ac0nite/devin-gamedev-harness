@@ -15,5 +15,10 @@
 
 - Перед коммитом: `python3 scripts/audit.py validate` — структурный
   аудит (манифесты, catalog↔fs, .meta-покрытие, дубли GUID).
+- При правке `plugins/process-story/hooks/process-gate.py` прогонять
+  оба: `scripts/process-gate-selftest.py` и
+  `scripts/skill-router-selftest.py` — роутер импортирует символы
+  гейта через importlib, удаление/переименование ломает его молча
+  (hook падает, платформа получает пустой вывод).
 - Новые файлы в репозитории требуют `.meta` с уникальным GUID (Unity
   package); `.meta` не править и не удалять руками.

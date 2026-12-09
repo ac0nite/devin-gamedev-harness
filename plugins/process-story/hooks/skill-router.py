@@ -63,7 +63,6 @@ _load_schema = _pg._load_schema
 utc_now = _pg.utc_now
 tool_targets = _pg.tool_targets
 exec_write_targets = _pg.exec_write_targets
-EXEC_WRITE_RE = _pg.EXEC_WRITE_RE
 _rel = _pg._rel
 _iter_strings = _pg._iter_strings
 classify = _pg.classify

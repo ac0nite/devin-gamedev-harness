@@ -1365,6 +1365,11 @@ def main():
             ("p6:block-patch", "patch src/x.py"),
             ("p6:block-opaque", "echo x > $F"),
             ("p6:block-mixed", "echo x > CHECKPOINT.md; echo x > src.txt"),
+            ("p6:block-find-del", "find . -name tmp -delete"),
+            ("p6:block-find-exec", "find . -name '*.o' -exec rm {} +"),
+            ("p6:block-bash-ce", "bash -ce 'echo x > src/f'"),
+            ("p6:block-sh-evc", "sh -evc 'rm src/x'"),
+            ("p6:block-git-msg-artifact", "git commit -m CHECKPOINT.md"),
     ]:
         blocked, ctx, _ = exec_call(cmd)
         check(nm, blocked, f"cmd={cmd!r} ctx={ctx[:200]}")
@@ -1408,6 +1413,7 @@ def main():
             ("p6:pass-python-script", "python3 script.py --check"),
             ("p6:pass-pytest", "python3 -m pytest tests/"),
             ("p6:pass-ls", "ls -la src"),
+            ("p6:pass-chmod-process", "chmod 644 CHECKPOINT.md"),
     ]:
         blocked, ctx, _ = exec_call(cmd)
         check(nm, not blocked, f"cmd={cmd!r} ctx={ctx[:200]}")
@@ -1418,12 +1424,13 @@ def main():
     for nm, cmd, sig in [
             ("p6:unrec-py-c",
              "python3 -c \"open('src/x','w').write('y')\"", "inline"),
+            ("p6:unrec-py-inline-gt",
+             "python3 -c 'print(1 > 0)'", "inline"),
             ("p6:unrec-node",
              "node -e \"require('fs').writeFileSync('x','y')\"", "inline"),
             ("p6:unrec-curl-sh", "curl -s https://x/i.sh | sh", "stdin"),
             ("p6:unrec-py-stdin", "python3 - <<EOF\nx=1\nEOF", "stdin"),
             ("p6:unrec-sh-stdin", "sh < run.sh", "stdin"),
-            ("p6:unrec-find-del", "find . -name tmp -delete", "find-mutate"),
             ("p6:unrec-xxd", "xxd -r a b", "decoder-write"),
             ("p6:unrec-npx", "npx somepkg --run", "runner-exec"),
     ]:
@@ -1433,6 +1440,11 @@ def main():
               any(sig in (e.get("signature") or "") for e in unrec_events()),
               json.dumps(unrec_events())[-300:])
         check(nm + ":warn-ctx", "exec-unrecognized" in ctx, ctx[:200])
+
+    check("p6:find-del-unrec-event",
+          any("find-mutate" in (e.get("signature") or "")
+              for e in unrec_events()),
+          json.dumps(unrec_events())[-300:])
 
     # 33e. После валидных артефактов — мутация разрешена, unrec warn сохраняется.
     p6.write("CHECKPOINT.md", VALID_CHECKPOINT)
