@@ -2,6 +2,16 @@
 name: animancer
 description: >
   Код-дривен анимация без .controller FSM
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Animancer

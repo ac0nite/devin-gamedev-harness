@@ -5,6 +5,16 @@ description: >
   данных, handoff-процессы для дизайнеров, версионирование и миграция данных, Inspector-атрибуты
   для самодокументируемых конфигов. Формат DECISION: WHEN/DECISION/SCAFFOLD/GOTCHA. Основано на
   Unity 6.3 LTS.
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Data-Driven Design -- Decision Patterns

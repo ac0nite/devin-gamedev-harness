@@ -5,6 +5,16 @@ description: >
   пространствами, Quaternion, Vector3, Plane, Bounds, иерархиями Transform, проекциями рейкастов и
   точностью float. Формат PATTERN: WHEN/WRONG/RIGHT/GOTCHA. Основано на документации Unity 6.3
   LTS.
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # 3D Math & Spatial Reasoning -- Correctness Patterns

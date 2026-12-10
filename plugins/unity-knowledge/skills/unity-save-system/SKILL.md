@@ -5,6 +5,16 @@ description: >
   версионирование и миграция, облачная синхронизация, скоупинг PlayerPrefs, стратегии
   автосохранения, персистентность на мобильных. Формат DECISION: WHEN/DECISION/SCAFFOLD/GOTCHA.
   Основано на Unity 6.3 LTS.
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Save/Load Systems -- Decision Patterns

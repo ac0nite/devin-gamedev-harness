@@ -2,6 +2,16 @@
 name: litenetlib
 description: >
   Низкоуровневый RUDP-транспорт
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # LiteNetLib

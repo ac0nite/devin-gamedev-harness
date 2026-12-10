@@ -5,6 +5,16 @@ description: >
   Unity Test Framework. Покрывает Edit Mode и Play Mode тесты, атрибуты NUnit ([Test],
   [UnityTest], [SetUp], [TearDown]), тестирование MonoBehaviour и корутин, интеграцию с CI/CD.
   Основано на документации Unity 6.3 LTS.
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Unity Test Framework

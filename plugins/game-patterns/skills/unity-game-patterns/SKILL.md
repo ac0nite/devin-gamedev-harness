@@ -5,6 +5,16 @@ description: >
   архитектурного решения для спавна, событий, состояний, конфигурации данных,
   UI, зависимостей и при поиске анти-паттернов в существующем коде.
   Не навязывает конкретную архитектуру — это меню вариантов, а не стандарт.
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Unity Game Patterns

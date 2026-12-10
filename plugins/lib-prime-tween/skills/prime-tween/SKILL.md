@@ -2,6 +2,16 @@
 name: prime-tween
 description: >
   Современный zero-alloc твин-движок вместо DOTween/корутин
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # PrimeTween

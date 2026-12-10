@@ -5,6 +5,16 @@ description: >
   baked/realtime/mixed освещением, light probes, reflection probes, Adaptive Probe Volumes (APV),
   глобальным освещением, Particle System, VFX Graph и эффектами пост-обработки. Основано на
   документации Unity 6.3 LTS.
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Unity Lighting and Visual Effects

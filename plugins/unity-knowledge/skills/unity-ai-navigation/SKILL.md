@@ -5,6 +5,16 @@ description: >
   NavMeshSurface, NavMeshObstacle, off-mesh links или Unity Sentis (инференс ML-моделей).
   Покрывает пакет AI navigation, запекание NavMesh в рантайме и типовые паттерны ИИ — конечные
   автоматы и деревья поведения. Основано на документации Unity 6.3 LTS.
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Unity 6 AI and Navigation Guide

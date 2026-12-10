@@ -5,6 +5,16 @@ description: >
   жизненного цикла (Awake, Start, Update, FixedUpdate), корутинах и async/await (Awaitable),
   работе с ScriptableObject, событиями, делегатами и базовыми API — Vector3, Quaternion, Time,
   Debug. Основано на документации Unity 6.3 LTS.
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Unity C# Scripting

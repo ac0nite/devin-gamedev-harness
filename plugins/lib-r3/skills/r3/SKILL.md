@@ -2,6 +2,16 @@
 name: r3
 description: >
   Reactive streams для Unity — наследник UniRx
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # R3

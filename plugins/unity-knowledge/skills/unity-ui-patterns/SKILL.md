@@ -5,6 +5,16 @@ description: >
   архитектура HUD, системы feedback и juice, динамические списки/гриды, контракты переходов и
   анимаций. Только UI Toolkit. Формат DESIGN INTENT: INTENT/WRONG/RIGHT/SCAFFOLD/DESIGN HOOK.
   Основано на Unity 6.3 LTS.
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # UI/UX Patterns -- Design Translation Patterns

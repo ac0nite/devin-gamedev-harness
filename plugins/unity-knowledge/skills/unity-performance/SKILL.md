@@ -4,6 +4,16 @@ description: >
   Гайд по профилированию и оптимизации производительности Unity 6. Использовать при
   профилировании, оптимизации кадровой частоты, снижении потребления памяти, отладке узких мест и
   работе с Profiler, Memory Profiler, Frame Debugger. Основано на документации Unity 6.3 LTS.
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Unity Performance Profiling & Optimization

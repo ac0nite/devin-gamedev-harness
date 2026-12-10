@@ -4,6 +4,16 @@ description: >
   Гайд по разработке UI в Unity 6. Использовать при построении интерфейсов, меню, HUD, кнопок и
   любых UI-элементов. Покрывает UI Toolkit (рекомендуется для новых проектов — USS, UXML, UI
   Builder, data binding), uGUI/Canvas (legacy) и IMGUI. Основано на документации Unity 6.3 LTS.
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Unity UI Systems

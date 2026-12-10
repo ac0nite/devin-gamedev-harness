@@ -15,6 +15,16 @@ allowed-tools:
   - exec
   - read
   - edit
+activation:
+  class: manual
+  priority: 40
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Rider Connect — активация и синхронизация MCP-порта

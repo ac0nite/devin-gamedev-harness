@@ -7,6 +7,16 @@ description: >
   состояния», «состояния персонажа», «screen flow», «фазы босса» — любая задача с дискретными
   состояниями и переходами. Читает ProjectConfig.yaml → architecture_pattern для адаптации под SO-
   first или DI-first.
+activation:
+  class: manual
+  priority: 40
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # State Machine

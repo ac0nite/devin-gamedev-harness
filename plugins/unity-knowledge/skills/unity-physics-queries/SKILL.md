@@ -5,6 +5,16 @@ description: >
   SphereCast, OverlapSphere, NonAlloc-аллокациями, построением LayerMask, взаимодействием
   триггеров, порядком попаданий и выбором типа запроса. Формат PATTERN: WHEN/WRONG/RIGHT/GOTCHA.
   Основано на документации Unity 6.3 LTS.
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Physics Query Patterns -- Correctness Patterns

@@ -12,6 +12,16 @@ allowed-tools:
   - read
   - grep
   - glob
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Liveops Guidelines — гайд по liveops-циклу на сконфигурированном harness

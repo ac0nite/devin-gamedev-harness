@@ -6,6 +6,16 @@ description: >
   к данным элементов. Триггер: «полоса здоровья», «HUD», «экран настроек», «привяжи данные
   к UI», «инвентарь», UXML, USS, ViewModel. Только для UI Toolkit и смешанного UI —
   не для чистого UGUI.
+activation:
+  class: manual
+  priority: 40
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # UI Toolkit Binder

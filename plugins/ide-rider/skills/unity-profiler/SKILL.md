@@ -14,6 +14,16 @@ allowed-tools:
   - mcp__rider__unity_profiler_overview
   - mcp__rider__unity_profiler_frame
   - mcp__rider__unity_profiler_analyze
+activation:
+  class: manual
+  priority: 40
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Unity Profiler via Rider MCP

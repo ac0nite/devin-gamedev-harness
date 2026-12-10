@@ -4,6 +4,16 @@ description: >
   Архитектура систем состояний и поведения в Unity. FSM, иерархические FSM, деревья поведения,
   стековые автоматы, выбор Animator-vs-код, тестирование автоматов. Формат DECISION:
   WHEN/DECISION/SCAFFOLD/GOTCHA. Основано на Unity 6.3 LTS.
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # State & Behavior Systems -- Decision Patterns

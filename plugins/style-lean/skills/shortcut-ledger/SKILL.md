@@ -4,6 +4,16 @@ description: >
   Собрать shortcut:-маркеры в таблицу долга: что упрощено, ceiling, upgrade,
   тег no-trigger. Read-only one-shot. Использовать для "shortcut ledger",
   "что отложено", "долг по упрощениям".
+activation:
+  class: manual
+  priority: 40
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Shortcut Ledger

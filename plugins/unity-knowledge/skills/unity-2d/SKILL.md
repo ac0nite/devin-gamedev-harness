@@ -4,6 +4,16 @@ description: >
   Гайд по 2D-разработке в Unity 6. Использовать при создании 2D-игр, работе со спрайтами, атласами
   спрайтов, SpriteRenderer, tilemap, 2D-физикой (Rigidbody2D, Collider2D), 2D-освещением, sorting
   layers и sorting groups. Основано на документации Unity 6.3 LTS.
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Unity 2D Development

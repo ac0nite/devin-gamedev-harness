@@ -4,6 +4,16 @@ description: >
   Гайд по системе анимации Unity 6. Использовать при работе с Animator Controller, машинами
   состояний анимации, blend tree, клипами, Avatar, humanoid-ригами, root motion, событиями
   анимации, Timeline или Cinemachine. Основано на документации Unity 6.3 LTS.
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Unity Animation System

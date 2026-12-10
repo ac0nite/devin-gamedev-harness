@@ -13,6 +13,16 @@ allowed-tools:
   - exec
   - read
   - grep
+activation:
+  class: manual
+  priority: 40
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # /harness-test — замер ресурсов дочерней сессии

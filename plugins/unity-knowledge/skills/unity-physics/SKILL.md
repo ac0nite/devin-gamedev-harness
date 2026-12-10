@@ -4,6 +4,16 @@ description: >
   Гайд по физике в Unity 6. Использовать при работе с Rigidbody, коллайдерами, рейкастами,
   триггерами, коллизиями, джойнтами и симуляцией физики. Покрывает PhysX 5 (3D) и Box2D (2D),
   тайминги FixedUpdate, маски слоёв и контактные данные. Основано на документации Unity 6.3 LTS.
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Unity Physics

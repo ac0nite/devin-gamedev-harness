@@ -5,6 +5,16 @@ description: >
   AudioSource, AudioClip, AudioListener, Audio Mixer, пространственным звуком и оптимизацией
   аудио. Покрывает 3D-звук, группы микшера, снапшоты и настройки импорта. Основано на документации
   Unity 6.3 LTS.
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Unity Audio System

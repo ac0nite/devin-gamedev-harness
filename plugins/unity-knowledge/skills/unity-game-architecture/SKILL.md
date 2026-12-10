@@ -4,6 +4,16 @@ description: >
   Паттерны архитектурных решений в Unity. Service Locator vs Singleton vs DI, Event Bus vs каналы
   на ScriptableObject, MonoBehaviour vs чистый C#, композиция компонентов, последовательности
   bootstrap менеджеров. Формат DECISION: WHEN/DECISION/SCAFFOLD/GOTCHA. Основано на Unity 6.3 LTS.
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Game Systems Architecture -- Decision Patterns

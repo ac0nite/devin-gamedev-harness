@@ -6,6 +6,16 @@ description: >
   отклонения от дефолтов Rider (block-scoped namespace, `{}` у одиночных
   операторов), Unity-ограничения (`[SerializeField]`, vendored код). Читать
   перед созданием или правкой `.cs`-файлов.
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Стиль C#
