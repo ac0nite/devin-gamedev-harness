@@ -10,6 +10,19 @@ allowed-tools:
   - read
   - grep
   - glob
+activation:
+  class: routed
+  priority: 75
+  task_types: [architecture, implementation, networking]
+  packages: [mirror]
+  namespaces: [Mirror]
+  symbols: [Transport, KcpTransport, TelepathyTransport, SimpleWebTransport, MultiplexTransport]
+  conflicts: []
+  negative_triggers: [singleplayer-only]
+  guidance:
+    - "Транспорт Mirror — под платформу: KCP (UDP, дефолт desktop/mobile), Telepathy (TCP), SimpleWebTransport (WebGL), Multiplex (несколько сразу)."
+    - "Назначается в NetworkManager.transport; порт и параметры канала — в полях транспорта."
+    - "Матрица выбора и relay: /lib-mirror:mirror-transports."
 ---
 
 <!-- docs version: Mirror v96.11.4 (latest release) -->

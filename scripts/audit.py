@@ -16,7 +16,7 @@ PLUGINS = os.path.join(ROOT, 'plugins')
 
 VALID_HOOK_EVENTS = {
     'PreToolUse', 'PostToolUse', 'PermissionRequest', 'UserPromptSubmit',
-    'Stop', 'PreCompact', 'PostCompact', 'PostCompaction',
+    'Stop', 'PreCompact', 'PostCompaction',
     'SessionStart', 'SessionEnd',
 }
 RULE_RE = re.compile(r'^(Exec|Read|Write|Fetch|Mcp)\(.+\)$')
@@ -55,7 +55,7 @@ def check_meta():
                 if name.endswith('.meta'):
                     target = p[:-5]
                     if not os.path.exists(target):
-                        warnings.append(f'orphan .meta {rel(p)}')
+                        errors.append(f'orphan .meta {rel(p)}')
                     m = re.search(r'^guid:\s*([0-9a-f]{32})', open(p, encoding='utf8').read(), re.M)
                     if m:
                         guids.setdefault(m.group(1), []).append(rel(p))

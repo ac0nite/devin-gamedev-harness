@@ -5,6 +5,16 @@ description: >
   Awaitable, пропущенные cancellation token, контекст потока после BackgroundThreadAsync,
   проглоченные ошибки корутин, WaitForEndOfFrame в batch mode, утечки хендлов Addressables. Формат
   PATTERN: WHEN/WRONG/RIGHT/GOTCHA. Основано на документации Unity 6.3 LTS.
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Async & Coroutine Patterns -- Correctness Patterns

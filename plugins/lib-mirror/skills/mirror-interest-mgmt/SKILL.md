@@ -10,6 +10,19 @@ allowed-tools:
   - read
   - grep
   - glob
+activation:
+  class: routed
+  priority: 70
+  task_types: [architecture, perf, networking]
+  packages: [mirror]
+  namespaces: [Mirror]
+  symbols: [InterestManagement, SpatialHashingInterestManagement, DistanceInterestManagement, SceneInterestManagement]
+  conflicts: []
+  negative_triggers: [singleplayer-only]
+  guidance:
+    - "Interest Management ограничивает поток клиенту: Distance (дистанция), SpatialHashing (grid), Scene (по сценам), Team/Custom."
+    - "Назначается на NetworkManager; vis range/rebuild interval/grid size — под темп и масштаб игры."
+    - "Матрица выбора: /lib-mirror:mirror-interest-mgmt."
 ---
 
 <!-- docs version: Mirror v96.11.4 (latest release) -->

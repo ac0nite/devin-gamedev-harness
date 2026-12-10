@@ -8,6 +8,18 @@ description: >
   копирования. Триггеры: "checkpoint", "сохрани состояние", "перед
   компакцией", "запомни где остановились", "архитектурный разбор",
   "GDD", "TDD", "Core", "перед правками", "перед длинным анализом".
+activation:
+  class: enforced
+  priority: 60
+  task_types: [implementation, refactor, architecture]
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
+  guidance:
+    - "CHECKPOINT.md обязателен до первой mutation и перед компакцией/длинной паузой: обязательные секции, конкретное «Следующее действие» — формат /process-story:checkpoint."
 ---
 
 # Checkpoint

@@ -6,6 +6,16 @@ description: >
   «runtime set», «система событий», «база предметов», «событие урона», «конфиг SO» — любые
   SO-контейнеры и событийная связь. Читает ProjectConfig.yaml → architecture_pattern
   (SO-first vs DI-first).
+activation:
+  class: manual
+  priority: 40
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # ScriptableObject Architecture

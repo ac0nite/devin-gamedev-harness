@@ -2,6 +2,16 @@
 name: unity-localization
 description: >
   Локализация вместо хардкод-строк
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Unity Localization

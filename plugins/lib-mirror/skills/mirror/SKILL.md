@@ -14,6 +14,11 @@ activation:
   symbols: [NetworkBehaviour, NetworkManager, NetworkIdentity, SyncVar, Command, Rpc]
   conflicts: [lib-netcode]
   negative_triggers: [singleplayer-only]
+  guidance:
+    - "Сетевой стек проекта — Mirror, не NGO: NetworkBehaviour + [SyncVar], [Command] (client→server), [ClientRpc]/[TargetRpc] (server→client); не NetworkVariable/ServerRpc."
+    - "Спавн — только через NetworkServer.Spawn с NetworkIdentity на префабе; NetworkManager + Transport в сцене обязательны."
+    - "Сервер авторитетен по умолчанию: state меняется на сервере, клиент шлёт Command."
+    - "Подтемы — полные skills пакета: /lib-mirror:mirror-components, mirror-transports, mirror-interest-mgmt, mirror-netcode-perf, mirror-scaffold, mirror-deploy, mirror-migrate, mirror-docs."
 argument-hint: "[topic]"
 triggers:
   - user

@@ -6,6 +6,16 @@ description: >
   Триггер: «не работает», «баг», «крашится когда», «исправь ошибку», «почему происходит», «null
   reference», «тест падает», «что-то сломалось» — любая отладка. Четыре фазы (сбор доказательств,
   изоляция, гипотезы, фикс) — понимание до решения.
+activation:
+  class: manual
+  priority: 40
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Unity Debugging

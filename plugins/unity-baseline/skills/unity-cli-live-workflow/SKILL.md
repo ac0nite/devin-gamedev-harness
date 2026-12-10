@@ -7,6 +7,16 @@ description: >
   не начинай с eval для того же чтения. Eval допустим при неполном ответе или для
   вычислений, фильтрации и агрегации. Не строй длинную CLI-цепочку ради отказа от eval.
   [Карта команд](../unity-cli/references/cli-command-shortlist.md).
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Unity CLI против живого Editor

@@ -7,6 +7,20 @@ description: >
   детерминизм, тестирование и антипаттерны. Использовать при выборе сетевой
   архитектуры, проектировании netcode и разборе сетевого кода на антипаттерны.
   Это меню решений с trade-offs, а не готовый стек.
+activation:
+  class: routed
+  priority: 70
+  task_types: [architecture, networking, design]
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: [singleplayer-only]
+  guidance:
+    - "Сетевые решения — из каталога паттернов: сначала опросник (жанр, темп, игроки, читы, хостинг, детерминизм), потом топология → модель синхронизации → скрытие латентности."
+    - "Подход — инструмент, не цель; mapping на SDK проекта (Mirror/NGO/Fish-Net/Photon) — в references."
+    - "Полный каталог: /netcode-patterns:unity-netcode-patterns."
 ---
 
 # Unity Netcode Patterns

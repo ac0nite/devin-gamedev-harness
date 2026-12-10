@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "checkpoint-frontmatter.schema.json",
+  "title": "CHECKPOINT.md frontmatter",
+  "description": "YAML frontmatter корневого CHECKPOINT.md (skills/checkpoint). Тело файла — фиксированные markdown-секции; валидатор проверяет их отдельно: «Где сейчас дела», «Следующее действие», «Сделано», «В работе», «Решения», «Открытые вопросы», «Тупики», «Как проверить» обязательны и не могут быть пустыми или шаблонными. Отсутствие frontmatter — legacy-формат: warning, не block.",
+  "type": "object",
+  "required": ["created"],
+  "properties": {
+    "created": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC-время сохранения, напр. 2026-11-15T14:02:00Z. Машиночитаемая свежесть: старше начала текущей задачи → warning."
+    },
+    "branch": {"type": "string"},
+    "head": {"type": "string", "description": "Префикс SHA коммита."},
+    "dirty": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "Незакоммиченные файлы на момент сохранения."
+    },
+    "planning": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "Ссылки на источники истины (.devin/workflow-log.md, design-доки); содержимое не копируется."
+    },
+    "emergency": {
+      "type": "boolean",
+      "description": "true только у аварийного snapshot, который hook пишет в PreCompact. Такой файл gate не закрывает — нужен полноценный checkpoint агента."
+    }
+  },
+  "additionalProperties": true
+}

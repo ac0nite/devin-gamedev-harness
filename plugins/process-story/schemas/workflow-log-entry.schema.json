@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "workflow-log-entry.schema.json",
+  "title": ".devin/workflow-log.md — запись журнала",
+  "description": "Одна запись ленты .devin/workflow-log.md (skills/story-loop). Заголовок «## ГГГГ-ММ-ДД — <scope>: <что>», тело — буллеты. Запись обязана содержать дату, фактические действия и итог проверки (команда/результат) либо явный pending. «Сделал этап» без итогов — невалидная запись.",
+  "type": "object",
+  "required": ["date", "actions"],
+  "properties": {
+    "date": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "description": "Дата в заголовке записи."
+    },
+    "scope": {"type": "string", "description": "Имя этапа/стори после даты."},
+    "actions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"type": "string", "minLength": 1},
+      "description": "Непустые нешаблонные буллеты — что фактически сделано."
+    },
+    "verification": {
+      "type": "string",
+      "description": "Итог проверки: команда, счётчики, rc, ссылка на лог. Обязателен, если нет explicit pending."
+    },
+    "pending": {
+      "type": "string",
+      "description": "Явный pending с причиной — заменяет verification, но не может отсутствовать вместе с ним."
+    }
+  },
+  "additionalProperties": true
+}

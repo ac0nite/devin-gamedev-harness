@@ -1,0 +1,67 @@
+name: harness-gate
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  harness-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: audit.py validate (exit code is always 0 — errors parsed from stdout)
+        run: |
+          python3 scripts/audit.py validate | tee audit.txt
+          ! grep -q '^ERROR ' audit.txt
+      - run: node scripts/validate.mjs
+
+  commit-trailers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: lint commit messages (same predicate as the local commit gate)
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            RANGE="origin/${{ github.base_ref }}..HEAD"
+          else
+            RANGE="HEAD~30..HEAD"
+          fi
+          python3 scripts/repo-gate.py lint-log "$RANGE"
+
+  gate-selftest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - run: python3 scripts/gate-selftest.py
+
+  process-gate-selftest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - run: python3 scripts/process-gate-selftest.py
+
+  skill-router-selftest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - run: python3 scripts/skill-router-selftest.py

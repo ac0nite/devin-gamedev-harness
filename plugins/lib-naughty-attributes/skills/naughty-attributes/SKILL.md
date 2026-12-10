@@ -2,6 +2,16 @@
 name: naughty-attributes
 description: >
   Декларативные атрибуты инспектора без CustomEditor
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # NaughtyAttributes

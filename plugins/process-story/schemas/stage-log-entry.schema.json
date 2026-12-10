@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "stage-log-entry.schema.json",
+  "title": ".devin/stage-log.md — запись этапа и текущее состояние",
+  "description": "Структура .devin/stage-log.md (skills/stage-log + references/stage-template.md). Файл обязан содержать секцию «Текущее состояние» или хотя бы одну запись «### Этап». Поле Pending обязано присутствовать явно в любом случае (минимум «Pending: нет») — pending нельзя скрывать. Поля «Гейты»/«Проверки»/«Ревью» фиксируют статус проверок.",
+  "type": "object",
+  "required": ["pending"],
+  "properties": {
+    "current_state": {
+      "type": "object",
+      "description": "Секция «## Текущее состояние».",
+      "properties": {
+        "last_closed_stage": {"type": "string", "description": "«Последний закрытый этап»: имя и дата."},
+        "gates": {"type": "string", "description": "«Гейты»: ревью passed/pending, мутации n/m."},
+        "pending": {"type": "string", "description": "«Pending»: список обязательств или «нет». Не пустое и не шаблонное."}
+      }
+    },
+    "entries": {
+      "type": "array",
+      "description": "Записи «### Этап <n>: <имя> — <дата>».",
+      "items": {
+        "type": "object",
+        "required": ["name", "pending"],
+        "properties": {
+          "name": {"type": "string"},
+          "date": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}"},
+          "realized": {"type": "string", "description": "«Реализовано»: объём по AC."},
+          "checks": {"type": "string", "description": "«Проверки»: счётчики тестов, ссылки на Logs/."},
+          "review": {"type": "string", "description": "«Ревью»: вердикт, дата, находки."},
+          "mutations": {"type": "string"},
+          "artifacts": {"type": "string"},
+          "pending": {"type": "string"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "pending": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Явное поле Pending где-либо в файле. Отсутствие поля — ошибка «нет поля Pending», шаблонная заглушка — ошибка «поле Pending — шаблонная заглушка»."
+    }
+  },
+  "additionalProperties": true
+}

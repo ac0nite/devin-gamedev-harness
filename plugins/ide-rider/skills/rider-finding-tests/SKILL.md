@@ -14,6 +14,16 @@ allowed-tools:
   - glob
   - mcp__rider__findTests
   - mcp__rider__search_symbol
+activation:
+  class: manual
+  priority: 40
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Finding Existing Tests

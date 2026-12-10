@@ -6,6 +6,16 @@ description: >
   ребиндингов, время жизни InputValue, PassThrough vs Value, раздача устройств в локальном
   мультиплеере, авто-переключение control scheme. Формат PATTERN: WHEN/WRONG/RIGHT/GOTCHA.
   Основано на Unity 6.3 LTS.
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Input System (New) -- Correctness Patterns

@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "process-state.schema.json",
+  "title": "process-state — runtime state machine процессного гейта",
+  "description": "Содержимое .devin/process-state.json потребляющего проекта. Пишется только hooks (process-gate.py), агентская запись запрещена. Переходы status фиксируются в transitions[].",
+  "type": "object",
+  "required": ["version", "active", "status", "requirements", "evidence", "transitions"],
+  "properties": {
+    "version": {"type": "integer", "minimum": 1},
+    "session_id": {"type": ["string", "null"]},
+    "prompt_id": {"type": ["string", "null"]},
+    "active": {"type": "boolean"},
+    "mode": {
+      "type": "string",
+      "enum": ["normal", "manual", "strict"],
+      "description": "process:manual — напоминания без blocking; process:strict — все gates обязательны, pending-декларации не принимаются."
+    },
+    "ambiguous": {
+      "type": "boolean",
+      "description": "Prompt не покрыт детерминированными правилами — fail-closed в active (событие classify-ambiguous)."
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "inactive",
+        "classified",
+        "readiness-recorded",
+        "checkpointed",
+        "exploration-complete",
+        "implementation-complete",
+        "verification-complete",
+        "independent-review-complete",
+        "done",
+        "done-with-explicit-pending"
+      ]
+    },
+    "started_epoch": {"type": "number"},
+    "started_at": {"type": "string", "format": "date-time"},
+    "prompt_excerpt": {"type": "string", "maxLength": 240},
+    "last_prompt_excerpt": {"type": "string", "maxLength": 240},
+    "requirements": {
+      "type": "object",
+      "required": ["artifacts", "subagent", "review", "workflow_log"],
+      "properties": {
+        "artifacts": {"type": "boolean"},
+        "subagent": {"type": "boolean"},
+        "review": {"type": "boolean"},
+        "workflow_log": {"type": "boolean"}
+      },
+      "additionalProperties": false
+    },
+    "evidence": {
+      "type": "object",
+      "required": ["subagent_used", "reviewer_used"],
+      "properties": {
+        "subagent_attempted": {"type": "boolean"},
+        "subagent_used": {"type": "boolean"},
+        "subagent_failed": {"type": "boolean"},
+        "reviewer_used": {"type": "boolean"},
+        "explore_used": {
+          "type": "boolean",
+          "description": "P4: успешный run_subagent с profile=subagent_explore (точный матч), привязанный к задаче. Закрывает только explore-gate."
+        },
+        "plan_reviewer_used": {
+          "type": "boolean",
+          "description": "P4: успешный run_subagent с profile=plan-reviewer. Закрывает только review-gate (альтернатива reviewer для design)."
+        },
+        "subagents_disabled": {
+          "type": "string",
+          "description": "P4: реальная причина отказа run_subagent из tool_response при disabled-сигнатуре (no API providers, permission denied, unknown tool). Gates помечаются pending(subagents-disabled) — не silent skip."
+        },
+        "calls": {
+          "type": "array",
+          "description": "P4: записи вызовов run_subagent с привязкой к задаче (session_id/prompt_id/task_epoch) и статусом.",
+          "items": {
+            "type": "object",
+            "required": ["kind", "status"],
+            "properties": {
+              "profile": {"type": ["string", "null"]},
+              "kind": {
+                "type": "string",
+                "enum": ["explore", "reviewer", "plan_reviewer", "general", "other", "legacy", "legacy-reviewer"]
+              },
+              "background": {"type": "boolean"},
+              "session_id": {"type": ["string", "null"]},
+              "prompt_id": {"type": ["string", "null"]},
+              "task_epoch": {"type": "number"},
+              "ts": {"type": "string"},
+              "status": {
+                "type": "string",
+                "enum": ["pending", "ok", "unobserved", "launched", "failed"],
+                "description": "pending — pre записан, post не приходил; ok — завершение наблюдалось; launched — background-вызов: tool_response это ack запуска, исход не наблюдается (residual); unobserved — post без tool_response; failed — ошибка в tool_response."
+              },
+              "verdict": {"type": ["string", "null"]},
+              "error": {"type": ["string", "null"]}
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "transitions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["to", "ts", "trigger"],
+        "properties": {
+          "to": {"type": "string"},
+          "ts": {"type": "string", "format": "date-time"},
+          "trigger": {"type": "string"}
+        },
+        "additionalProperties": false
+      }
+    },
+    "invalid_artifacts": {
+      "type": "object",
+      "description": "Артефакты, записанные, но не закрывающие gate: путь → список ошибок валидации с именами полей.",
+      "additionalProperties": {
+        "type": "array",
+        "items": {"type": "string"}
+      }
+    },
+    "overrides": {
+      "type": "object",
+      "description": "Пользовательские overrides prompt'а: имя → совпавший фрагмент («без ревью», «process:strict»). Применяются только к process gates.",
+      "additionalProperties": {"type": "string"}
+    },
+    "disabled_gates": {
+      "type": "array",
+      "description": "Gates, выключенные overrides («какой gate и почему» — см. overrides).",
+      "items": {"type": "string"}
+    },
+    "manual_pending": {
+      "type": "array",
+      "description": "Невыполненные gates, зафиксированные при завершении в manual-режиме (напоминание вместо блока).",
+      "items": {"type": "string"}
+    },
+    "completed": {"type": "boolean"},
+    "completed_with_pending_or_explicit_report": {"type": "boolean"},
+    "emergency_checkpoint": {"type": "boolean"},
+    "needs_restore": {
+      "type": "boolean",
+      "description": "Компакция при активной задаче: мутации project-файлов блокируются до restore (вызов restore-skill или валидный свежий CHECKPOINT.md → переход 'restored' в transitions). Ставится промоцией compaction_pending на UserPromptSubmit; PostCompaction — необязательный ускоритель."
+    },
+    "compaction_pending": {
+      "type": "boolean",
+      "description": "P5-recovery: PreCompact записал аварийный snapshot — следующий UserPromptSubmit промоционирует маркер в needs_restore (PostCompaction лишь снимает его раньше). Без snapshot флаг не ставится."
+    },
+    "compactions_since_checkpoint": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Компакции подряд без нового валидного checkpoint; >=2 — degraded-state warning и предложение session-handoff. Сбрасывается при валидном свежем CHECKPOINT.md."
+    },
+    "fanout_override": {
+      "type": "boolean",
+      "description": "P4 cost policy: пользователь явно расширил fanout-лимит explore-субагентов для задачи («развей на больше», override fanout-extend)."
+    },
+    "migrated_from": {"type": "string"}
+  },
+  "additionalProperties": true
+}

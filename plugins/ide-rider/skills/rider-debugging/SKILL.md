@@ -35,6 +35,16 @@ allowed-tools:
   - mcp__rider__xdebug_set_breakpoints_muted
   - mcp__rider__xdebug_set_variable
   - mcp__rider__xdebug_start_debugger_session
+activation:
+  class: manual
+  priority: 40
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Code Debugging

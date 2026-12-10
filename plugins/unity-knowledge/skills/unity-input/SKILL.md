@@ -5,6 +5,16 @@ description: >
   мышь, тач, XR-контроллеры. Покрывает пакет Input System (рекомендуемый), Input Actions, Action
   Maps, Control Schemes, компонент PlayerInput и отладку ввода. Основано на документации Unity 6.3
   LTS.
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Unity Input System

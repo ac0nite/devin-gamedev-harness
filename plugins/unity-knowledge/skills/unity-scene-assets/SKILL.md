@@ -4,6 +4,16 @@ description: >
   Архитектурные решения по сценам и ассетам Unity. Аддитивная композиция сцен, Addressables vs
   Resources, воркфлоу AssetReference, координация жизненного цикла ассетов, экраны загрузки.
   Формат DECISION: WHEN/DECISION/SCAFFOLD/GOTCHA. Основано на Unity 6.3 LTS.
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Scene & Asset Management -- Decision Patterns

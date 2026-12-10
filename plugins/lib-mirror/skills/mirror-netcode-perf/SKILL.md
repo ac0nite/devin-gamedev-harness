@@ -10,6 +10,18 @@ allowed-tools:
   - read
   - grep
   - glob
+activation:
+  class: routed
+  priority: 70
+  task_types: [perf, networking, debug]
+  packages: [mirror]
+  namespaces: [Mirror]
+  symbols: [SnapshotInterpolation, LagCompensation]
+  conflicts: []
+  negative_triggers: [singleplayer-only]
+  guidance:
+    - "Лаги/десинх Mirror: snapshot interpolation — тюнить параметры буфера, не выключать; bandwidth — SyncVar-частота, компрессия, interest mgmt."
+    - "Prediction/lag comp — client-side + reconcile, не догадки: /lib-mirror:mirror-netcode-perf."
 ---
 
 <!-- docs version: Mirror v96.11.4 (latest release) -->

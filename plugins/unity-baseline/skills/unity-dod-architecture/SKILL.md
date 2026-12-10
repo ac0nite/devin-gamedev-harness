@@ -8,6 +8,16 @@ description: >
   «Burst» и другие концепции книги.
 triggers:
   - user
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # High Performance Unity Game Development — Unity Architecture Skill

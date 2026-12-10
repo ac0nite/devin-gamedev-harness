@@ -8,6 +8,18 @@ description: >
   для новой сессии", "session handoff", "контекст заканчивается",
   "продолжим в новой сессии", "повторный старт задачи", "много повторных
   отказов", "перед перезапуском архитектурной сессии".
+activation:
+  class: manual
+  priority: 40
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
+  guidance:
+    - "Перенос в новую сессию — явный вызов: /process-story:session-handoff."
 ---
 
 # Session Handoff

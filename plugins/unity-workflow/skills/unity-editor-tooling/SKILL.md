@@ -7,6 +7,16 @@ description: >
   window», «инструмент для дизайнеров», «отладочная визуализация», «level editor», «property
   drawer», «пакетное переименование» — любая editor-разработка. Всегда через SerializedProperty и
   Undo.
+activation:
+  class: manual
+  priority: 40
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Unity Editor Tools

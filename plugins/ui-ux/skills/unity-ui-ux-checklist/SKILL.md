@@ -5,6 +5,25 @@ description: >
   текста под числа, растяжение изображений, ловушки layout, safe area, отсутствующие спрайты,
   проблемы ContentSizeFitter, визуальную проверку. Триггер: код UI-билдера, сборка префабов,
   layout Canvas, скриншоты с визуальными багами.
+activation:
+  class: routed
+  priority: 75
+  task_types: [implementation, refactor, ui]
+  packages: []
+  namespaces: [UnityEngine.UIElements, UnityEngine.UI]
+  path_patterns:
+    - "Assets/**/*.uxml"
+    - "Assets/**/*.uss"
+    - "Assets/**/UI/**/*.cs"
+    - "Assets/**/UI/**/*.uxml"
+    - "Assets/**/UI/**/*.uss"
+  symbols: [UIDocument, VisualElement, Canvas, RectTransform, ContentSizeFitter, LayoutElement]
+  conflicts: []
+  negative_triggers: []
+  guidance:
+    - "UI-чеклист обязателен при правках экранов: текст — под максимальное значение и длиннейшую локализацию, не под дефолт билдера."
+    - "Картинки — aspect/stretch и missing sprites; layout — ловушки ContentSizeFitter/LayoutElement; safe area на мобильных."
+    - "Полный чеклист — /ui-ux:unity-ui-ux-checklist, прогонять после каждой UI-правки."
 ---
 
 # Unity UI/UX Checklist

@@ -5,6 +5,16 @@ description: >
   Component, Transform, сценами, префабами, ScriptableObject или структурой проекта. Покрывает
   entity-component архитектуру, иерархию объектов, теги, слои и конвенции проекта. Основано на
   документации Unity 6.3 LTS.
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Unity Foundations

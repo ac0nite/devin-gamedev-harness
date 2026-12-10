@@ -6,6 +6,18 @@ description: >
   отвечает «в каком состоянии проект» без перечитывания всех записей. Триггеры: вопросы о статусе
   этапа, перед стартом нового этапа/стори/задачи, архитектурный или design-разбор, GDD/TDD/Core,
   реверс, реализация, багфикс, рефакторинг, при подборе отложенных задач.
+activation:
+  class: enforced
+  priority: 60
+  task_types: [implementation, refactor, architecture]
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
+  guidance:
+    - ".devin/stage-log.md до первой mutation: «Текущее состояние», явный Pending (минимум «нет»), статус гейтов — формат /process-story:stage-log."
 ---
 
 # Журнал этапов

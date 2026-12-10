@@ -6,6 +6,16 @@ description: >
   «протестируй систему здоровья», «unit-тесты», «проверь что работает», «PlayMode тесты»,
   «интеграционные тесты», «покрытие тестами», «TDD фичу» — любая задача на создание тестов и QA.
   Маппит Given/When/Then сценарии на тест-методы с NUnit-ассертами.
+activation:
+  class: manual
+  priority: 40
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Unity Test Runner

@@ -9,11 +9,14 @@ activation:
   packages: [com.unity.inputsystem]
   namespaces: [UnityEngine.InputSystem]
   path_patterns:
-    - "Assets/**/*.cs"
     - "Assets/**/*.inputactions"
   symbols: [InputAction, PlayerInput, InputSystem, InputControl]
   conflicts: []
   negative_triggers: [legacy-input-prototype]
+  guidance:
+    - "Ввод проекта — Input System package: InputActionAsset/.inputactions или сгенерированный C#-класс + PlayerInput; не Input.GetKey/Input.GetAxis."
+    - "Bindings и control schemes (keyboard/gamepad) — в .inputactions; в коде — action.started/performed/canceled."
+    - "Детали: /lib-input-system:input-system."
 ---
 
 # Input System

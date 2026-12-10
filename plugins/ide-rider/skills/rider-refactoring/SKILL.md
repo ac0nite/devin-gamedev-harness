@@ -25,6 +25,16 @@ allowed-tools:
   - mcp__rider__find_usages
   - mcp__rider__build_solution_start
   - mcp__rider__build_solution_state
+activation:
+  class: manual
+  priority: 40
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Code Refactoring

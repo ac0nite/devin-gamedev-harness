@@ -18,6 +18,16 @@ allowed-tools:
   - mcp__rider__find_usages
   - mcp__rider__find_implementations
   - mcp__rider__get_symbol_info
+activation:
+  class: manual
+  priority: 40
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Navigating Code

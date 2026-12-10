@@ -6,6 +6,16 @@ description: >
   снаппи», «screen shake», «заполиши фичу», «фидбек на действие», «тряска камеры» — любая
   работа по game feel, полировке, фидбеку. Проверяет tween/audio мидлвар проекта до
   генерации кода.
+activation:
+  class: manual
+  priority: 40
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Game Feel Integrator

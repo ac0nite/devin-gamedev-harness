@@ -4,6 +4,16 @@ description: >
   Unity MCP-сервер отключён по архитектурному решению — вся работа с живым Editor идёт через
   unity CLI. Использовать только при явном вопросе про MCP: почему выключен, когда включать,
   как поднять в исключительном случае.
+activation:
+  class: dormant
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # unity-mcp — почему MCP не используется

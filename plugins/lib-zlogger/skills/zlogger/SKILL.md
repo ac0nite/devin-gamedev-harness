@@ -2,6 +2,16 @@
 name: zlogger
 description: >
   Zero-alloc логирование вместо Debug.Log
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # ZLogger

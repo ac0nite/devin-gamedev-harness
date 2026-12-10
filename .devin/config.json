@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "deny": [
+      "Write(**/*.meta)",
+      "Write(scripts/repo-gate.py)",
+      "Write(scripts/audit.py)",
+      "Write(plugins/*/hooks.json)",
+      "Write(plugins/*/hooks/**)",
+      "Write(.devin/hooks.v1.json)",
+      "Write(.devin/config.json)",
+      "Write(.devin/config.local.json)",
+      "Write(.devin/repo-gate-state.json)",
+      "Write(.devin/process-events.jsonl)",
+      "Write(.github/workflows/**)",
+      "Write(.github/CODEOWNERS)",
+      "Write(CODEOWNERS)"
+    ]
+  }
+}

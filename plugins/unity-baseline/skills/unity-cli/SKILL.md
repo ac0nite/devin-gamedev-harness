@@ -6,6 +6,16 @@ description: >
   настройки версионирования, сборки, тестов или любой команды unity.
 allowed-tools:
   - exec
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Unity CLI

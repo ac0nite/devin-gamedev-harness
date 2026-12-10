@@ -8,11 +8,14 @@ activation:
   task_types: [implementation, refactor, architecture, composition]
   packages: [jp.hadashikick.vcontainer, vcontainer]
   namespaces: [VContainer, VContainer.Unity]
-  path_patterns:
-    - "Assets/**/*.cs"
+  path_patterns: []
   symbols: [LifetimeScope, IContainerBuilder, IObjectResolver, RegisterEntryPoint]
   conflicts: []
   negative_triggers: [no-di]
+  guidance:
+    - "DI проекта — VContainer: LifetimeScope.Configure(IContainerBuilder), builder.Register*/RegisterEntryPoint; точки входа ITickable/IStartable/IInitializable вместо Update-рутин."
+    - "Зависимости — [Inject] или конструктор + RegisterBuildCallback; scoping — дочерние LifetimeScope, не .Instance/statics."
+    - "Детали: /lib-vcontainer:vcontainer."
 ---
 
 # VContainer

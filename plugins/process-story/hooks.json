@@ -15,7 +15,16 @@
       "hooks": [
         {
           "type": "command",
-          "command": "python3 \"$CLAUDE_PLUGIN_ROOT/hooks/process-gate.py\" prompt || python3 \"$PLUGIN_ROOT/hooks/process-gate.py\" prompt || python3 ./hooks/process-gate.py prompt || true",
+          "command": "for p in \"$CLAUDE_PLUGIN_ROOT/hooks/process-gate.py\" \"$PLUGIN_ROOT/hooks/process-gate.py\" ./hooks/process-gate.py; do if [ -f \"$p\" ]; then out=$(python3 \"$p\" prompt 2>/dev/null) && printf '%s\\n' \"$out\" || printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"UserPromptSubmit\",\"additionalContext\":\"process-gate: hook error — проверь артефакты вручную: process-gate.py validate-artifacts\"}}'; exit 0; fi; done; printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"UserPromptSubmit\",\"additionalContext\":\"process-gate: hook script not found — проверь артефакты вручную: process-gate.py validate-artifacts\"}}'",
+          "timeout": 10
+        }
+      ]
+    },
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "for p in \"$CLAUDE_PLUGIN_ROOT/hooks/skill-router.py\" \"$PLUGIN_ROOT/hooks/skill-router.py\" ./hooks/skill-router.py; do if [ -f \"$p\" ]; then out=$(python3 \"$p\" route 2>/dev/null) && printf '%s\\n' \"$out\" || printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"UserPromptSubmit\",\"additionalContext\":\"skill-router: hook error — routes не применены, advisory; проверь .devin/skill-activation.json вручную\"}}'; exit 0; fi; done; printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"UserPromptSubmit\",\"additionalContext\":\"skill-router: hook script not found — routes не применены, advisory\"}}'",
           "timeout": 10
         }
       ]
@@ -23,11 +32,33 @@
   ],
   "PreToolUse": [
     {
-      "matcher": "run_subagent|subagent|edit|write|notebook_edit|exec",
+      "matcher": "^(run_subagent|edit|write|apply_patch|notebook_edit|exec|write_to_process|skill)$",
       "hooks": [
         {
           "type": "command",
-          "command": "python3 \"$CLAUDE_PLUGIN_ROOT/hooks/process-gate.py\" pre || python3 \"$PLUGIN_ROOT/hooks/process-gate.py\" pre || python3 ./hooks/process-gate.py pre || true",
+          "command": "for p in \"$CLAUDE_PLUGIN_ROOT/hooks/process-gate.py\" \"$PLUGIN_ROOT/hooks/process-gate.py\" ./hooks/process-gate.py; do if [ -f \"$p\" ]; then out=$(python3 \"$p\" pre 2>/dev/null) && printf '%s\\n' \"$out\" || printf '%s\\n' '{\"decision\":\"block\",\"reason\":\"process-gate: hook упал — fail-closed; проверь вручную: process-gate.py validate-artifacts\"}'; exit 0; fi; done; printf '%s\\n' '{\"decision\":\"block\",\"reason\":\"process-gate: hook script not found — fail-closed\"}'",
+          "timeout": 10
+        }
+      ]
+    },
+    {
+      "matcher": "^(edit|write|apply_patch|notebook_edit|exec|write_to_process|skill)$",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "for p in \"$CLAUDE_PLUGIN_ROOT/hooks/skill-router.py\" \"$PLUGIN_ROOT/hooks/skill-router.py\" ./hooks/skill-router.py; do if [ -f \"$p\" ]; then out=$(python3 \"$p\" check-paths 2>/dev/null) && printf '%s\\n' \"$out\" || printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"skill-router: hook error — routes не применены, advisory\"}}'; exit 0; fi; done; printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"skill-router: hook script not found — routes не применены, advisory\"}}'",
+          "timeout": 10
+        }
+      ]
+    }
+  ],
+  "PostToolUse": [
+    {
+      "matcher": "^(run_subagent|edit|write|apply_patch|notebook_edit|exec|write_to_process|skill)$",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "for p in \"$CLAUDE_PLUGIN_ROOT/hooks/process-gate.py\" \"$PLUGIN_ROOT/hooks/process-gate.py\" ./hooks/process-gate.py; do if [ -f \"$p\" ]; then out=$(python3 \"$p\" post 2>/dev/null) && printf '%s\\n' \"$out\" || printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"process-gate: hook error — проверь артефакты вручную: process-gate.py validate-artifacts\"}}'; exit 0; fi; done; printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"process-gate: hook script not found — проверь артефакты вручную: process-gate.py validate-artifacts\"}}'",
           "timeout": 10
         }
       ]
@@ -38,7 +69,7 @@
       "hooks": [
         {
           "type": "command",
-          "command": "python3 \"$CLAUDE_PLUGIN_ROOT/hooks/process-gate.py\" stop || python3 \"$PLUGIN_ROOT/hooks/process-gate.py\" stop || python3 ./hooks/process-gate.py stop || true",
+          "command": "for p in \"$CLAUDE_PLUGIN_ROOT/hooks/process-gate.py\" \"$PLUGIN_ROOT/hooks/process-gate.py\" ./hooks/process-gate.py; do if [ -f \"$p\" ]; then out=$(python3 \"$p\" stop 2>/dev/null) && printf '%s\\n' \"$out\" || printf '%s\\n' '{\"decision\":\"block\",\"reason\":\"process-gate: hook упал — fail-closed; проверь вручную: process-gate.py validate-artifacts\"}'; exit 0; fi; done; printf '%s\\n' '{\"decision\":\"block\",\"reason\":\"process-gate: hook script not found — fail-closed\"}'",
           "timeout": 10
         }
       ]
@@ -46,11 +77,11 @@
   ],
   "PreCompact": [
     {
-      "matcher": "manual|auto",
+      "matcher": "",
       "hooks": [
         {
           "type": "command",
-          "command": "python3 \"$CLAUDE_PLUGIN_ROOT/hooks/process-gate.py\" precompact || python3 \"$PLUGIN_ROOT/hooks/process-gate.py\" precompact || python3 ./hooks/process-gate.py precompact || bash \"$CLAUDE_PLUGIN_ROOT/hooks/pre-compact.sh\" || bash \"$PLUGIN_ROOT/hooks/pre-compact.sh\" || bash ./hooks/pre-compact.sh || true",
+          "command": "for p in \"$CLAUDE_PLUGIN_ROOT/hooks/process-gate.py\" \"$PLUGIN_ROOT/hooks/process-gate.py\" ./hooks/process-gate.py; do if [ -f \"$p\" ]; then out=$(python3 \"$p\" precompact 2>/dev/null); rc=$?; [ $rc -ne 0 ] && exit $rc; [ -n \"$out\" ] && printf '%s\\n' \"$out\"; exit 0; fi; done; bash \"$CLAUDE_PLUGIN_ROOT/hooks/pre-compact.sh\" || bash \"$PLUGIN_ROOT/hooks/pre-compact.sh\" || bash ./hooks/pre-compact.sh || exit 1",
           "timeout": 10
         }
       ]
@@ -61,8 +92,8 @@
       "hooks": [
         {
           "type": "command",
-          "command": "bash \"$CLAUDE_PLUGIN_ROOT/hooks/post-compact.sh\" || bash \"$PLUGIN_ROOT/hooks/post-compact.sh\" || bash ./hooks/post-compact.sh || true",
-          "timeout": 5
+          "command": "for p in \"$CLAUDE_PLUGIN_ROOT/hooks/process-gate.py\" \"$PLUGIN_ROOT/hooks/process-gate.py\" ./hooks/process-gate.py; do if [ -f \"$p\" ]; then out=$(python3 \"$p\" postcompact 2>/dev/null) && printf '%s\\n' \"$out\" || printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"PostCompaction\",\"additionalContext\":\"process-gate: hook error — после компакции восстанови состояние: прочитай .devin/emergency-checkpoint.md / CHECKPOINT.md и сверь git status\"}}'; exit 0; fi; done; bash \"$CLAUDE_PLUGIN_ROOT/hooks/post-compact.sh\" || bash \"$PLUGIN_ROOT/hooks/post-compact.sh\" || bash ./hooks/post-compact.sh || printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"PostCompaction\",\"additionalContext\":\"process-gate: hook script not found — после компакции восстанови состояние из CHECKPOINT.md вручную\"}}'",
+          "timeout": 10
         }
       ]
     }

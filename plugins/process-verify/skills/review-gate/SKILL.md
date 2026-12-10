@@ -8,6 +8,18 @@ description: >
   проекта. Триггеры: "ревью", "этап готов", "независимая проверка",
   "спека против источника", "проверь факты", "архитектура готова",
   "GDD", "TDD", "Core", "перед approval", "перед done".
+activation:
+  class: enforced
+  priority: 60
+  task_types: [review, implementation, architecture]
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
+  guidance:
+    - "Независимое ревью обязательно перед done: reviewer/plan-reviewer сабагент через /process-verify:review-gate; self-review не засчитывается."
 ---
 
 # Review Gate

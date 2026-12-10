@@ -2,6 +2,16 @@
 name: addressables
 description: >
   Async-загрузка ассетов вместо Resources.Load
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Addressables

@@ -5,6 +5,16 @@ description: >
   архитектура условий победы/поражения, хуки мета-цикла, настраиваемая сложность, пейсинг и
   тайминги энкаунтеров. Формат DESIGN INTENT: INTENT/WRONG/RIGHT/SCAFFOLD/DESIGN HOOK. Основано на
   Unity 6.3 LTS.
+activation:
+  class: reference
+  priority: 0
+  task_types: []
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
 ---
 
 # Game Loop & Progression -- Design Translation Patterns

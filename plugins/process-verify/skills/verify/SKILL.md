@@ -7,6 +7,18 @@ description: >
   самый узкий покрывающий прогон и отчитывается, что проверено, а что
   нет. Триггеры: "verify", "проверь изменения", "докажи что работает",
   "запусти проверки".
+activation:
+  class: enforced
+  priority: 60
+  task_types: [testing, implementation, debug]
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
+  guidance:
+    - "Done — только с реальной проверкой: собственные команды проекта, самый узкий покрывающий прогон, отчёт «что проверено/что нет»: /process-verify:verify."
 ---
 
 # Verify

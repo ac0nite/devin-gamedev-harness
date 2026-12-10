@@ -4,6 +4,18 @@ description: >
   Использовать, когда фиче, системе или решению нужна лёгкая документация — GDD-lite на страницу,
   ADR или таблица AC-сценариев. Триггер: просьбы задокументировать дизайн, зафиксировать решение,
   определить критерии приёмки.
+activation:
+  class: enforced
+  priority: 50
+  task_types: [design, docs]
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
+  guidance:
+    - "Лёгкая документация фичи — GDD-lite/ADR/AC-таблица из /process-story:design-lite, не полный GDD."
 ---
 
 # Design Lite

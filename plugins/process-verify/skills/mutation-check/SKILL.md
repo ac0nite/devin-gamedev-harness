@@ -6,6 +6,18 @@ description: >
   доказать, что тесты реально ловят регрессии. Триггеры: "мутацион",
   "проверь что тесты ловят", или после зелёного baseline при сомнениях
   в силе тестов.
+activation:
+  class: manual
+  priority: 40
+  task_types: [testing]
+  packages: []
+  namespaces: []
+  path_patterns: []
+  symbols: []
+  conflicts: []
+  negative_triggers: []
+  guidance:
+    - "Мутационное тестирование — явный вызов: /process-verify:mutation-check."
 ---
 
 # Mutation Check

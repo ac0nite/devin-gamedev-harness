@@ -2,6 +2,19 @@
 name: messagepack
 description: >
   Бинарная сериализация, mature fallback к MemoryPack
+activation:
+  class: routed
+  priority: 80
+  task_types: [implementation, refactor, serialization, save-system, networking]
+  packages: [messagepack]
+  namespaces: [MessagePack]
+  symbols: [MessagePackObject, MessagePackSerializer, KeyAttribute]
+  conflicts: [lib-memorypack]
+  negative_triggers: [json-only]
+  guidance:
+    - "Бинарная сериализация проекта — MessagePack-CSharp: [MessagePackObject] + [Key(index)] на полях; индексы — контракт, переиспользовать нельзя."
+    - "Serialize/Deserialize — MessagePackSerializer.Serialize/Deserialize<T>; Contractless — только для внутреннего кода."
+    - "Детали: /lib-messagepack:messagepack."
 ---
 
 # MessagePack-CSharp
