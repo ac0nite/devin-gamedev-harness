@@ -1628,6 +1628,12 @@ def prompt_context(state):
             "исходный prompt, следующий шаг, pending), сверь branch/HEAD/"
             "dirty с git status, затем /process-story:restore или запиши "
             "валидный CHECKPOINT.md — переход restored снимет флаг.")
+        _comp_n = int(state.get("compactions_since_checkpoint") or 0)
+        if _comp_n >= 2:
+            lines.append(
+                f"DEGRADED-STATE: {_comp_n} компакций без нового "
+                "checkpoint — состояние деградирует; после restore "
+                "рассмотри /process-story:session-handoff в новую сессию.")
     lines.extend([
         "Plan/Ask: выполняй все read-only gates полностью, но не изменяй проект. Если запись артефакта или run_subagent технически недоступны, явно пометь gate=pending и назови ограничение режима; не выдавай процесс как выполненный.",
         "Пользовательские overrides: «без harness» / «без лишних шагов» / «просто сделай» — процесс выкл для prompt; «без субагентов» — subagent gate выкл; «без ревью» — review gate выкл; «process:strict» — все gates обязательны без pending; «process:manual» — напоминания без блокировок. Overrides действуют только на process gates.",
@@ -2834,6 +2840,12 @@ def _promote_compaction_pending(state, payload):
                      "PreCompact-snapshot",
               session_id=payload.get("session_id"),
               prompt_id=payload.get("prompt_id"))
+    if state["needs_restore"] and n >= 2:
+        log_event("degraded-state", hook="prompt", decision="warn",
+                  compactions_since_checkpoint=n,
+                  reason="повторные компакции без нового checkpoint",
+                  session_id=payload.get("session_id"),
+                  prompt_id=payload.get("prompt_id"))
     return bool(state["needs_restore"])
 
 

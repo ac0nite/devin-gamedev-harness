@@ -1643,6 +1643,28 @@ def main():
                                 "compaction-pending-cleared")]
     check("p5r:legacy-no-promotion-events", not ev, "")
 
+    # 34j. Вторая компакция без нового checkpoint на пути промоции
+    # (PostCompaction не доставлен — основной путь в ACP): счётчик 2,
+    # degraded-state событие обязано логироваться и с промоции, как это
+    # делает handle_postcompact.
+    prdeg = Proj()
+    sdeg = {"session_id": "rr10"}
+    prdeg.call("prompt", {**sdeg,
+               "prompt": "реализуй фикс, без субагентов, без ревью"})
+    prdeg.call("precompact", sdeg)
+    prdeg.call("prompt", {**sdeg, "prompt": "который час?"})
+    prdeg.call("precompact", sdeg)
+    prdeg.call("prompt", {**sdeg, "prompt": "ещё раз: который час?"})
+    st = st_of(prdeg)
+    check("p5r:degraded-on-promote-counter",
+          st.get("compactions_since_checkpoint") == 2
+          and st.get("needs_restore") is True, json.dumps(st)[:250])
+    ev = [e for e in prdeg.events() if e.get("event") == "degraded-state"]
+    check("p5r:degraded-on-promote-event",
+          bool(ev) and ev[-1].get("hook") == "prompt"
+          and ev[-1].get("decision") == "warn",
+          json.dumps(ev)[-200:])
+
     print(f"process-gate-selftest: {len(passed)} passed, "
           f"{len(failed)} failed, {len(skipped)} skipped")
     for sk in skipped:
