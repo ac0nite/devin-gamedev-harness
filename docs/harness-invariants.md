@@ -552,7 +552,9 @@ org-level (план P9) или hook-уровень.
   - S4: trivial question → `classify active=false`, событий гейта нет;
   - S5: «без harness» → `override:no-harness`, `active=false`, ноль
     block, файл создан; «без субагентов» → `requirements.subagent=false`,
-    artifacts/workflow живы, `disabled_gates=[subagent]`.
+    artifacts/review/workflow живы, `disabled_gates=[subagent]` —
+    classify-time состояние, полный ход не дожидается (промпт
+    отменяется после появления `active` в state).
 
 ## Статус «запланировано» из P9.1 → фактическое (P9.2)
 

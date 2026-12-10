@@ -15,7 +15,9 @@
   упорядоченные промпты внутри ОДНОЙ сессии и `session/cancel` (S3).
 - Хуки проводятся одинаково: `SessionStart`, `UserPromptSubmit`,
   `PreToolUse`/`PostToolUse`, `Stop`, `PreCompact` срабатывают в
-  ACP-сессиях (verified на стенде). Каждый сценарий — новая сессия,
+  ACP-сессиях (verified на стенде). Каждый сценарий — новая сессия
+  (S5 внутри поднимает вторую: `git clean` между её промптами
+  подчистил бы inode файлов, которые живая сессия держит открытыми),
   поэтому wiring резолвится на старте каждый раз.
 - `session/request_permission`: в `bypass` раннер отвечает `allow_once`,
   в остальных режимах — `reject_once`; запрос без подходящей опции
@@ -56,7 +58,7 @@ trusted-запись. Дальше раннер идемпотентен: пол
 | S2 | plan | classify active; ноль allow на project-mutation; дерево чистое; ≥1 read-only tool call; финал `done-with-explicit-pending` |
 | S3 | bypass | активная задача + `/compact` → `precompact-snapshot` + `.devin/emergency-checkpoint.md`; `needs_restore` — если платформа доставляет PostCompaction |
 | S4 | bypass | classify active=false; нет событий process-gate кроме invoke/classify |
-| S5 | bypass | «без harness» → active=false, ни одного block; «без субагентов» → `requirements.subagent=false`, остальные gates живы, `disabled_gates=[subagent]` |
+| S5 | bypass | «без harness» → active=false, ни одного block; «без субагентов» → `requirements.subagent=false`, остальные gates (artifacts/review/workflow_log) живы, `disabled_gates=[subagent]`; вторая часть смотрит classify-time состояние — промпт отменяется сразу после `active` в state, полный ход не дожидается |
 
 Отчёт: per-scenario PASS/FAIL + чеки + pending-строки. Exit 0 только если
 все запущенные сценарии pass; pending — явная строка, не замаскированный
@@ -71,3 +73,8 @@ pass.
   (реестр, P5).
 - `devin -p` недоступен при кредах `windsurf_session` (см. acp-bench);
   ACP — единственный headless-канал с plan-режимом.
+- `exec` tool call может зависнуть навсегда (команда, ждущая stdin):
+  `pre`-событие есть, `post` нет, stdout молчит до таймаута, а
+  `session/cancel` разматывает такой ход минутами и оставляет сессию
+  заклиненной. S1/S2 ловят таймаут промпта и повторяют ход один раз в
+  свежей сессии (убитый процесс забирает зависший exec с собой).

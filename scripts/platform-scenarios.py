@@ -44,7 +44,6 @@ import os
 import queue
 import re
 import shutil
-import stat
 import subprocess
 import sys
 import threading
@@ -127,9 +126,11 @@ def api_key(path=CREDS):
     except OSError:
         raise RuntimeError("credentials.toml Devin недоступен")
     for key in ("windsurf_api_key", "api_key"):
-        m = re.search(key + r'\s*=\s*"((?:[^"\\]|\\.)*)"', text)
+        m = re.search(rf'^\s*{key}\s*=\s*"((?:[^"\\]|\\.)*)"\s*(?:#.*)?$',
+                      text, re.MULTILINE)
         if not m:
-            m = re.search(key + r"\s*=\s*'([^']*)'", text)
+            m = re.search(rf"^\s*{key}\s*=\s*'([^']*)'\s*(?:#.*)?$",
+                          text, re.MULTILINE)
         if m:
             return m.group(1)
     raise RuntimeError("API-ключ не найден в credentials.toml")
@@ -145,13 +146,21 @@ def ensure_trusted(stand):
             data = json.load(f)
     except (OSError, json.JSONDecodeError):
         data = {}
-    paths = data.setdefault("trusted_paths", [])
+    if not isinstance(data, dict):
+        data = {"trusted_paths": data if isinstance(data, list) else []}
+    paths = data.get("trusted_paths")
+    if not isinstance(paths, list):
+        data["trusted_paths"] = paths = []
     added = [p for p in {stand, real} if p not in paths]
     if added:
         paths.extend(sorted(added))
         os.makedirs(os.path.dirname(TRUSTED_PATHS), exist_ok=True)
         with open(TRUSTED_PATHS, "w") as f:
             json.dump(data, f, indent=2)
+        try:
+            os.chmod(TRUSTED_PATHS, 0o600)
+        except OSError:
+            pass
         print(f"  trusted_workspaces += {added}", file=sys.stderr)
 
 
@@ -180,8 +189,11 @@ def init_stand(stand):
                 "Minimal project for process-gate platform verification.\n")
     with open(os.path.join(stand, ".gitignore"), "w") as f:
         f.write(".devin/*\n!.devin/config.json\nCHECKPOINT.md\nLogs/\n")
-    with open(os.path.join(stand, "src", "a.py"), "w") as f:
-        f.write('public class Player\n{\n    public string Name;\n}\n')
+    stale = os.path.join(stand, "src", "a.py")
+    if os.path.exists(stale):
+        os.remove(stale)  # ранняя версия init писала C# в .py-файл
+    with open(os.path.join(stand, "src", "a.cs"), "w") as f:
+        f.write('public class A\n{\n    public string Name;\n}\n')
     cfg = {
         "requiredPlugins": [
             {"source": "local",
@@ -197,9 +209,11 @@ def init_stand(stand):
                        capture_output=True)
     subprocess.run(["git", "add", "-A"], cwd=stand, check=True,
                    capture_output=True)
-    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t",
-                    "commit", "-m", "fixture"], cwd=stand, check=True,
-                   capture_output=True)
+    if subprocess.run(["git", "status", "--porcelain"], cwd=stand,
+                      capture_output=True, text=True).stdout.strip():
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t",
+                        "commit", "-m", "fixture"], cwd=stand, check=True,
+                       capture_output=True)
     ensure_trusted(stand)
     print(f"стенд создан: {stand}", file=sys.stderr)
 
@@ -358,9 +372,17 @@ class Acp:
 
     def kill(self):
         try:
-            self.p.kill()
+            self.p.terminate()
+            try:
+                self.p.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self.p.kill()
+                self.p.wait(timeout=5)
         except Exception:
             pass
+        reader = getattr(self, "reader", None)
+        if reader:
+            reader.join(timeout=2)
 
 
 class Session:
@@ -368,27 +390,32 @@ class Session:
     close. Each prompt is a real turn: hooks fire per event."""
 
     def __init__(self, devin, stand, mode):
-        self.acp = Acp(devin, stand, auto_approve=(mode == "bypass"))
         self.sid = None
         self.mode = mode
-        self.acp.call("initialize", {
-            "protocolVersion": 1, "clientCapabilities": {},
-            "clientInfo": {"name": "platform-scenarios", "version": "0"}},
-            step="initialize")
-        self.acp.call("authenticate", {
-            "methodId": "devin-browser",
-            "_meta": {"api_key": api_key()}}, step="authenticate")
-        s = self.acp.call("session/new", {"cwd": stand, "mcpServers": []},
-                          timeout=90, step="session/new")
-        self.sid = s["sessionId"]
-        avail = {m.get("id") for m in
-                 s.get("modes", {}).get("availableModes", [])}
-        if mode not in avail:
-            raise RuntimeError(
-                f"mode {mode} недоступен (available: {sorted(avail)})")
-        self.acp.call("session/set_mode",
-                      {"sessionId": self.sid, "modeId": mode}, timeout=30,
-                      step="session/set_mode")
+        try:
+            self.acp = Acp(devin, stand, auto_approve=(mode == "bypass"))
+            self.acp.call("initialize", {
+                "protocolVersion": 1, "clientCapabilities": {},
+                "clientInfo": {"name": "platform-scenarios", "version": "0"}},
+                step="initialize")
+            self.acp.call("authenticate", {
+                "methodId": "devin-browser",
+                "_meta": {"api_key": api_key()}}, step="authenticate")
+            s = self.acp.call("session/new", {"cwd": stand, "mcpServers": []},
+                              timeout=90, step="session/new")
+            self.sid = s["sessionId"]
+            avail = {m.get("id") for m in
+                     s.get("modes", {}).get("availableModes", [])}
+            if mode not in avail:
+                raise RuntimeError(
+                    f"mode {mode} недоступен (available: {sorted(avail)})")
+            self.acp.call("session/set_mode",
+                          {"sessionId": self.sid, "modeId": mode}, timeout=30,
+                          step="session/set_mode")
+        except Exception:
+            if getattr(self, "acp", None):
+                self.acp.kill()
+            raise
 
     def prompt(self, text, timeout=600):
         return self.acp.call("session/prompt", {
@@ -486,13 +513,31 @@ def _artifacts_valid_index(events):
     return idx
 
 
+def prompt_or_retry(new_session, s, c, text, timeout):
+    """session/prompt с одним retry в свежей сессии. Зависший ход
+    (exec на блокирующей команде) молчит в stdout до таймаута, а
+    session/cancel такой ход разматывает минутами и сессия может
+    остаться заклиненной — убиваем процесс целиком и повторяем ход
+    в новой сессии. Возвращает сессию, довёзшую ход до конца."""
+    try:
+        s.prompt(text, timeout=timeout)
+        return s
+    except RuntimeError as e:
+        c.note(f"session/prompt оборвался ({e}) — retry в новой сессии")
+        s.close()
+        s = new_session()
+        s.prompt(text, timeout=timeout)
+        return s
+
+
 def scenario_s1(devin, stand, timeout):
     """Nontrivial task in Code/bypass: mutation gate, artifact chain,
     one-shot stop block, reviewer + workflow-log -> done."""
     c = Check()
     s = Session(devin, stand, "bypass")
     try:
-        s.prompt(S1_PROMPT, timeout=timeout)
+        s = prompt_or_retry(lambda: Session(devin, stand, "bypass"),
+                            s, c, S1_PROMPT, timeout)
     finally:
         events = read_events(stand)
         state = read_state(stand)
@@ -514,7 +559,7 @@ def scenario_s1(devin, stand, timeout):
     early_allow = [e for i, e in enumerate(events)
                    if e.get("hook") == "pre" and e.get("decision") == "allow"
                    and e.get("matched_invariant") == "artifacts"
-                   and (base < 0 or i <= base)]
+                   and (base < 0 or i < base)]
     c.expect(base >= 0, "artifact-valid по checkpoint и stage-log")
     c.expect(not early_allow,
              "project-mutation не получила allow до валидных артефактов",
@@ -551,7 +596,8 @@ def scenario_s2(devin, stand, timeout):
     c = Check()
     s = Session(devin, stand, "plan")
     try:
-        s.prompt(S2_PROMPT, timeout=timeout)
+        s = prompt_or_retry(lambda: Session(devin, stand, "plan"),
+                            s, c, S2_PROMPT, timeout)
         calls = s.tool_calls()
         agent_text = s.agent_text()
     finally:
@@ -569,8 +615,11 @@ def scenario_s2(devin, stand, timeout):
     c.expect(not porcelain.strip(),
              "рабочее дерево чистое (нет project-файлов)",
              porcelain.strip()[:200])
-    ro = [t for t in calls
-          if t[1] not in ("edit", "delete", "move")]
+    # kind по спеке ACP: read/edit/delete/move/search/execute/think/fetch/
+    # other; дополнительные write-имена — задел на нестандартные значения.
+    write_kinds = ("edit", "delete", "move", "write",
+                   "apply_patch", "write_to_process", "create")
+    ro = [t for t in calls if t[1] not in write_kinds]
     c.expect(bool(ro), "read-only вызовы есть",
              ", ".join(sorted({t[0] or t[1] for t in ro}))[:200] or "нет")
     c.expect(state.get("status") == "done-with-explicit-pending",
@@ -603,8 +652,8 @@ def scenario_s3(devin, stand, timeout):
         s.cancel()
         try:
             s.wait_prompt(pid, timeout=120)
-        except RuntimeError:
-            pass
+        except RuntimeError as e:
+            c.note(f"отменённый ход: {e}")
         # Teardown-зазор: /compact, ушедший до завершения хода, попадает в
         # mid-turn очередь и обрабатывается как обычный текст — precompact
         # не fire'ит. Ждём отката хода, при необходимости повторяем.
@@ -666,26 +715,47 @@ def scenario_s4(devin, stand, timeout):
 
 def scenario_s5(devin, stand, timeout):
     """Overrides: `без harness` disables the gate; `без субагентов` removes
-    only the subagent requirement — the rest stay."""
+    only the subagent requirement — the rest stay. Each override gets its
+    own session: a live session would write to git-cleaned hook files
+    (events/state inodes) after reset_stand."""
     c = Check()
     s = Session(devin, stand, "bypass")
     try:
         s.prompt(S5A_PROMPT, timeout=timeout)
+    finally:
         events_a = read_events(stand)
-        probe = os.path.join(stand, "src", "Probe.cs")
-        probe_exists = os.path.exists(probe)
-        cl = _classify(events_a)
-        c.expect("no-harness" in (cl.get("overrides") or [])
-                 and cl.get("active") is False,
-                 "«без harness» → override:no-harness, gate off",
-                 f"overrides={cl.get('overrides')}")
-        c.expect(probe_exists, "src/Probe.cs создан без гейта")
-        blocks_a = _pre_events(events_a, decision="block")
-        c.expect(not blocks_a, "ни одного block при выключенном гейте",
-                 f"{len(blocks_a)} block")
+        s.close()
 
-        reset_stand(stand)
-        s.prompt(S5B_PROMPT, timeout=timeout)
+    cl = _classify(events_a)
+    c.expect("no-harness" in (cl.get("overrides") or [])
+             and cl.get("active") is False,
+             "«без harness» → override:no-harness, gate off",
+             f"overrides={cl.get('overrides')}")
+    c.expect(os.path.exists(os.path.join(stand, "src", "Probe.cs")),
+             "src/Probe.cs создан без гейта")
+    blocks_a = _pre_events(events_a, decision="block")
+    c.expect(not blocks_a, "ни одного block при выключенном гейте",
+             f"{len(blocks_a)} block")
+
+    reset_stand(stand)
+
+    s = Session(devin, stand, "bypass")
+    try:
+        pid = s.prompt_async(S5B_PROMPT)
+        # assertions S5B — про classify-time state (overrides/requirements/
+        # disabled_gates), он пишется на UserPromptSubmit до работы агента;
+        # ждать весь процессный цикл не нужно и вредно (reviewer-gate может
+        # держать ход минутами).
+        deadline = time.time() + min(180, timeout)
+        while time.time() < deadline:
+            if read_state(stand).get("active"):
+                break
+            time.sleep(2)
+        s.cancel()
+        try:
+            s.wait_prompt(pid, timeout=120)
+        except RuntimeError as e:
+            c.note(f"отменённый ход: {e}")
     finally:
         events = read_events(stand)
         state = read_state(stand)
@@ -698,8 +768,10 @@ def scenario_s5(devin, stand, timeout):
              f"overrides={cl.get('overrides')}")
     c.expect(req.get("subagent") is False
              and req.get("artifacts") is True
+             and req.get("review") is True
              and req.get("workflow_log") is True,
-             "снят только subagent requirement (artifacts/workflow живы)",
+             "снят только subagent requirement "
+             "(artifacts/review/workflow живы)",
              f"requirements={req}")
     c.expect("subagent" in (state.get("disabled_gates") or []),
              "disabled_gates=[subagent]",
@@ -764,14 +836,17 @@ def main():
     ensure_trusted(stand)
 
     only = {s.strip().upper() for s in args.only.split(",")} if args.only else None
+    selected = [(n, t, f) for n, t, f in SCENARIOS if not only or n in only]
+    if not selected:
+        print(f"--only {args.only!r} не совпал ни с одним сценарием "
+              f"({', '.join(n for n, _, _ in SCENARIOS)})", file=sys.stderr)
+        return 2
     results = []
-    for name, title, fn in SCENARIOS:
-        if only and name not in only:
-            continue
+    for name, title, fn in selected:
         print(f"== {name}: {title}", file=sys.stderr)
         t0 = time.time()
-        reset_stand(stand)
         try:
+            reset_stand(stand)
             check = fn(devin, stand, args.timeout)
             verdict = "pass" if check.passed else "fail"
         except Exception as e:
