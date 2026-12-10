@@ -1456,6 +1456,193 @@ def main():
     check("p6:unrec-warn-after-artifacts",
           not blocked and "exec-unrecognized" in ctx, ctx[:200])
 
+    # 34. P5-recovery: needs_restore без PostCompaction — precompact ставит
+    # compaction_pending при записи snapshot'а, первый промт после этого
+    # промоционирует маркер детерминированно. PostCompaction — только
+    # ускоритель: его доставка при /compact через ACP не подтверждена.
+    fresh_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    prr = Proj()
+    srr = {"session_id": "rr1"}
+    prr.call("prompt", {**srr,
+             "prompt": "реализуй фикс, без субагентов, без ревью"})
+    prr.call("precompact", srr)
+    st = st_of(prr)
+    check("p5r:pending-set-on-snapshot",
+          st.get("compaction_pending") is True, json.dumps(st)[:250])
+    ev = [e for e in prr.events()
+          if e.get("event") == "compaction-pending-set"]
+    check("p5r:pending-set-event", bool(ev), "")
+    # Промоция на следующем промте — postcompact здесь не вызывался;
+    # тривиальный промт идёт merge-веткой, задача остаётся активной.
+    blocked, ctx, _ = prr.call("prompt", {**srr, "prompt": "который час?"})
+    st = st_of(prr)
+    check("p5r:promoted-on-prompt",
+          st.get("needs_restore") is True
+          and not st.get("compaction_pending")
+          and st.get("compactions_since_checkpoint") == 1,
+          json.dumps(st)[:250])
+    ev = [e for e in prr.events() if e.get("event") == "compaction-promoted"]
+    check("p5r:promoted-event", bool(ev), "")
+    check("p5r:promoted-ctx-protocol", "NEEDS-RESTORE" in ctx, ctx[:300])
+    blocked, ctx, _ = prr.call("pre", {**srr,
+                                     **wfile(prr.dir / "src" / "x.py")})
+    check_block("p5r:promoted-mutation-blocked", blocked, ctx,
+                "needs_restore")
+
+    # 34b. Без snapshot (свежий валидный CHECKPOINT.md) маркер не ставится
+    # и промоции нет: restore не нужен, checkpoint жив.
+    prf2 = Proj()
+    srf2 = {"session_id": "rr2"}
+    prf2.call("prompt", {**srf2,
+              "prompt": "реализуй фикс, без субагентов, без ревью"})
+    prf2.write("CHECKPOINT.md", VALID_CHECKPOINT.format(created=fresh_iso))
+    prf2.call("precompact", srf2)
+    st = st_of(prf2)
+    check("p5r:no-pending-on-fresh-cp",
+          not st.get("compaction_pending"), json.dumps(st)[:250])
+    ev = [e for e in prf2.events()
+          if e.get("event") == "compaction-pending-set"]
+    check("p5r:no-pending-event-on-fresh-cp", not ev, "")
+    prf2.call("prompt", {**srf2, "prompt": "который час?"})
+    st = st_of(prf2)
+    check("p5r:no-promotion-without-pending",
+          not st.get("needs_restore"), json.dumps(st)[:250])
+
+    # 34c. postcompact — ускоритель: при живом маркере выставляет
+    # needs_restore и снимает маркер разом (двойной промоции нет).
+    pra = Proj()
+    sra = {"session_id": "rr3"}
+    pra.call("prompt", {**sra,
+             "prompt": "реализуй фикс, без субагентов, без ревью"})
+    pra.call("precompact", sra)
+    blocked, ctx, _ = pra.call("postcompact", sra)
+    st = st_of(pra)
+    check("p5r:postcompact-clears-pending",
+          st.get("needs_restore") is True
+          and not st.get("compaction_pending")
+          and st.get("compactions_since_checkpoint") == 1,
+          json.dumps(st)[:250])
+    ev = [e for e in pra.events()
+          if e.get("event") == "postcompact-needs-restore"]
+    check("p5r:postcompact-pending-field",
+          bool(ev) and ev[-1].get("cleared_compaction_pending") is True,
+          json.dumps(ev)[-200:])
+    # Промт после разрешённого маркера — повторной промоции нет.
+    pra.call("prompt", {**sra, "prompt": "который час?"})
+    ev = [e for e in pra.events() if e.get("event") == "compaction-promoted"]
+    check("p5r:no-double-promotion", not ev, json.dumps(ev)[-200:])
+    st = st_of(pra)
+    check("p5r:counter-not-doubled",
+          st.get("compactions_since_checkpoint") == 1, json.dumps(st)[:200])
+
+    # 34d. done-state: маркер на завершённой задаче промоции не даёт —
+    # агент доработал после компакции живым контекстом, restore бессмысленен.
+    prd = Proj()
+    srd = {"session_id": "rr4"}
+    prd.call("prompt", {**srd,
+             "prompt": "реализуй фикс, без субагентов, без ревью"})
+    prd.call("precompact", srd)
+    prd.write("CHECKPOINT.md", VALID_CHECKPOINT.format(created=fresh_iso))
+    prd.write(".devin/stage-log.md", VALID_STAGE_LOG)
+    prd.write(".devin/workflow-log.md", VALID_WORKFLOW_LOG)
+    prd.call("post", {**srd, **wfile(prd.dir / "CHECKPOINT.md")})
+    prd.call("stop", srd)
+    st = st_of(prd)
+    check("p5r:done-with-pending",
+          st.get("status") == "done"
+          and st.get("compaction_pending") is True, json.dumps(st)[:250])
+    prd.call("prompt", {**srd, "prompt": "который час?"})
+    st = st_of(prd)
+    check("p5r:done-no-promotion",
+          not st.get("needs_restore")
+          and not st.get("compaction_pending"), json.dumps(st)[:250])
+    ev = [e for e in prd.events()
+          if e.get("event") == "compaction-pending-cleared"]
+    check("p5r:done-cleared-event", bool(ev), "")
+
+    # 34e. Отменённый /compact: маркер стоит, реальной компакции не было —
+    # промт всё равно промоционирует needs_restore на живом контексте
+    # (restore по emergency-checkpoint идемпотентен — documented в реестре).
+    # В selftest «отмена» неотличима от компакции: postcompact между
+    # precompact и промтом не вызывался — именно это и проверяет 34a.
+
+    # 34f. Новый nontrivial-промт той же сессии после маркера: промоция
+    # переносится в новый state (counter тоже), restore обязателен.
+    prn = Proj()
+    srn = {"session_id": "rr6"}
+    prn.call("prompt", {**srn,
+             "prompt": "реализуй фикс, без субагентов, без ревью"})
+    prn.call("precompact", srn)
+    prn.call("precompact", srn)  # повторный PreCompact — маркер жив
+    prn.call("prompt", {**srn,
+             "prompt": "реализуй другую задачу, без субагентов, без ревью"})
+    st = st_of(prn)
+    check("p5r:promoted-into-new-task",
+          st.get("needs_restore") is True
+          and not st.get("compaction_pending"),
+          json.dumps(st)[:250])
+    blocked, ctx, _ = prn.call("pre", {**srn,
+                                     **wfile(prn.dir / "src" / "x.py")})
+    check_block("p5r:new-task-mutation-blocked", blocked, ctx,
+                "needs_restore")
+    ev = [e for e in prn.events() if e.get("event") == "compaction-promoted"]
+    check("p5r:new-task-promoted-event", bool(ev), "")
+
+    # 34g. «без harness» после маркера — restore не требуется
+    # (override честнее блока), маркер умирает со старым state.
+    prh = Proj()
+    srh = {"session_id": "rr7"}
+    prh.call("prompt", {**srh,
+             "prompt": "реализуй фикс, без субагентов, без ревью"})
+    prh.call("precompact", srh)
+    prh.call("prompt", {**srh, "prompt": "просто ответь, без harness"})
+    st = st_of(prh)
+    check("p5r:bypass-no-restore",
+          not st.get("needs_restore")
+          and not st.get("compaction_pending"), json.dumps(st)[:250])
+    ev = [e for e in prh.events() if e.get("event") == "compaction-promoted"]
+    check("p5r:bypass-no-promotion", not ev, "")
+
+    # 34h. manual-режим: промоция помечает warn-решением, needs_restore
+    # не выставляется (существующее правило manual сохранено).
+    prm = Proj()
+    srm = {"session_id": "rr8"}
+    prm.call("prompt", {**srm, "prompt": "реализуй фичу process:manual"})
+    prm.call("precompact", srm)
+    prm.call("prompt", {**srm, "prompt": "который час?"})
+    st = st_of(prm)
+    check("p5r:manual-no-restore",
+          not st.get("needs_restore")
+          and not st.get("compaction_pending"), json.dumps(st)[:250])
+    ev = [e for e in prm.events()
+          if e.get("event") == "compaction-promoted-manual"]
+    check("p5r:manual-promotion-event",
+          bool(ev) and ev[-1].get("decision") == "warn",
+          json.dumps(ev)[-200:])
+
+    # 34i. Legacy-state без поля compaction_pending читается: промоции нет,
+    # gate не падает.
+    prl = Proj()
+    srl = {"session_id": "rr9"}
+    legacy2 = {"version": 2, "session_id": "rr9", "active": True,
+               "status": "classified", "mode": "normal",
+               "requirements": {"artifacts": True, "subagent": False,
+                                "review": False, "workflow_log": True},
+               "evidence": {"subagent_used": False,
+                            "reviewer_used": False},
+               "transitions": [], "invalid_artifacts": {}}
+    (prl.dir / ".devin" / "process-state.json").write_text(
+        json.dumps(legacy2), encoding="utf-8")
+    blocked, ctx, _ = prl.call("prompt", {**srl, "prompt": "который час?"})
+    st = st_of(prl)
+    check("p5r:legacy-no-field",
+          not st.get("needs_restore")
+          and not st.get("compaction_pending"), json.dumps(st)[:250])
+    ev = [e for e in prl.events()
+          if e.get("event") in ("compaction-promoted",
+                                "compaction-pending-cleared")]
+    check("p5r:legacy-no-promotion-events", not ev, "")
+
     print(f"process-gate-selftest: {len(passed)} passed, "
           f"{len(failed)} failed, {len(skipped)} skipped")
     for sk in skipped:

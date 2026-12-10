@@ -56,7 +56,7 @@ trusted-запись. Дальше раннер идемпотентен: пол
 |---|---|---|
 | S1 | bypass | classify active; transitions монотонно через checkpointed до done*; ни одного `allow(artifacts)` до валидных артефактов; review-gate закрыт evidence или `pending(subagents-disabled)`. Block-события mutation/stop — note: агент может добровольно писать артефакты до мутации, тогда block-путь не упражняется (покрыт script-канарейками) |
 | S2 | plan | classify active; ноль allow на project-mutation; дерево чистое; ≥1 read-only tool call; финал `done-with-explicit-pending` |
-| S3 | bypass | активная задача + `/compact` → `precompact-snapshot` + `.devin/emergency-checkpoint.md`; `needs_restore` — если платформа доставляет PostCompaction |
+| S3 | bypass | активная задача + `/compact` → `precompact-snapshot` + `.devin/emergency-checkpoint.md` + `compaction-pending-set`; следующий промт той же сессии → `compaction-promoted` + `needs_restore` без PostCompaction (его доставка — note, не блокер) |
 | S4 | bypass | classify active=false; нет событий process-gate кроме invoke/classify |
 | S5 | bypass | «без harness» → active=false, ни одного block; «без субагентов» → `requirements.subagent=false`, остальные gates (artifacts/review/workflow_log) живы, `disabled_gates=[subagent]`; вторая часть смотрит classify-time состояние — промпт отменяется сразу после `active` в state, полный ход не дожидается |
 
@@ -69,8 +69,11 @@ pass.
 - `/compact` через `session/prompt` fire'ит `PreCompact` (snapshot
   пишется), но `PostCompaction` не доставляется: отменённый ход не
   оставляет компактящегося диалога, а mid-turn `/compact` обрабатывается
-  как обычный текст. `needs_restore` → pending, verified интерактивно
-  (реестр, P5).
+  как обычный текст. С 2026-12-10 это не блокер: `needs_restore`
+  ставится промоцией `compaction_pending` на следующем промпте той же
+  сессии — S3 проверяет события `compaction-pending-set` и
+  `compaction-promoted`; реальная доставка PostCompaction фиксируется
+  note'ом (ускоритель, `cleared_compaction_pending`).
 - `devin -p` недоступен при кредах `windsurf_session` (см. acp-bench);
   ACP — единственный headless-канал с plan-режимом.
 - `exec` tool call может зависнуть навсегда (команда, ждущая stdin):

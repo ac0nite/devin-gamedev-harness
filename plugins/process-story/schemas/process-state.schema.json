@@ -141,7 +141,11 @@
     "emergency_checkpoint": {"type": "boolean"},
     "needs_restore": {
       "type": "boolean",
-      "description": "PostCompaction при активной задаче: мутации project-файлов блокируются до restore (вызов restore-skill или валидный свежий CHECKPOINT.md → переход 'restored' в transitions)."
+      "description": "Компакция при активной задаче: мутации project-файлов блокируются до restore (вызов restore-skill или валидный свежий CHECKPOINT.md → переход 'restored' в transitions). Ставится промоцией compaction_pending на UserPromptSubmit; PostCompaction — необязательный ускоритель."
+    },
+    "compaction_pending": {
+      "type": "boolean",
+      "description": "P5-recovery: PreCompact записал аварийный snapshot — следующий UserPromptSubmit промоционирует маркер в needs_restore (PostCompaction лишь снимает его раньше). Без snapshot флаг не ставится."
     },
     "compactions_since_checkpoint": {
       "type": "integer",

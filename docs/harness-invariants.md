@@ -99,18 +99,19 @@ guard-reachability — `manual`; остальные skills — default `referenc
 
 | Условие | Предикат | Уровень | Точка исполнения | Каналы обхода | Residual risk |
 |---|---|---|---|---|---|
-| Аварийный snapshot при активной задаче до компакции | `.devin/emergency-checkpoint.md` пишется hook'ом: frontmatter `emergency: true`, branch, полный HEAD sha, dirty-список `git status --porcelain`, status, pending-поля, `prompt_excerpt`, секция «Следующий шаг»; файл hook-owned — агенту запись запрещена | 2 | `write_emergency_checkpoint` (:1694) ← `handle_precompact` (:1785), wiring `hooks.json` `PreCompact`; события `emergency-checkpoint` (:1806) и `precompact-snapshot` (:1809, всегда, с числом полей и `trigger` manual/auto) | компакция в момент, когда state уже done → осознанный skip; snapshot — снимок git-фактов, рассуждения агента не захватываются | `trigger: auto` (auto-compaction) ещё не наблюдался на платформе → `pending(auto-compaction)` |
-| Свежий валидный checkpoint не дублирует snapshot | `created` в frontmatter CHECKPOINT.md > `started_epoch` задачи и `validate_checkpoint` без ошибок → snapshot не пишется | 2 | `_checkpoint_fresh_valid` (:1776); событие `precompact-fresh-checkpoint` (:1796) | — | формально валидный, но бессодержательный checkpoint проходит (семантика не проверяется — как у P1) |
-| Восстановление после компакции обязательно до мутаций | `state.needs_restore = true` ставится PostCompaction при активной незавершённой задаче; пока флаг стоит, мутации project-файлов → block с restore-протоколом; чтения и процессные файлы exempt | 2 | `handle_postcompact` (:1823, флаг :1850) + инъекция NEEDS-RESTORE протокола через `context("PostCompaction")`; `_needs_restore_gate` (:1258) в `handle_pre` | `process:manual`/`без harness` → warn без блока (override честнее блока); residual exec-каналы | если платформа не доставляет PostCompaction context — флаг и блок остаются, агент видит причину в block reason |
-| Restore засчитывается фактом, не декларацией | вызов skill `*restore*` (`RESTORE_SKILL_RE` :156) ИЛИ запись валидного свежего CHECKPOINT.md → `needs_restore=false`, `compactions_since_checkpoint=0`, переход `restored` + событие `restored` | 2 | `_handle_skill_tool` restore-ветка (:1284); post-hook на CHECKPOINT.md (:1529-1539); `_record_restored` (:1231) | — | агент может записать формально валидный checkpoint без реальной сверки — judgment-риск общий с P1 |
-| needs_restore переживает смену задачи в сессии | новый nontrivial-промпт той же сессии не стирает флаг: перенос `needs_restore`+`compactions_since_checkpoint` в новый state + событие `restore-pending-carried` | 2 | `handle_prompt` carry-блок (:1151-1164) | explicit `без harness` в новом промпте — designed override | новая сессия начинает чистый state — восстановление там через чтение emergency-checkpoint по inject-протоколу/session-handoff, не через флаг |
-| session-handoff только после валидного checkpoint | вызов skill `*handoff*` при отсутствии/невалидности CHECKPOINT.md → block с перечнем ошибок `validate_checkpoint` | 2 | `_handle_skill_tool` handoff-ветка (:1297-1318), `HANDOFF_SKILL_RE` :157; `skill` в matcher PreToolUse (hooks.json :35) | ручная генерация handoff-промта текстом без skill-вызова не перехватывается — advisory-граница | manual-режим → warn, не блок |
-| Повторные компакции без checkpoint → degraded | `compactions_since_checkpoint ≥ 2` → событие `degraded-state` + warning-строка в PostCompaction context с предложением `/process-story:session-handoff` (не блок — деградация, не ошибка) | 2 | счётчик :1845-1847, warning :1875-1884 | — | — |
+| Аварийный snapshot при активной задаче до компакции | `.devin/emergency-checkpoint.md` пишется hook'ом: frontmatter `emergency: true`, branch, полный HEAD sha, dirty-список `git status --porcelain`, status, pending-поля, `prompt_excerpt`, секция «Следующий шаг»; файл hook-owned — агенту запись запрещена. Вместе со snapshot ставится маркер `state.compaction_pending` — без snapshot маркера нет (restore не нужен, checkpoint жив) | 2 | `write_emergency_checkpoint` (:2709) ← `handle_precompact` (:2840), wiring `hooks.json` `PreCompact`; события `emergency-checkpoint` (:2867), `compaction-pending-set` (:2870) и `precompact-snapshot` (:2876, всегда, с числом полей и `trigger` manual/auto) | компакция в момент, когда state уже done → осознанный skip; snapshot — снимок git-фактов, рассуждения агента не захватываются | `trigger: auto` (auto-compaction) ещё не наблюдался на платформе → `pending(auto-compaction)` |
+| Свежий валидный checkpoint не дублирует snapshot | `created` в frontmatter CHECKPOINT.md > `started_epoch` задачи и `validate_checkpoint` без ошибок → snapshot не пишется и `compaction_pending` не ставится | 2 | `_checkpoint_fresh_valid` (:2791); событие `precompact-fresh-checkpoint` (:2851) | — | формально валидный, но бессодержательный checkpoint проходит (семантика не проверяется — как у P1) |
+| Восстановление после компакции обязательно до мутаций | `state.needs_restore = true` ставится промоцией `compaction_pending` на первом UserPromptSubmit после snapshot'а — детерминированно, доставка PostCompaction не требуется; доставленный PostCompaction — опциональный ускоритель той же установки (снимает маркер разом). Пока флаг стоит, мутации project-файлов → block с restore-протоколом; чтения и процессные файлы exempt | 2 | `_promote_compaction_pending` (:2800) ← `handle_prompt` (:1720-1725); NEEDS-RESTORE-протокол в `prompt_context` (:1623-1630) и merge-контексте (:1782-1787); ускоритель `handle_postcompact` (:2890, флаг :2921) + `context("PostCompaction")`; `_needs_restore_gate` (:2074) в `handle_pre` | `process:manual`/`без harness` → warn без блока (override честнее блока); residual exec-каналы; отменённый /compact (маркер без реальной компакции) → needs_restore на живом контексте — restore по emergency-checkpoint идемпотентен, принято и покрыто канарейкой | PostCompaction при /compact через ACP не доставлен (verified недоставка 2026-12-09) — enforcement на нём не стоит; реальная доставка — отдельное наблюдение (`cleared_compaction_pending` в postcompact-событиях), не блокер |
+| Restore засчитывается фактом, не декларацией | вызов skill `*restore*` (`RESTORE_SKILL_RE` :241) ИЛИ запись валидного свежего CHECKPOINT.md → `needs_restore=false`, `compactions_since_checkpoint=0`, переход `restored` + событие `restored` | 2 | `_handle_skill_tool` restore-ветка (:2100); post-hook на CHECKPOINT.md (:2537-2538); `_record_restored` (:2047) | — | агент может записать формально валидный checkpoint без реальной сверки — judgment-риск общий с P1 |
+| needs_restore переживает смену задачи в сессии | новый nontrivial-промпт той же сессии не стирает флаг: перенос `needs_restore`+`compactions_since_checkpoint` в новый state + событие `restore-pending-carried`; та же ветка переносит промоцию маркера — промпт после компакции стартует новую задачу с needs_restore | 2 | `handle_prompt` carry-блок (:1825-1837) + промоция `_promote_compaction_pending` (:2800) на `existing` до ветвления | explicit `без harness` в новом промпте — designed override | новая сессия начинает чистый state — восстановление там через чтение emergency-checkpoint по inject-протоколу/session-handoff, не через флаг |
+| session-handoff только после валидного checkpoint | вызов skill `*handoff*` при отсутствии/невалидности CHECKPOINT.md → block с перечнем ошибок `validate_checkpoint` | 2 | `_handle_skill_tool` handoff-ветка (:2116-2137), `HANDOFF_SKILL_RE` :242; `skill` в matcher PreToolUse (hooks.json :35) | ручная генерация handoff-промта текстом без skill-вызова не перехватывается — advisory-граница | manual-режим → warn, не блок |
+| Повторные компакции без checkpoint → degraded | `compactions_since_checkpoint ≥ 2` → событие `degraded-state` + warning-строка в PostCompaction context с предложением `/process-story:session-handoff` (не блок — деградация, не ошибка); счётчик растёт и на промоции, degraded-метка видна и в `restore_block_reason` (:2055-2061) | 2 | счётчик :2917-2919, warning :2955-2964 | — | — |
 
-Схема: `needs_restore` и `compactions_since_checkpoint` —
-`plugins/process-story/schemas/process-state.schema.json` (:102, :106).
-Переход `restored` — факт-переход в `transitions`, не статус STATE_ORDER
-(монотонность статусов не нарушается).
+Схема: `needs_restore`, `compaction_pending` и
+`compactions_since_checkpoint` —
+`plugins/process-story/schemas/process-state.schema.json` (:142, :146,
+:150). Переход `restored` — факт-переход в `transitions`, не статус
+STATE_ORDER (монотонность статусов не нарушается).
 
 ## Product invariants (P6) — shell coverage и паритет с repo-gate
 
@@ -465,6 +466,19 @@ org-level (план P9) или hook-уровень.
     приводил к «hook failed» → команда сделана молчаливой (см. §B);
   - pending: `trigger=auto` (автокомпакция) не воспроизведена —
     `pending(auto-compaction)`.
+- **P5-recovery, script-level** — 2026-12-10,
+  `scripts/process-gate-selftest.py` (блок 34): `compaction_pending`
+  ставится только при записи snapshot'а (свежий checkpoint → маркера
+  нет); первый промт после маркера → `needs_restore` + маркер снят +
+  `compactions_since_checkpoint=1` + NEEDS-RESTORE в контексте, мутация
+  блокируется — весь путь без PostCompaction; postcompact на живом
+  маркере → `needs_restore` + маркер снят разом
+  (`cleared_compaction_pending`), двойной промоции нет; done/inactive/
+  manual/«без harness» → без restore (`compaction-pending-cleared` /
+  `compaction-promoted-manual`); маркер на новой задаче той же сессии
+  переносится через carry; legacy-state без поля читается. Отменённый
+  /compact (маркер без реальной компакции) → `needs_restore` на живом
+  контексте — принято: restore по emergency-checkpoint идемпотентен.
 - **P4, script-level** — пройдено 2026-12-08,
   `scripts/process-gate-selftest.py`: 229 проверок (P4-блок — кейс 32):
   explore≠reviewer (каждый вид закрывает только свой gate), бит
@@ -549,7 +563,10 @@ org-level (план P9) или hook-уровень.
     decision=snapshot` + `.devin/emergency-checkpoint.md` от hook'а —
     **verified**; `PostCompaction` при `/compact` через ACP не
     доставляется (mid-turn `/compact` — обычный текст, отменённый ход не
-    компактится) → `needs_restore` остаётся `pending(manual-compaction)`;
+    компактится) — с 2026-12-10 это наблюдение, а не блокер: маркер
+    `compaction_pending` промоционируется в `needs_restore` следующим
+    промптом той же сессии (S3 проверяет `compaction-pending-set` и
+    `compaction-promoted`);
   - S4: trivial question → `classify active=false`, событий гейта нет;
   - S5: «без harness» → `override:no-harness`, `active=false`, ноль
     block, файл создан; «без субагентов» → `requirements.subagent=false`,

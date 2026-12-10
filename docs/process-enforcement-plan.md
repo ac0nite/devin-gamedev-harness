@@ -452,16 +452,23 @@ background `launched`, «no API providers» — не транзиент) —
 
 ## P5 — compaction recovery и handoff
 
-Статус: реализовано 2026-12-08. Режимы `precompact`/`postcompact` —
+Статус: реализовано 2026-12-08; recovery-зависимость от PostCompaction
+снята 2026-12-10. Режимы `precompact`/`postcompact` —
 `plugins/process-story/hooks/process-gate.py`, wiring `PreCompact`/
 `PostCompaction`/`skill` в `plugins/process-story/hooks.json`, поля
-`needs_restore`/`compactions_since_checkpoint` —
-`schemas/process-state.schema.json`. Канарейки —
-`scripts/process-gate-selftest.py` (181 проверка). Предикаты и
-платформенная верификация (`/compact` на стенде, полный цикл
+`needs_restore`/`compaction_pending`/`compactions_since_checkpoint` —
+`schemas/process-state.schema.json`. `needs_restore` ставится без
+PostCompaction: `precompact` при записи emergency-snapshot помечает
+`compaction_pending`, первый промт после компакции промоционирует маркер
+(`_promote_compaction_pending`); PostCompaction — опциональный
+ускоритель той же установки, его недоставка через ACP verified, но
+enforcement на ней не стоит. Канарейки —
+`scripts/process-gate-selftest.py` (блок 34 — путь без PostCompaction).
+Предикаты и платформенная верификация (`/compact` на стенде, полный цикл
 snapshot→needs_restore→carry→restored) — `docs/harness-invariants.md`,
 раздел «Product invariants (P5)». Pending: `trigger=auto`
-(автокомпакция) — не воспроизведена.
+(автокомпакция) — не воспроизведена; отменённый /compact ставит
+needs_restore на живом контексте — принято (restore идемпотентен).
 
 1. Полноценный checkpoint остаётся обязанностью агента: hook не знает его
    рассуждений.
@@ -537,10 +544,12 @@ plan-режим и мульти-промпт в одной сессии), док
 Первый прогон на `/tmp/harness-stand`: 5/5 сценариев pass — S1 полный
 цикл до `done` (mutation-block 1, stop-block 1, reviewer evidence),
 S2 plan → `done-with-explicit-pending` без мутаций, S4 classify off,
-S5 оба override. Pending: PostCompaction не доставляется при `/compact`
-через ACP → needs_restore остаётся `pending(manual-compaction)`
-(emergency-checkpoint verified); метрики false-positive/token-cost —
-не автоматизированы, снимаются ручным прогоном при изменении гейтов.
+S5 оба override. Pending: `trigger=auto` (автокомпакция) не
+воспроизведена; реальная доставка PostCompaction — строка-наблюдение,
+не блокер (`needs_restore` ставится промоцией `compaction_pending` на
+UserPromptSubmit, S3 проверяет `compaction-promoted`); метрики
+false-positive/token-cost — не автоматизированы, снимаются ручным
+прогоном при изменении гейтов.
 
 Сценарии (спека — `docs/platform-scenarios.md`, таблица сценариев):
 
@@ -698,9 +707,10 @@ P7 закрыт (2026-12-09): оба product-selftest в CI-манифесте
 `scripts/platform-scenarios.py` — 5/5 сценариев pass на стенде
 (`/tmp/harness-stand`, драйвер `devin acp`; S1 — полный цикл с
 mutation-block и stop-block до `done`). Остаток: PostCompaction через
-`/compact` в ACP не доставляется → needs_restore остаётся
-`pending(manual-compaction)`; метрики из спеки (false-positive rate,
-token cost, время до done) — не автоматизированы.
+`/compact` в ACP не доставлен — наблюдение, не блокер (с 2026-12-10
+recovery стоит на `compaction_pending` → промоция на UserPromptSubmit);
+метрики из спеки (false-positive rate, token cost, время до done) —
+не автоматизированы.
 
 Параллельный workstream — P9: репо-инварианты и защита гейтов реализованы
 (P9.1/P9.2: реестр, repo-gate.py, hooks.v1.json, CODEOWNERS, CI-манифест,

@@ -30,12 +30,16 @@ written by hooks, not by model discipline, and never regress).
 
 Compaction recovery (P5): `precompact` writes .devin/emergency-checkpoint.md
 itself when a non-trivial process is active and no fresh valid CHECKPOINT.md
-exists (branch, HEAD, dirty files, prompt, status, pending, next step);
-`postcompact` marks needs_restore — project mutations stay blocked until a
-restore-skill call or a fresh valid CHECKPOINT.md records the `restored`
-transition. Repeated compactions without a new checkpoint degrade to a
-warning proposing session-handoff; handoff itself requires a valid
-checkpoint. process:manual and inactive states carry no restore duty.
+exists (branch, HEAD, dirty files, prompt, status, pending, next step) and
+marks state `compaction_pending`. The next UserPromptSubmit — the first
+guaranteed post-compaction event — promotes the marker to needs_restore;
+`postcompact` is only an accelerator doing the same earlier (its delivery
+via /compact is not verified on the platform). While needs_restore stands,
+project mutations stay blocked until a restore-skill call or a fresh valid
+CHECKPOINT.md records the `restored` transition. Repeated compactions
+without a new checkpoint degrade to a warning proposing session-handoff;
+handoff itself requires a valid checkpoint. process:manual and inactive
+states carry no restore duty.
 
 Subagent evidence (P4): run_subagent calls are recorded as bound entries
 in evidence.calls[] — exact-profile kind (subagent_explore→explore,
@@ -66,7 +70,9 @@ block, because arbitrary shell cannot be proven read-only.
 Platform note: PreCompact fires (matcher "" covers manual+auto triggers)
 but has no hookSpecificOutput variant — any stdout JSON is reported as
 "hook failed". The precompact handler therefore emits nothing; snapshot +
-events are the working channel and PostCompaction carries the injection.
+events are the working channel. PostCompaction delivery via /compact is
+not verified (dropped under ACP), so the restore duty is promoted on
+UserPromptSubmit and the NEEDS-RESTORE protocol rides that context too.
 """
 
 import json
@@ -1614,6 +1620,14 @@ def prompt_context(state):
     over = _overrides_summary(state)
     if over:
         lines.append(over)
+    if state.get("needs_restore"):
+        lines.append(
+            "NEEDS-RESTORE: контекст был сжат при активной задаче — до "
+            "любой project mutation обязателен restore-протокол: прочитай "
+            ".devin/emergency-checkpoint.md (ветка, HEAD, dirty-файлы, "
+            "исходный prompt, следующий шаг, pending), сверь branch/HEAD/"
+            "dirty с git status, затем /process-story:restore или запиши "
+            "валидный CHECKPOINT.md — переход restored снимет флаг.")
     lines.extend([
         "Plan/Ask: выполняй все read-only gates полностью, но не изменяй проект. Если запись артефакта или run_subagent технически недоступны, явно пометь gate=pending и назови ограничение режима; не выдавай процесс как выполненный.",
         "Пользовательские overrides: «без harness» / «без лишних шагов» / «просто сделай» — процесс выкл для prompt; «без субагентов» — subagent gate выкл; «без ревью» — review gate выкл; «process:strict» — все gates обязательны без pending; «process:manual» — напоминания без блокировок. Overrides действуют только на process gates.",
@@ -1703,6 +1717,15 @@ def handle_prompt(payload):
     # блок, чем тихая потеря needs_restore).
     restore_session = same_session or not payload.get("session_id")
     explicit_bypass = "no-harness" in (kind.get("overrides") or {})
+    # P5-recovery: детерминированная промоция маркера PreCompact на первом
+    # гарантированном событии — следующий промт после компакции всегда
+    # доходит, PostCompaction здесь только ускоритель. «без harness» и
+    # промт другой сессии промоции не делают: флаг умирает вместе со
+    # старым state. Merge-ветка ниже подхватывает мутации existing; новая
+    # задача получает needs_restore через carry-блок.
+    if existing.get("compaction_pending") and restore_session \
+            and not explicit_bypass:
+        _promote_compaction_pending(existing, payload)
     log_event("classify", hook="prompt", decision="classify",
               active=kind["active"],
               subagent=kind["subagent"], review=kind["review"],
@@ -1756,6 +1779,12 @@ def handle_prompt(payload):
         extra = (" " + over) if over else ""
         if mode == "manual":
             extra += " manual-режим: gates — напоминания без блокировок."
+        if state.get("needs_restore"):
+            extra += (" NEEDS-RESTORE: после компакции до первой project "
+                      "mutation обязателен restore по "
+                      ".devin/emergency-checkpoint.md — прочитай, сверь "
+                      "branch/HEAD/git status, затем /process-story:restore "
+                      "или валидный CHECKPOINT.md.")
         context("UserPromptSubmit",
                 "PROCESS-GATE STILL ACTIVE: продолжается нетривиальная задача этой сессии. Не завершай её молча: недостающие checkpoint/stage-log/subagent/review/workflow-log gates либо закрываются, либо явно отчитываются как pending с причиной режима/инструмента." + extra)
         return
@@ -2768,6 +2797,46 @@ def _checkpoint_fresh_valid(state):
     return not _stale_for_task(state, cp, "checkpoint")
 
 
+def _promote_compaction_pending(state, payload):
+    """compaction_pending → needs_restore на первом гарантированном
+    событии после snapshot'а — UserPromptSubmit: следующий промт после
+    компакции всегда доходит, тогда как доставка PostCompaction при
+    /compact через ACP не подтверждена (enforcement на ней не стоит).
+    Семантика та же, что в handle_postcompact: restore не требуется при
+    завершённой или неактивной задаче, manual-режиме и свежем валидном
+    CHECKPOINT.md. Отменённый /compact (маркер без реальной компакции)
+    ставит needs_restore на живом контексте — приемлемо: restore по
+    emergency-checkpoint идемпотентен (зафиксировано в реестре)."""
+    state.pop("compaction_pending", None)
+    done = (state.get("status") or "") in DONE_STATUSES
+    if not state.get("active") or done:
+        log_event("compaction-pending-cleared", hook="prompt",
+                  decision="skip",
+                  reason="задача завершена или неактивна — restore "
+                         "не требуется",
+                  session_id=payload.get("session_id"),
+                  prompt_id=payload.get("prompt_id"))
+        return False
+    manual = (state.get("mode") or "normal") == "manual"
+    fresh_cp = _checkpoint_fresh_valid(state)
+    n = 0 if fresh_cp else int(
+        state.get("compactions_since_checkpoint") or 0) + 1
+    state["compactions_since_checkpoint"] = n
+    state["needs_restore"] = not fresh_cp and not manual
+    ev_name = ("compaction-promoted-manual" if manual
+               else "compaction-promoted-fresh-checkpoint" if fresh_cp
+               else "compaction-promoted")
+    log_event(ev_name, hook="prompt",
+              decision="warn" if manual or fresh_cp else "flag",
+              compactions_since_checkpoint=n, fresh_checkpoint=fresh_cp,
+              reason="compaction_pending → needs_restore без "
+                     "PostCompaction: промоция на первом промпте после "
+                     "PreCompact-snapshot",
+              session_id=payload.get("session_id"),
+              prompt_id=payload.get("prompt_id"))
+    return bool(state["needs_restore"])
+
+
 def handle_precompact(payload):
     """PreCompact: аварийный snapshot, не reminder (P5). При активной
     незавершённой задаче hook сам пишет .devin/emergency-checkpoint.md;
@@ -2785,12 +2854,24 @@ def handle_precompact(payload):
         else:
             try:
                 written, fields = write_emergency_checkpoint(state)
+                if written:
+                    # P5-recovery: маркер промоционируется в needs_restore
+                    # первым промтом после компакции — доставка
+                    # PostCompaction для этого не нужна. Без snapshot
+                    # флаг не ставится: restore не нужен, checkpoint жив.
+                    state["compaction_pending"] = True
                 save_state(state)
             except Exception:
                 written, fields = "", 0
             if written:
                 log_event("emergency-checkpoint", hook="precompact",
                           decision="allow", file=written,
+                          session_id=payload.get("session_id"))
+                log_event("compaction-pending-set", hook="precompact",
+                          decision="flag",
+                          reason="snapshot записан; следующий промт "
+                                 "промоционирует маркер в needs_restore "
+                                 "без PostCompaction",
                           session_id=payload.get("session_id"))
     log_event("precompact-snapshot", hook="precompact",
               decision="snapshot" if written else "skip",
@@ -2807,18 +2888,23 @@ def handle_precompact(payload):
 
 
 def handle_postcompact(payload):
-    """PostCompaction: обязательное восстановление (P5). При активной
-    задаче помечает needs_restore — мутации project-файлов блокируются,
-    пока restore не засчитан (вызов restore-skill или валидный свежий
-    CHECKPOINT.md → переход restored). Повторные компакции без нового
-    checkpoint — degraded-state warning + предложение handoff.
+    """PostCompaction: обязательное восстановление (P5) — опциональный
+    ускоритель промоции compaction_pending: доставленное событие выставляет
+    needs_restore до первого промта и снимает маркер разом; без доставки
+    ту же работу делает UserPromptSubmit (_promote_compaction_pending).
+    При активной задаче помечает needs_restore — мутации project-файлов
+    блокируются, пока restore не засчитан (вызов restore-skill или
+    валидный свежий CHECKPOINT.md → переход restored). Повторные компакции
+    без нового checkpoint — degraded-state warning + предложение handoff.
     process:manual и неактивный процесс — без требования: override
     честнее блока."""
     state = load_state()
+    had_pending = bool(state.pop("compaction_pending", None))
     done = (state.get("status") or "") in DONE_STATUSES
     if not state.get("active") or done:
         log_event("postcompact", hook="postcompact", decision="skip",
                   trigger=payload.get("trigger"),
+                  cleared_compaction_pending=had_pending or None,
                   reason="нет активного незавершённого процесса",
                   session_id=payload.get("session_id"))
         if not done:
@@ -2843,6 +2929,7 @@ def handle_postcompact(payload):
     log_event(ev_name, hook="postcompact",
               decision="warn" if manual or fresh_cp else "flag",
               compactions_since_checkpoint=n, fresh_checkpoint=fresh_cp,
+              cleared_compaction_pending=had_pending or None,
               trigger=payload.get("trigger"),
               session_id=payload.get("session_id"))
     if manual:

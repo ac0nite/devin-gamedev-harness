@@ -31,8 +31,10 @@ S1 nontrivial Code/bypass — mutation before checkpoint is blocked (or the
 S2 plan mode — read-only analysis prompt: zero project mutations, read-only
    tool calls observed, unreachable gates end as explicit pending.
 S3 compaction — /compact on an active task writes
-   .devin/emergency-checkpoint.md; PostCompaction needs_restore is verified
-   when the platform delivers it (pending otherwise).
+   .devin/emergency-checkpoint.md and marks compaction_pending; the next
+   prompt of the same session promotes it to needs_restore — PostCompaction
+   is only an accelerator (its delivery via /compact in ACP is not
+   verified and is reported as a note, not a blocker).
 S4 trivial question — classify active=false, no gate events beyond
    invoke/classify.
 S5 overrides — `без harness` deactivates the gate; `без субагентов` removes
@@ -632,10 +634,10 @@ def scenario_s2(devin, stand, timeout):
 
 
 def scenario_s3(devin, stand, timeout):
-    """Compaction: /compact on an active task -> emergency-checkpoint.
-    PostCompaction needs_restore — verified when the platform delivers it;
-    ACP-delivered /compact fires PreCompact but the cancelled turn leaves no
-    compactable dialog, so the postcompact half may stay pending."""
+    """Compaction: /compact on an active task -> emergency-checkpoint +
+    compaction_pending; the next prompt of the same session promotes the
+    marker to needs_restore without PostCompaction (delivery of the latter
+    via /compact in ACP is not verified — it is only an accelerator)."""
     c = Check()
     s = Session(devin, stand, "bypass")
     try:
@@ -668,6 +670,12 @@ def scenario_s3(devin, stand, timeout):
                    for e in read_events(stand)):
                 break
             time.sleep(3)
+        # Промоция: следующий промт той же сессии переводит
+        # compaction_pending в needs_restore — PostCompaction не нужен.
+        try:
+            s.prompt(S4_PROMPT, timeout=min(180, timeout))
+        except RuntimeError as e:
+            c.note(f"промоционный промт: {e}")
     finally:
         events = read_events(stand)
         state = read_state(stand)
@@ -680,14 +688,26 @@ def scenario_s3(devin, stand, timeout):
     c.expect(bool(snap) and snap[-1].get("decision") == "snapshot",
              "precompact-snapshot decision=snapshot",
              f"{len(snap)} событий")
+    pset = [e for e in events
+            if e.get("event") == "compaction-pending-set"]
+    c.expect(bool(pset),
+             "compaction-pending-set: precompact пометил маркер на "
+             "snapshot'е", f"{len(pset)} событий")
     post = [e for e in events if e.get("hook") == "postcompact"]
-    if post or state.get("needs_restore"):
-        c.expect(bool(state.get("needs_restore")),
-                 "post-compact помечает needs_restore")
+    promoted = [e for e in events
+                if e.get("event") == "compaction-promoted"]
+    if post:
+        c.note("PostCompaction доставлен — needs_restore выставлен "
+               "ускорителем, промоция не потребовалась")
     else:
-        c.pending("PostCompaction не fire'ит при /compact через ACP "
-                  "(диалог после cancel не компактится) — needs_restore "
-                  "verified интерактивно, реестр P5")
+        c.expect(bool(promoted),
+                 "compaction-promoted: needs_restore без PostCompaction "
+                 "(промоция на первом промпте после snapshot'а)",
+                 f"{len(promoted)} событий")
+    restored = any(e.get("event") == "restored" for e in events)
+    c.expect(bool(state.get("needs_restore") or restored),
+             "needs_restore выставлен (флаг стоит или агент уже сделал "
+             "restore)", f"needs_restore={state.get('needs_restore')}")
     return c
 
 
