@@ -217,9 +217,60 @@ P1–P7 меняют поведение enforced hooks в consuming-проект
 | Changelog-миграция BREAKING/BEHAVIOR (порядок «сначала код», новые артефакты, overrides как escape hatch, legacy-миграция) | done | `CHANGELOG.md` `[1.0.0]` |
 | Явный `class:` во всех skills (хвост P2) | done | 95/95 SKILL.md с `activation`; `skill-router lint` чист; selftest зелёный |
 | Lint флагует отсутствие `activation` | pending(protected-surface) | `activation_errors` возвращает пустой список на отсутствующем блоке — правка `hooks/skill-router.py` идёт только через PR (CODEOWNERS) |
-| Мерж `harness-reworked` → `main`, бамп 1.0.0, тег | pending(merge-gate) | PR + review; branch protection — user-step (gh CLI не авторизован), включение до мержа |
-| Rollout на реальном UPM-проекте | pending(rollout) | процедура выше; closest verified-эквивалент — стенд `/tmp/harness-stand` (local-plugins), UPM-установка им не покрывается |
-| Полевые замечания установки (permissions, managed-merge, first-run) | pending(rollout) | — |
+| Мерж `harness-reworked` → `main`, бамп 1.0.0, тег | verified | PR #2 → merge `5765a06`; release-коммит `aba8620` (`version: 1.0.0`), тег `v1.0.0` запушен |
+| Branch protection на `main` | pending(not-enforced) | правило создано, но GitHub: private repo на free-плане → «Not enforced»; CODEOWNERS-review — платная фича. Уровень 5 фактически = CI на push (verified `harness-gate #1`), не блокирующий гейт |
+| Rollout на реальном UPM-проекте | verified 2026-12-10 | `~/!/devin-gamedev-harness-sandbox`: re-resolve `f7b6a33→aba8620`, `Devin → Update` (batchmode `-executeMethod`), +process-story/process-verify, перезапуск, smoke — см. ниже |
+| Полевые замечания установки | done | см. «Rollout — полевые замечания» |
+
+### Rollout — verified-прогон (2026-12-10, sandbox-проект)
+
+Процедура прошла как задокументировано; проект был на до-rework версии
+(lock `f7b6a33`, 2026-11-13):
+
+1. **UPM re-resolve**: удалён entry пакета из `packages-lock.json`,
+   batchmode-запуск редактора → lock обновлён до `aba8620` (= `v1.0.0`).
+   Полный цикл открытия + Update — один запуск, exit 0.
+2. **`Devin → Update`** (`-executeMethod DevinHarness.EditorTools.
+   DevinMenu.Update`, batchmode): sha-пины 3 записей `без пина →
+   aba862069`, managed-блок AGENTS.md обновлён новым runtime contract,
+   mcp_config записан. `EditorUtility.DisplayDialog` в batchmode
+   отменяется молча — процедура не блокируется.
+3. **Включение enforcing-плагинов**: `process-story`/`process-verify`
+   Update не добавляет — записаны в `requiredPlugins` правкой
+   `.devin/config.json` (эквивалент `Devin → Configure`; GUI-окно
+   headless не прогонялось — отдельное наблюдение, не блокер).
+4. **Smoke** (`devin acp`, bypass): тривиальный промт → `classify
+   active=false` (`override:no-harness` — «просто ответь» в тексте
+   промпта подхватилось semantic opt-out); «реализуй задачу: создай
+   файл» → `active=true` (`mutation-intent`), мутация до артефактов →
+   **block** («нужны валидные процессные артефакты: CHECKPOINT.md…`),
+   после CHECKPOINT+stage-log → `artifact-valid` → allow, reviewer →
+   `subagent-completed` evidence (реальный ответ сабагента засчитан),
+   stop → `done`. Полный монотонный путь classified → checkpointed →
+   independent-review-complete → done на UPM-установке.
+
+### Rollout — полевые замечания
+
+- **plugins_cache: роутинг видит только свой плагин.** При git-subdir
+  установке hooks исполняются из
+  `~/.local/share/devin/cli/plugins_cache/cache/<plugin-id>/<sha>/`, и
+  `PLUGINS_ROOT = PLUGIN_DIR.parent` = `<plugin-id>`-директория:
+  session-scan собирает только skills самого process-story. Lib-/
+  unity-роуты в UPM-установке не активируются (на стенде с
+  `source:local` активировались — local path даёт sibling-видимость).
+  Сужение покрытия роутера — pending(design), обход — local-источник
+  плагинов.
+- **Кэш копит sha-материализации**: в `plugins_cache` лежат все
+  когда-либо resolved sha (aba8620, cd93bfd, e7798f7); registry видит
+  их как отдельные «плагины» (ключ `<sha>:<skill>`), `armed` корректно
+  только на закреплённой копии — остальные уходят в `reference`. Шум,
+  не ошибка; очистки кэша нет.
+- **`devin update: не удалось — OK`** — в логе Update: `TryRun` вернул
+  false при пустом выводе (Tail→«OK»); косметика сообщения, CLI
+  актуален (3000.16.16).
+- **first-run**: trust-каталог нужен для headless (trusted_workspaces
+  добавлен раннером); `harness.choices.logging` заполнен дефолтом
+  `game-debug` при первом Update — expected.
 
 ### A. Precedence: deny (`.devin/config.json`) vs allow (`.devin/config.local.json`)
 
