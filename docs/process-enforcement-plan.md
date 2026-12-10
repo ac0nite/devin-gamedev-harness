@@ -576,7 +576,16 @@ false-positive/token-cost — не автоматизированы, снима�
 
 ## P8 — rollout и миграция проектов
 
-1. Версия `0.1.60` — baseline enforcing.
+Статус 2026-12-10: миграционная часть сделана (changelog `[1.0.0]` —
+BREAKING/поведение, новые артефакты, overrides как escape hatch,
+legacy-миграция; явный `activation.class` во всех 95 skills — хвост P2,
+lint чист). Базовая версия — `1.0.0` (решение при P8: major, поведение
+обратно-несовместимо). Остаток — merge `harness-reworked` → `main` через
+PR + review (branch protection включает пользователь), тег `v1.0.0` и
+rollout на реальном UPM-проекте — статусы в реестре,
+`docs/harness-invariants.md` (раздел P8).
+
+1. Версия `1.0.0` — baseline enforcing.
 2. Обновление проекта: UPM re-resolve → `Devin → Update` → перезапуск сессии.
 3. `Devin → Update` обновляет managed AGENTS block, не трогая проектные
    правила вне managed block.
@@ -714,4 +723,9 @@ recovery стоит на `compaction_pending` → промоция на UserProm
 
 Параллельный workstream — P9: репо-инварианты и защита гейтов реализованы
 (P9.1/P9.2: реестр, repo-gate.py, hooks.v1.json, CODEOWNERS, CI-манифест,
-gate-selftest). Остаток — прогоны CI-jobs после push и CI-diff версии.
+gate-selftest). Остаток — CI-diff версии (прогоны CI-jobs verified
+2026-12-10 на push `harness-reworked`).
+
+P8 в работе (2026-12-10): changelog-миграция и явные `activation.class` —
+done; остаток — PR/мерж в `main` (branch protection — user-step), тег
+`v1.0.0`, rollout на UPM-проекте и полевые замечания в реестре.

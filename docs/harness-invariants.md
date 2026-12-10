@@ -80,7 +80,7 @@ advisory-injection, не blocking gate: сбой → warning-контекст, �
 | Conflict resolution детерминирован | `resolve_conflicts` (:468): фактическая зависимость > теоретической; при обеих — evidence strength > priority > имя; loser → `rejected` + reason в json и events | 2 | внутри session-scan | explicit user mention реактивирует rejected и перебивает negative_trigger (designed: explicit user > всё) | — |
 | manual/reference/dormant не активируются | class-фильтр в route/check-paths | 2 | то же | — | — |
 | Evidence: 5 различимых состояний | `decision` ∈ {`not-relevant`, `route-matched`, `guidance-injected`, `full-invoked`} + событие `telemetry-unavailable`; `invocation_observability` ∈ {observed, pending, unavailable} | 2 | `invocation_observability` (:518) — matcher `skill` в hooks.json; upgrade pending→observed по факту `skill`-вызова | — | — |
-| Схема activation-frontmatter не расползается | `activation_errors` + `cmd_lint` (:893): class enum, list-поля, priority int, conflicts → существующие plugins, guidance ≤15 строк; session-scan логирует `activation-invalid` | repo | `scripts/skill-router-selftest.py` кейс `lint:clean` | — | ~25 плагинов без activation — default `reference`, lint пропускает; задача «метаданные оставшихся skills» — pending |
+| Схема activation-frontmatter не расползается | `activation_errors` + `cmd_lint` (:893): class enum, list-поля, priority int, conflicts → существующие plugins, guidance ≤15 строк; session-scan логирует `activation-invalid` | repo | `scripts/skill-router-selftest.py` кейс `lint:clean` | — | ~~default `reference` молчком~~ — снято в P8: все 95 skills несут явный `class`; lint валидирует присутствующие блоки, но отсутствие `activation` не флагует — расширение `activation_errors` pending(protected-surface, правка через PR) |
 | Router — advisory, не blocking | ошибка/отсутствие скрипта → warning-context, exit 0; событие `router-error` с `fail_open_error` | 2 | launcher в `hooks.json` + `main` | — | осознанно: injection-гейт не должен останавливать работу |
 
 Пилотные routes: lib-mirror (hub + 8 subskills), lib-netcode,
@@ -89,7 +89,12 @@ netcode-patterns — `routed`; process-story (story-loop, checkpoint,
 stage-log, design-lite) и process-verify (review-gate, verify,
 evidence-check, claim-check, trace) — `enforced`; design-docs, restore,
 session-handoff, commit, mutation-check, ai-slop-cleaner,
-guard-reachability — `manual`; остальные skills — default `reference`.
+guard-reachability — `manual`. С P8 дефолта молчком нет: все 95 skills
+носят явный `class` — добавлены `manual` (процедурные: unity-workflow ×8,
+ide-rider ×6, new-unity-project, shortcut-ledger, harness-test),
+`dormant` (unity-mcp — плагин выключен по архитектурному решению),
+`reference` (45 справочных: unity-knowledge, lib-*, conventions,
+harness-guide, game-patterns).
 
 ## Product invariants (P5) — compaction recovery и handoff
 
@@ -180,6 +185,41 @@ block до валидных артефактов, process-only exemption есл�
 29 block-кейсов паритетных каналов, 4 hook-owned/predок, 10 read-only
 проходов + отсутствие `exec-unrecognized` на read-only, 8 unrec-кейсов
 (event+warn, не block), post-artifact allow и persistence warn.
+
+## Product invariants (P8) — rollout и миграция
+
+Версия `1.0.0` — baseline enforcing (мажорный бамп по решению при P8:
+P1–P7 меняют поведение enforced hooks в consuming-проектах — блок до
+артефактов, restore после компакции; манифесты совместимы, поведение —
+нет). Тег `v1.0.0` ставится на merge-коммит `harness-reworked` → `main`.
+
+Процедура обновления consuming-проекта (проверяемая часть — UPM-путь,
+стенд local-plugins ею не заменяется):
+
+1. UPM re-resolve `com.ac0nite.devin-harness` → hash в
+   `packages-lock.json` становится sha релизного коммита main.
+2. `Devin → Update`: `UpdatePluginPins` двигает sha-пины
+   `requiredPlugins` на установленный коммит; `EnsureAgentsBlock`
+   переписывает managed-блок AGENTS.md новым runtime contract —
+   проектные правила вне managed-блока не трогаются.
+3. `process-story`/`process-verify` в профиль `default` не входят и
+   автоматически не добавляются (`UpdatePluginPins` сохраняет список) —
+   включение через `Devin → Configure`. До включения runtime contract
+   в managed-блоке — advisory-текст без блокирующих hooks.
+4. Перезапуск сессии обязателен: hooks discovery — один раз на
+   SessionStart (§A), hooks новых плагинов подхватываются со следующей
+   сессии.
+5. Smoke: тривиальный промт → `classify active=false` + запись events;
+   «реализуй задачу …» → `active=true` и гейт мутаций.
+
+| Пункт P8 | Статус | Доказательство |
+|---|---|---|
+| Changelog-миграция BREAKING/BEHAVIOR (порядок «сначала код», новые артефакты, overrides как escape hatch, legacy-миграция) | done | `CHANGELOG.md` `[1.0.0]` |
+| Явный `class:` во всех skills (хвост P2) | done | 95/95 SKILL.md с `activation`; `skill-router lint` чист; selftest зелёный |
+| Lint флагует отсутствие `activation` | pending(protected-surface) | `activation_errors` возвращает пустой список на отсутствующем блоке — правка `hooks/skill-router.py` идёт только через PR (CODEOWNERS) |
+| Мерж `harness-reworked` → `main`, бамп 1.0.0, тег | pending(merge-gate) | PR + review; branch protection — user-step (gh CLI не авторизован), включение до мержа |
+| Rollout на реальном UPM-проекте | pending(rollout) | процедура выше; closest verified-эквивалент — стенд `/tmp/harness-stand` (local-plugins), UPM-установка им не покрывается |
+| Полевые замечания установки (permissions, managed-merge, first-run) | pending(rollout) | — |
 
 ### A. Precedence: deny (`.devin/config.json`) vs allow (`.devin/config.local.json`)
 
