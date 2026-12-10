@@ -529,7 +529,8 @@ artifacts; read-only `git status 2>&1` не блокируется.
 
 Статус: реализовано 2026-12-09. CI — `harness-gate.yml` три selftest-job
 (`gate-selftest`, `process-gate-selftest`, `skill-router-selftest`;
-реальный прогон — `pending(push-required)`). Платформенный раннер —
+реальный прогон — `verified` 2026-12-10, `harness-gate #1`). Платформенный
+раннер —
 `scripts/platform-scenarios.py` (драйвер `devin acp`: `devin -p` не умеет
 plan-режим и мульти-промпт в одной сессии), документация и поднятие стенда
 — `docs/platform-scenarios.md` (`--init` создаёт фикстуру с нуля).
@@ -692,7 +693,8 @@ ack запуска, исход не наблюдается — residual). Пла
 
 P7 закрыт (2026-12-09): оба product-selftest в CI-манифесте
 (`process-gate-selftest`, `skill-router-selftest` рядом с `gate-selftest`;
-прогон в CI — `pending(push-required)`) и платформенный раннер
+прогон в CI — `verified` 2026-12-10, `harness-gate #1`) и платформенный
+раннер
 `scripts/platform-scenarios.py` — 5/5 сценариев pass на стенде
 (`/tmp/harness-stand`, драйвер `devin acp`; S1 — полный цикл с
 mutation-block и stop-block до `done`). Остаток: PostCompaction через

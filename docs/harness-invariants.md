@@ -530,7 +530,8 @@ org-level (план P9) или hook-уровень.
 - **P7, script-level CI** — 2026-12-09, манифест: `harness-gate.yml`
   содержит три selftest-job (`gate-selftest`, `process-gate-selftest`,
   `skill-router-selftest` — чистый python3, ubuntu runner). Реальный
-  прогон в CI — `pending(push-required)`; локально все три зелёные.
+  прогон в CI — `verified` 2026-12-10 (`harness-gate #1`, push ветки
+  `harness-reworked`, все jobs зелёные).
 - **P7, platform scenarios** — `verified` 2026-12-09, раннер
   `scripts/platform-scenarios.py` (драйвер `devin acp` — `devin -p`
   не имеет plan-режима и мульти-промпта в одной сессии), стенд
@@ -564,19 +565,22 @@ org-level (план P9) или hook-уровень.
   пропускает и требует pending-отчёт.
 - CI `audit`-job — **манифест создан** (`harness-gate.yml` job
   `harness-audit`: `audit.py validate` + `validate.mjs`). Реальный прогон
-  — `pending(push-required)`.
+  — `verified` 2026-12-10 (`harness-gate #1`).
 - CI `gate-selftest` — **реализовано**: `scripts/gate-selftest.py`
   (тот же код локально и в CI); job в `harness-gate.yml`. Прогон в CI —
-  `pending(push-required)`. Платформенные hooks в CI недоступны — это
+  `verified` 2026-12-10 (`harness-gate #1`). Платформенные hooks в CI
+  недоступны — это
   ок: self-test проверяет живость кода гейта. 2026-12-09 (P7): рядом
   добавлены `process-gate-selftest` и `skill-router-selftest` — тот же
   принцип «один скрипт, два места запуска».
 - CI трейлеров — **реализовано**: `repo-gate.py lint-log <range>` (тот
   же предикат `TRAILER_RE`, что у commit-gate — один скрипт, два места
-  запуска); job `commit-trailers`. Прогон — `pending(push-required)`.
+  запуска); job `commit-trailers`. Прогон — `verified` 2026-12-10
+  (`harness-gate #1`).
 - CODEOWNERS — **создан** (`.github/CODEOWNERS` на protected surface);
-  required-reviewers enforcement — `pending(push-required)` (настройка
-  защиты ветки вне репозитория).
+  required-reviewers enforcement — `pending(настройка защиты ветки)`
+  (ветка запушена, но branch protection включается в настройках
+  репозитория, не в манифесте).
 - Orphan `.meta` — **решено**: реальных orphans в репо нет →
   `audit.py check_meta` переведён warning → error.
 - Осталось запланированным: CI-diff `version` vs merge-base (сейчас
